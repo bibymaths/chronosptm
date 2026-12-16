@@ -66,10 +66,11 @@ gh api -X PUT repos/$R/actions/permissions/workflow -f default_workflow_permissi
 gh repo edit $R --enable-discussions
 ```
 
-**Squash merges only, delete merged branches:** keeps `main` linear.
+**Merging:** squash by default. Use a merge commit only for stacked branches, that is when another open branch builds on this
+one: a squash would give that branch conflicts. Rebase merges are off, and merged branches are deleted.
 
 ```bash
-gh repo edit $R --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false --delete-branch-on-merge
+gh repo edit $R --enable-squash-merge --enable-merge-commit --enable-rebase-merge=false --delete-branch-on-merge
 ```
 
 **Documentation site:** enable Pages, then start the first deploy. Until then the deploy workflow skips itself.
