@@ -1,14 +1,15 @@
 services:
   # PostgreSQL database service
   db:
-    image: postgres:15
+    image: postgres:18
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set it in .env}
     volumes:
-      - db_data:/var/lib/postgresql/data
+      # Since version 18 the image keeps its data in a folder per version below this path
+      - db_data_pg18:/var/lib/postgresql
     healthcheck:
       # Over TCP on purpose: while a new volume is being initialised, the image runs a temporary
       # server that answers on the socket only, so a socket check would report ready too early.
@@ -58,5 +59,6 @@ services:
       - "127.0.0.1:3000:3000"
 
 volumes:
-  # Persistent volume for PostgreSQL data
-  db_data:
+  # Persistent volume for PostgreSQL 18. Data of PostgreSQL 15 stay in the old volume db_data, which compose no
+  # longer uses: see docs/postgres_upgrade.md
+  db_data_pg18:

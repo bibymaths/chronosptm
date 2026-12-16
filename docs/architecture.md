@@ -20,7 +20,7 @@ raw study folder ──ingest──► ETLProcessor ──► PostgreSQL ◄─�
 **Imports**: everything goes through the `backend` and `data_pipeline` packages, with the repository root on the path.
 In the container `/app` mirrors the repository root.
 
-**Verified** (pandas 2 and 3 on SQLite in the tests, and by hand on PostgreSQL 15 under Docker Compose): ETL → tables →
+**Verified** (pandas 2 and 3 on SQLite in the tests, and by hand on PostgreSQL 15 and 18 under Docker Compose): ETL → tables →
 `visualize` / `export`. **Not tested**: the frontend beyond its build and first page.
 
 ## Versions
@@ -31,7 +31,7 @@ A test compares this table with the files that set the versions.
 |---|---|---|
 | Python in the backend image | 3.14 | `backend/Dockerfile` |
 | Python tested in CI | 3.12, 3.14 | `.github/workflows/ci.yml` |
-| PostgreSQL | 15 | `docker-compose.yml` |
+| PostgreSQL | 18 | `docker-compose.yml` |
 | Node.js | 26 | `frontend/Dockerfile`, `.github/workflows/ci.yml` |
 | Next.js | 16 | `frontend/package.json` |
 | React | 19 | `frontend/package.json` |

@@ -1,6 +1,7 @@
 # First-start runbook
 
-For an existing PostgreSQL 15 volume (`chronosptm_db_data`) that was created before the baseline migration. For a new,
+For an existing PostgreSQL 18 volume (`chronosptm_db_data_pg18`) whose tables the API created, without Alembic. Data of
+PostgreSQL 15 (`chronosptm_db_data`) have to move first: [Upgrading PostgreSQL](postgres_upgrade.md). For a new,
 empty database see [Running the stack](running.md).
 
 !!! danger "Two rules"
@@ -27,9 +28,9 @@ name of the volume from it.
 ```bash
 B=~/chronosptm-backup; mkdir -p "$B"; chmod 700 "$B"
 docker compose down     # never add -v here
-docker run --rm -v chronosptm_db_data:/from:ro -v chronos_pg15_copy:/to postgres:15 cp -a /from/. /to/
-docker run -d --name chronos-pg15 --env-file .env -v chronos_pg15_copy:/var/lib/postgresql/data postgres:15
-until docker exec chronos-pg15 pg_isready -h 127.0.0.1; do sleep 1; done
+docker run --rm -v chronosptm_db_data_pg18:/from:ro -v chronos_pg18_copy:/to postgres:18 cp -a /from/. /to/
+docker run -d --name chronos-pg18 --env-file .env -v chronos_pg18_copy:/var/lib/postgresql postgres:18
+until docker exec chronos-pg18 pg_isready -h 127.0.0.1; do sleep 1; done
 ```
 
 ## 2. Dump the copy and check the dump
@@ -41,15 +42,15 @@ SELECT 'ptm_targets', count(*), md5(string_agg(p::text, '|' ORDER BY id)) FROM p
 SELECT 'timepoints', count(*), md5(string_agg(concat_ws(',', id, study_id, encode(float8send(time_value), 'hex'), time_unit), '|' ORDER BY id)) FROM timepoints;
 SELECT 'observations', count(*), md5(string_agg(concat_ws(',', id, ptm_target_id, timepoint_id, encode(float8send(log2fc), 'hex'), is_imputed), '|' ORDER BY id)) FROM observations;
 SQL
-docker exec chronos-pg15 sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$B/chronosptm_pg15.sql"
-docker exec -i chronos-pg15 sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$B/fingerprint.sql" > "$B/before.txt"
-tail -n 5 "$B/chronosptm_pg15.sql"; cat "$B/before.txt"
+docker exec chronos-pg18 sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$B/chronosptm_pg18.sql"
+docker exec -i chronos-pg18 sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$B/fingerprint.sql" > "$B/before.txt"
+tail -n 5 "$B/chronosptm_pg18.sql"; cat "$B/before.txt"
 ```
 
 **Stop** unless the dump ends with `PostgreSQL database dump complete` and `before.txt` has four lines. Then remove the copy:
 
 ```bash
-docker rm -f chronos-pg15; docker volume rm chronos_pg15_copy
+docker rm -f chronos-pg18; docker volume rm chronos_pg18_copy
 ```
 
 ## 3. Build

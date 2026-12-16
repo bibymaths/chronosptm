@@ -27,6 +27,7 @@ serves them through a REST API.
 | [Ingesting a study pack](ingesting_a_study_pack.md) | loading a `pkt-models` pack and checking what was stored |
 | [Data licensing](data-licensing.md) | what may be stored and served |
 | [First-start runbook](first_start_runbook.md) | bringing an existing database up to date and starting the stack |
+| [Upgrading PostgreSQL](postgres_upgrade.md) | moving a PostgreSQL 15 database to 18, and the way back |
 | [Development](development.md) | setup, tests, conventions |
 | [Known issues](known_issues.md) | what is broken or incomplete |
 | [Snapshot idea](snapshot_export_idea.md) | a design note; nothing is implemented |

@@ -29,6 +29,7 @@ All notable changes to this project are documented here.
 - The backend image is built from the repository root and `/app` mirrors it: run `uvicorn backend.main:app` and
   `python backend/seed.py`. Rebuild with `docker compose up --build`. Compose mounts `assets/` read-only.
 
+- PostgreSQL 18 instead of 15, on a new volume. **Existing data must be moved first: `docs/postgres_upgrade.md`.**
 - The frontend runs on Node.js 26, Next.js 16, React 19, Recharts 3, Tailwind CSS 4 and TypeScript 7. Start once with
   `docker compose up -d --build -V` to replace the old `node_modules` volume. Tailwind 4 needs Chrome 111, Safari 16.4 or
   Firefox 128, or later.

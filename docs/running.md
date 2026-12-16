@@ -3,6 +3,10 @@
 Run every command from the project root. The folder should be called `chronosptm`: compose derives the name of the database
 volume from it.
 
+!!! warning "Data from PostgreSQL 15"
+    A database from before the change to PostgreSQL 18 must be moved **before** you start the stack:
+    [Upgrading PostgreSQL](postgres_upgrade.md).
+
 !!! danger "Never add `-v` to `docker compose down`"
     It deletes the database. Back up first ([First-start runbook](first_start_runbook.md), step 9).
 

@@ -24,7 +24,7 @@ taken through the ETL to `/visualize` and `/export`, the study lookup, and the r
 The migration tests also run on PostgreSQL when `TEST_POSTGRES_URL` points to a throwaway server (never a real one):
 
 ```bash
-docker run -d --rm --name chronos-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:15
+docker run -d --rm --name chronos-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18
 TEST_POSTGRES_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/postgres uv run --locked --extra dev pytest tests/test_migrations.py
 docker stop chronos-test-pg
 ```

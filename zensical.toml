@@ -30,6 +30,7 @@ nav = [
   { "Operate" = [
     { "Running the stack" = "running.md" },
     { "First-start runbook" = "first_start_runbook.md" },
+    { "Upgrading PostgreSQL" = "postgres_upgrade.md" },
     { "Development" = "development.md" },
     { "Known issues" = "known_issues.md" },
     { "Snapshot idea" = "snapshot_export_idea.md" },
