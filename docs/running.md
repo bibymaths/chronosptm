@@ -91,5 +91,5 @@ services:
     ports: !override ["3000:3000"]
 ```
 
-This alone opens the API, not a working web page: the page calls `localhost`, CORS allows only `localhost`, and the Next.js
+This alone opens the API, not a working web page: the page calls `localhost`, CORS allows only `localhost` and `127.0.0.1`, and the Next.js
 development server refuses other hosts (`allowedDevOrigins` in `frontend/next.config.js`).

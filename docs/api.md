@@ -1,9 +1,11 @@
 # API
 
-Base path `/api/v1`. No authentication. CORS allows `http://localhost:3000`. Interactive docs at `/docs` (FastAPI).
+Base path `/api/v1`. No authentication. CORS allows `http://localhost:3000` and
+`http://127.0.0.1:3000`. Interactive docs at `/docs` (FastAPI).
 
 | endpoint | check | description |
 |---|---|---|
+| `GET /studies` | ran | all studies, ordered by id |
 | `GET /studies?key=…` | ran | studies with exactly this key, as a list: the name equals the key or starts with `<key>:`. Case-sensitive, no wildcards; empty list if there is none |
 | `GET /search?category=study\|disease\|gene&q=…` | read | `study`: match on name; `disease`: match on DOID; `gene`: PTM targets by gene name (case-insensitive substring). 400 on another category. |
 | `GET /visualize?study_id=&gene=&uniprot_id=` | ran | observations in long format |

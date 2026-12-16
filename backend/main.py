@@ -4,7 +4,7 @@ FastAPI application for the ChronosPTM backend.
 This module wires together the SQLAlchemy models with a REST API. It exposes
 main endpoints under ``/api/v1``:
 
-* ``GET /api/v1/studies`` – Find a study by its exact key.
+* ``GET /api/v1/studies`` – List all studies, or find one by its exact key.
 * ``GET /api/v1/search`` – Search across studies, diseases (via DOID), or genes.
 * ``GET /api/v1/visualize`` – Retrieve long‑format observation data for plotting
   time‑series charts on the frontend.
@@ -12,7 +12,7 @@ main endpoints under ``/api/v1``:
   timepoints as columns, log2 fold changes as values) as a downloadable CSV.
 
 The API uses CORS middleware to allow requests from the local frontend running
-on ``http://localhost:3000`` and relies on the session factory and models
+on ``http://localhost:3000`` or ``http://127.0.0.1:3000`` and relies on the session factory and models
 defined in ``backend/database.py`` and ``backend/models.py``.
 """
 
@@ -65,7 +65,7 @@ def create_app() -> FastAPI:
     # Configure CORS to allow the local frontend access during development
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
+        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -86,19 +86,21 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/api/v1/studies")
-    def studies_by_key(
-            key: str = Query(..., min_length=1, description="Study key, complete and in the stored case"),
+    def list_studies(
+            key: Optional[str] = Query(None, min_length=1, description="Study key, complete and in the stored case"),
             db: Session = Depends(get_db),
     ) -> List[Dict[str, Any]]:
-        """Return the studies with exactly this key: the name is the key, or starts with ``<key>:``.
+        """List all studies, or only those with exactly this key: the name is the key, or starts with ``<key>:``.
 
         No match gives an empty list. More than one entry means that the key is not unique.
         """
-        name = models.Study.name
-        prefix = f"{key}:"
-        # substr, not LIKE: "_" in a key would be a wildcard, and SQLite ignores the case
-        stmt = select(models.Study).where(or_(name == key, func.substr(name, 1, len(prefix)) == prefix))
-        return [study_response(s) for s in db.execute(stmt.order_by(models.Study.id)).scalars()]
+        stmt = select(models.Study).order_by(models.Study.id)
+        if key is not None:
+            name = models.Study.name
+            prefix = f"{key}:"
+            # substr, not LIKE: "_" in a key would be a wildcard, and SQLite ignores the case
+            stmt = stmt.where(or_(name == key, func.substr(name, 1, len(prefix)) == prefix))
+        return [study_response(s) for s in db.execute(stmt).scalars()]
 
     @app.get("/api/v1/search")
     def search(

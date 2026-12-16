@@ -15,8 +15,8 @@ PostgreSQL), the ETL engine and a Next.js frontend.
 
 <!-- --8<-- [start:status] -->
 **Status: functional but untested. This is a research prototype.** It runs, and automated tests cover the ETL, ingest, the
-API and the migrations with invented data. Nobody has checked its results independently, and the frontend shows a built-in
-demo chart, not API data. What is known to be wrong is listed in
+API and the migrations with invented data. Nobody has checked its results independently. What is known to be wrong is
+listed in
 [KNOWN_ISSUES](https://github.com/bibymaths/chronosptm/blob/main/KNOWN_ISSUES.md).
 
 **Data statement.** This repository redistributes no study data; curated data stay under their publishers' licences. See

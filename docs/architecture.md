@@ -14,14 +14,15 @@ raw study folder ──ingest──► ETLProcessor ──► PostgreSQL ◄─�
 | API | `backend/main.py` (FastAPI) | run as `uvicorn backend.main:app` |
 | ETL | `data_pipeline/etl_processor.py` | imports `backend.database` and `backend.models` |
 | Ingest | `data_pipeline/ingest.py` | scans `/app/assets/<study key>/`; compose mounts `assets/` there, read-only. [Ingesting a study pack](ingesting_a_study_pack.md) mounts the pack from outside instead |
-| Frontend | `frontend/` (Next.js) | one page with a built-in demo chart; it does not show API data yet (KNOWN_ISSUES C-19) |
+| Frontend | `frontend/` (Next.js) | one page: pick a study, see its chart and metadata, export it; the search box does nothing yet (KNOWN_ISSUES C-19) |
 | Study data | outside this repository, may be versioned with DVC | [curating_studies.md](curating_studies.md) |
 
 **Imports**: everything goes through the `backend` and `data_pipeline` packages, with the repository root on the path.
 In the container `/app` mirrors the repository root.
 
 **Verified** (pandas 2 and 3 on SQLite in the tests, and by hand on PostgreSQL 15 under Docker Compose): ETL → tables →
-`visualize` / `export`. **Not tested**: the frontend beyond its build and first page.
+`visualize` / `export`. The frontend's
+data handling has unit tests (`npm test`); the page itself was tried by hand with invented studies.
 
 ## Versions
 

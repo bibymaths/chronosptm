@@ -64,9 +64,22 @@ def test_two_studies_with_the_same_key_are_both_returned(client):
     assert lookup(client, KEY) == [1, 99]
 
 
-@pytest.mark.parametrize("params", [{}, {"key": ""}])
-def test_a_key_is_required(client, params):
-    assert client.get("/api/v1/studies", params=params).status_code == 422
+def test_without_a_key_all_studies_are_listed(client):
+    response = client.get("/api/v1/studies")
+    assert response.status_code == 200
+    assert [study["id"] for study in response.json()] == [1, 2, 3, 4, 5, 6, 7]
+    assert response.json()[0]["metadata"] == PROVENANCE
+
+
+def test_an_empty_key_is_refused_and_does_not_list_everything(client):
+    assert client.get("/api/v1/studies", params={"key": ""}).status_code == 422
+
+
+@pytest.mark.parametrize("origin, allowed", [
+    ("http://localhost:3000", True), ("http://127.0.0.1:3000", True), ("http://example.com", False)])
+def test_only_the_local_frontend_may_read_the_api(client, origin, allowed):
+    headers = client.get("/api/v1/studies", headers={"Origin": origin}).headers
+    assert headers.get("access-control-allow-origin") == (origin if allowed else None)
 
 
 def test_lookup_and_search_return_the_metadata(client):

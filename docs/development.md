@@ -19,7 +19,13 @@ pandas 2.1 or later is supported, including pandas 3; CI runs both major version
 
 `tests/` covers the pure ETL steps, the import of every module, Alembic migrations, and a synthetic study pack
 taken through the ETL to `/visualize` and `/export`, the study lookup, and the repository checks. They run on a temporary SQLite file: `tests/conftest.py` sets
-`DATABASE_URL` itself. There are no PostgreSQL or frontend tests in CI yet (ROADMAP item 8).
+`DATABASE_URL` itself. There are no PostgreSQL tests in CI yet (ROADMAP item 8).
+
+The frontend has unit tests for the data behind the chart; they need Node.js 22.18 or later and no packages:
+
+```bash
+cd frontend && npm test
+```
 
 The migration tests also run on PostgreSQL when `TEST_POSTGRES_URL` points to a throwaway server (never a real one):
 

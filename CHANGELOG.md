@@ -14,7 +14,9 @@ All notable changes to this project are documented here.
 - Import smoke tests, an Alembic upgrade/downgrade test and an end-to-end test (study pack to API) on SQLite.
 - Ingest stores the licence, source and other provenance from `metadata.json` in `studies.study_metadata` (part of C-12).
 - `docs/ingesting_a_study_pack.md`: how to load a `pkt-models` study pack and check what was stored.
-- `GET /api/v1/studies?key=` finds a study by its exact key, and `GET /health`.
+- The frontend lists the stored studies and shows the chart, metadata and export of the selected one (C-19). It no longer
+  has built-in demo numbers; `backend/seed.py` still loads a demo study.
+- `GET /api/v1/studies` lists all studies, `?key=` finds one by its exact key, and `GET /health`.
 - `/studies` and `/search` return the licence, DOI, source, baseline time and units of a study.
 - `uv.lock`; CI installs from it with `uv sync --locked`.
 - `.env.example`, and a local pre-commit check against a private denylist (`tools/check_denylist.py`).

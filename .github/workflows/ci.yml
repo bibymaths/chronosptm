@@ -39,6 +39,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: "26" }      # as in frontend/Dockerfile
       - run: npm ci
+      - run: npm test
       - run: npm run build
         env: { NEXT_TELEMETRY_DISABLED: "1" }
   public-safety:

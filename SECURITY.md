@@ -20,7 +20,7 @@ ChronosPTM is a research prototype. Before exposing it beyond localhost:
 - **Credentials**: they come only from an untracked `.env` (template: `.env.example`). Use a long random password.
 - **Database port**: `docker-compose.yml` does not publish PostgreSQL; only the other services can reach it. Keep it so.
 - **API and frontend ports**: published on 127.0.0.1 only. Other machines reach them only if you override that.
-- **CORS** allows only `http://localhost:3000`; set the origin deliberately for any other deployment.
+- **CORS** allows only `http://localhost:3000` and `http://127.0.0.1:3000`; set the origin deliberately for any other deployment.
 - **No authentication** exists on the API, including the file-upload route. Put it behind an authenticating reverse
   proxy or do not expose it. Known concerns about that route are listed in [KNOWN_ISSUES](KNOWN_ISSUES.md) (C-05 to C-07).
 - **Assets**: the API has no static-file mount today, so the `/assets/...` paths stored by the ingest script are not

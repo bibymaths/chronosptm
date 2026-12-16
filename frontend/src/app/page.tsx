@@ -2,42 +2,60 @@
 
 import React, {useState, useEffect} from 'react';
 import {LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer} from 'recharts';
+import {defaultStudy, studyLabel, toChart, type Observation, type Study} from '../data/series';
 
-const fallbackData = [
-    {time: "0h", TP53_S315: 0, EGFR_Y1068: 0, AKT1_S473: 0},
-    {time: "2h", TP53_S315: 1.6, EGFR_Y1068: -1.3, AKT1_S473: 0.1},
-    {time: "4h", TP53_S315: 3.1, EGFR_Y1068: -2.5, AKT1_S473: -2.4},
-    {time: "8h", TP53_S315: 4.6, EGFR_Y1068: -3.7, AKT1_S473: -2.6},
-];
+const API = `${process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000'}/api/v1`;
+const COLORS = ['#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6', '#6B7280', '#84CC16', '#F97316'];
+
+async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
+    const res = await fetch(`${API}${path}`, {signal});
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
 
 export default function Dashboard() {
-    const [data, setData] = useState(fallbackData);
-    const [loading, setLoading] = useState(false);
+    const [studies, setStudies] = useState<Study[]>([]);
+    const [studyId, setStudyId] = useState<number>();
+    const [records, setRecords] = useState<Observation[]>([]);
+    const [message, setMessage] = useState('Loading studies...');
+
+    // Run `load`; show a failure, but ignore the answer to a request that is no longer wanted
+    const run = (load: (signal: AbortSignal) => Promise<void>) => {
+        const request = new AbortController();
+        load(request.signal).catch(err => {
+            if (!request.signal.aborted) setMessage(`The API at ${API} did not answer as expected (${err.message}).`);
+        });
+        return () => request.abort();
+    };
+
+    useEffect(() => run(async signal => {
+        const found = await getJson<Study[]>('/studies', signal);
+        setStudies(found);
+        setStudyId(defaultStudy(found)?.id);
+        if (found.length === 0) setMessage('The database holds no study yet.');
+    }), []);
 
     useEffect(() => {
-        const fetchData = async () => {
-            setLoading(true);
-            try {
-                const res = await fetch('http://localhost:8000/api/v1/visualize');
-                if (res.ok) {
-                    const apiData = await res.json();
-                    if (Array.isArray(apiData) && apiData.length > 0) {
-                        // setData(apiData);
-                    }
-                }
-            } catch (err) {
-                console.log("Using fallback dummy data for visualization.", err);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchData();
-    }, []);
+        if (studyId === undefined) return;
+        setRecords([]);
+        setMessage('Loading data...');
+        return run(async signal => {
+            const found = await getJson<Observation[]>(`/visualize?study_id=${studyId}`, signal);
+            setRecords(found);
+            setMessage(found.length === 0 ? 'This study has no stored values.' : '');
+        });
+    }, [studyId]);
 
-    const handleExport = () => {
-        // THE FIX: We added ?study_id=1 to tell the backend exactly what to export
-        window.open('http://localhost:8000/api/v1/export?study_id=1', '_blank');
-    };
+    const study = studies.find(s => s.id === studyId);
+    const chart = toChart(records);
+    const details: [string, unknown][] = study ? [
+        ['Condition', study.condition],
+        ['Disease DOID', study.disease_doid],
+        ['Licence', study.metadata.license],
+        ['DOI', study.metadata.doi],
+        ['Units before log2', study.metadata.units],
+        ['Baseline time', study.metadata.baseline_time != null ? `${study.metadata.baseline_time} ${chart.unit}` : null],
+    ] : [];
 
     return (
         <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -67,13 +85,18 @@ export default function Dashboard() {
                                 <label
                                     className="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Select
                                     Study</label>
-                                <select className="w-full border border-gray-300 rounded-md p-2 text-sm bg-gray-50">
-                                    <option value="1">Dummy Kinase Inhibitor Timecourse</option>
+                                <select
+                                    value={studyId ?? ''}
+                                    onChange={e => setStudyId(Number(e.target.value))}
+                                    disabled={studies.length === 0}
+                                    className="w-full border border-gray-300 rounded-md p-2 text-sm bg-gray-50">
+                                    {studies.map(s => <option key={s.id} value={s.id}>{studyLabel(s)}</option>)}
                                 </select>
                             </div>
                             <button
-                                onClick={handleExport}
-                                className="w-full mt-4 bg-green-600 hover:bg-green-700 text-white py-2 rounded-md text-sm font-medium transition-colors flex justify-center items-center"
+                                onClick={() => window.open(`${API}/export?study_id=${studyId}`, '_blank')}
+                                disabled={records.length === 0}
+                                className="w-full mt-4 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded-md text-sm font-medium transition-colors flex justify-center items-center"
                             >
                                 <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"
@@ -86,26 +109,35 @@ export default function Dashboard() {
 
                     <div className="bg-white p-5 rounded-lg shadow-xs border border-gray-200">
                         <h2 className="text-sm font-semibold text-gray-800 mb-2">Study Metadata</h2>
-                        <p className="text-xs text-gray-600 mb-1"><strong>Condition:</strong> DrugX_10uM</p>
-                        <p className="text-xs text-gray-600"><strong>Disease DOID:</strong> DOID:162</p>
+                        {details.map(([name, value]) => (
+                            <p key={name} className="text-xs text-gray-600 mb-1 break-words">
+                                <strong>{name}:</strong> {String(value ?? 'not stored')}
+                            </p>
+                        ))}
                     </div>
                 </div>
 
                 <div className="lg:col-span-3 bg-white p-6 rounded-lg shadow-xs border border-gray-200">
                     <div className="flex justify-between items-center mb-6">
                         <h2 className="text-xl font-bold text-gray-800">Temporal Dynamics (Log2 Fold Change)</h2>
-                        {loading && <span className="text-sm text-blue-500 animate-pulse">Fetching data...</span>}
+                        {message && <span role="status" className="text-sm text-gray-600">{message}</span>}
                     </div>
 
                     <div className="w-full h-[500px]">
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={data} margin={{top: 10, right: 30, left: 0, bottom: 0}}>
+                            <LineChart data={chart.points} margin={{top: 10, right: 30, left: 0, bottom: 0}}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB"/>
-                                <XAxis dataKey="time" stroke="#6B7280" tick={{fill: '#6B7280'}}/>
+                                <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']}
+                                       ticks={chart.points.map(p => p.time)}
+                                       tickFormatter={t => String(+Number(t).toFixed(3))} unit={chart.unit && ` ${chart.unit}`}
+                                       stroke="#6B7280" tick={{fill: '#6B7280'}}/>
                                 <YAxis stroke="#6B7280" tick={{fill: '#6B7280'}}
-                                       domain={['dataMin - 1', 'dataMax + 1']}/>
+                                       domain={['dataMin - 1', 'dataMax + 1']}
+                                       tickFormatter={v => Number(v).toFixed(1)}/>
                                 <Tooltip
                                     itemSorter={() => 0}
+                                    formatter={v => Number(v).toFixed(2)}
+                                    labelFormatter={t => `${+Number(t).toFixed(3)} ${chart.unit}`}
                                     contentStyle={{
                                         backgroundColor: '#fff',
                                         borderRadius: '8px',
@@ -114,15 +146,23 @@ export default function Dashboard() {
                                     }}
                                 />
                                 <Legend itemSorter={null} wrapperStyle={{paddingTop: '20px'}}/>
-                                <Line type="monotone" dataKey="TP53_S315" stroke="#3B82F6" strokeWidth={3} dot={{r: 4}}
-                                      activeDot={{r: 6}}/>
-                                <Line type="monotone" dataKey="EGFR_Y1068" stroke="#EF4444" strokeWidth={3} dot={{r: 4}}
-                                      activeDot={{r: 6}}/>
-                                <Line type="monotone" dataKey="AKT1_S473" stroke="#10B981" strokeWidth={3} dot={{r: 4}}
-                                      activeDot={{r: 6}}/>
+                                {chart.series.map((series, i) => (
+                                    <Line key={series.id} name={series.label} dataKey={p => p.values[series.id]}
+                                          type="linear" stroke={COLORS[i % COLORS.length]} strokeWidth={3}
+                                          dot={{r: 4}} activeDot={{r: 6}} isAnimationActive={false}/>
+                                ))}
                             </LineChart>
                         </ResponsiveContainer>
                     </div>
+                    {chart.points.length > 0 && (
+                        <p className="text-xs text-gray-600">
+                            Values are relative to the study&apos;s baseline, which is 0 by definition; the ETL does not store it.
+                            {chart.totalSeries > chart.series.length &&
+                                ` Showing the first ${chart.series.length} of ${chart.totalSeries} sites; the export has all.`}
+                            {chart.imputedValues > 0 &&
+                                ` ${chart.imputedValues} of the ${chart.shownValues} values shown are imputed, not measured.`}
+                        </p>
+                    )}
                 </div>
 
             </main>
