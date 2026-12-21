@@ -57,7 +57,7 @@ def public(client, monkeypatch):
 
 
 def test_health_reports_version_and_mode(client, monkeypatch):
-    assert client.get("/health").json() == {"status": "ok", "api_version": "1.1", "mode": "local"}
+    assert client.get("/health").json() == {"status": "ok", "api_version": "1.2", "mode": "local"}
     monkeypatch.setenv("CHRONOSPTM_MODE", "public")
     assert client.get("/health").json()["mode"] == "public"
 
@@ -92,7 +92,8 @@ def test_visualize_names_study_condition_and_errors(client):
     old = {"protein_ptm", "uniprot_id", "gene_name", "modification_type", "residue", "time_value", "time_unit",
            "log2fc", "is_imputed"}
     new = {"study_id", "study_key", "baseline_time", "condition_id", "error", "error_type", "n"}
-    assert all(set(r) == old | new for r in rows)
+    added_in_1_2 = {"site_id", "entity_kind", "accession", "position", "ptm", "value_type", "replicate"}
+    assert all(set(r) == old | new | added_in_1_2 for r in rows)
     assert [(r["condition_id"], r["log2fc"], r["error"], r["error_type"], r["n"]) for r in
             sorted(rows, key=lambda r: r["condition_id"])] == [("control", 1.0, 2.5, "SD", 3),
                                                                 ("treated", 2.0, None, None, None)]

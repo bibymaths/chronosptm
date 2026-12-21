@@ -65,8 +65,11 @@ def test_visualize_returns_the_ingested_series(client):
 def test_export_returns_the_wide_matrix(client):
     response = client.get("/api/v1/export", params={"study_id": client.study_id})
     assert response.status_code == 200
+    # GENEB's 2 h value was imputed: it is left empty unless asked for
     assert response.text.splitlines() == [
         "protein_ptm,1.0,2.0,4.0",
         "GENEA_S10,1.0,2.0,-1.0",
-        "GENEB_K20,1.0,2.0,3.0",
+        "GENEB_K20,1.0,,3.0",
     ]
+    filled = client.get("/api/v1/export", params={"study_id": client.study_id, "include_imputed": True})
+    assert filled.text.splitlines()[2] == "GENEB_K20,1.0,2.0,3.0"

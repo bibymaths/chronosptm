@@ -14,7 +14,7 @@ interpret them. Study-specific facts enter through `metadata.json`, never throug
 | 4 | **Done (API 1.1).** Make imputation optional and report dropped rows | measured values should be separable from interpolated ones | C-10 |
 | 5 | **Done (API 1.1).** Read `time_unit` from `metadata.json` | non-hour studies | C-11 |
 | 6 | Safe, authenticated asset upload (or remove the route) | C-05, C-06, C-07 | |
-| 7 | **Conditions done (API 1.1).** Still open: non-PTM readouts. Study-level and condition metadata; non-PTM readouts | pulse vs sustained designs, receptor/total-protein series | C-13 |
+| 7 | **Done (API 1.1 conditions, API 1.2 protein and transcript layers).** Study-level and condition metadata; non-PTM readouts | pulse vs sustained designs, receptor/total-protein series | C-13 |
 | 8 | Integration tests on PostgreSQL in CI | only SQLite has been exercised | |
 | 9 | **Done (API 1.1).** Public mode that honours the licence flag | a hosted instance must not serve values it may not redistribute | C-21 |
 | 10 | Gene search in the frontend | sites beyond the first 10 cannot be reached | C-20 |

@@ -57,6 +57,11 @@ class Study(Base):
     time_unit: str | None = Column(String(32), nullable=True)
     redistribute: bool | None = Column(Boolean, nullable=True)        # the licence allows serving the values publicly
     impute: bool | None = Column(Boolean, nullable=True)              # missing values were interpolated at ingest
+    # API 1.2. What was ingested, whether the pack said so, and whether each replicate was kept (null: unknown).
+    input_value_type: str | None = Column(String(16), nullable=True)
+    value_type_declared: bool | None = Column(Boolean, nullable=True)
+    time_unit_declared: bool | None = Column(Boolean, nullable=True)
+    replicates_kept: bool | None = Column(Boolean, nullable=True)
 
     # Relationship to timepoints; cascade deletes to remove orphaned rows
     timepoints = relationship(
@@ -122,12 +127,17 @@ class PTMTarget(Base):
     """Represents a protein post‑translational modification site."""
 
     __tablename__ = "ptm_targets"
+    # For a protein or transcript (entity_kind), modification_type and residue are empty strings.
 
     id: int = Column(Integer, primary_key=True, index=True)
     uniprot_id: str = Column(String(32), nullable=False, index=True)
     gene_name: str = Column(String(64), nullable=False, index=True)
     modification_type: str = Column(String(64), nullable=False, index=True)
     residue: str = Column(String(8), nullable=False, index=True)
+    # API 1.2: ptm_site, protein or transcript; ptmweave's canonical id, or why there is none
+    entity_kind: str = Column(String(16), nullable=False, default="ptm_site", server_default="ptm_site")
+    canonical_id: str | None = Column(String(64), nullable=True, index=True)
+    id_reason: str | None = Column(String, nullable=True)             # reason for no id, or a note on a mapped one
 
     # Observations linking this PTM target to specific timepoints
     observations = relationship(
@@ -167,3 +177,27 @@ class Observation(Base):
     # Back‑references for easy joins
     ptm_target = relationship("PTMTarget", back_populates="observations")
     timepoint = relationship("Timepoint", back_populates="observations")
+
+
+class Measurement(Base):
+    """One measured value of one replicate (API 1.2). Never holds imputed values.
+
+    ``observations`` keeps one median per site, condition and time, as before; this table keeps the replicates.
+    """
+
+    __tablename__ = "measurements"
+
+    id: int = Column(Integer, primary_key=True)
+    ptm_target_id: int = Column(Integer, ForeignKey("ptm_targets.id", ondelete="CASCADE"), nullable=False, index=True)
+    study_id: int = Column(Integer, ForeignKey("studies.id", ondelete="CASCADE"), nullable=False, index=True)
+    condition_ref: int | None = Column(Integer, ForeignKey("conditions.id", ondelete="CASCADE"), nullable=True, index=True)
+    replicate: str = Column(String(64), nullable=False)
+    time_value: float = Column(Float, nullable=False)
+    value: float = Column(Float, nullable=False)                      # log2 fold change or log2 ratio
+    baseline_method: str | None = Column(String(8), nullable=True)    # "paired" or "median"; null for ratios
+    level: float | None = Column(Float, nullable=True)                # log2 intensity, if intensities were ingested
+    sigma: float | None = Column(Float, nullable=True)                # SD of this value's own level, log2 scale
+    sigma_reason: str | None = Column(String(96), nullable=True)      # why there is no sigma although errors were given
+    error: float | None = Column(Float, nullable=True)
+    error_type: str | None = Column(String(8), nullable=True)
+    n: int | None = Column(Integer, nullable=True)

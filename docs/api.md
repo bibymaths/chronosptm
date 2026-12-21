@@ -1,6 +1,6 @@
 # API
 
-Base path `/api/v1`. API version **1.1** (`/health` reports it). No authentication. CORS allows `http://localhost:3000` and
+Base path `/api/v1`. API version **1.2** (`/health` reports it). No authentication. CORS allows `http://localhost:3000` and
 `http://127.0.0.1:3000`. Interactive docs at `/docs` (FastAPI).
 
 | endpoint | check | description |
@@ -9,9 +9,11 @@ Base path `/api/v1`. API version **1.1** (`/health` reports it). No authenticati
 | `GET /studies?key=…` | ran | studies with exactly this key, as a list: the name equals the key or starts with `<key>:`. Case-sensitive, no wildcards; empty list if there is none |
 | `GET /search?category=study\|disease\|gene&q=…` | read | `study`: match on name; `disease`: match on DOID; `gene`: PTM targets by gene name (case-insensitive substring). 400 on another category. |
 | `GET /visualize?study_id=&key=&gene=&uniprot_id=` | ran | observations of one study in long format; give `study_id` or `key` |
-| `GET /export?study_id=&key=&gene=&uniprot=` | ran | wide CSV; `gene` and `uniprot` may be repeated; 404 if nothing matches |
+| `GET /records?study_id=&key=&entity=&include_imputed=` | ran | 1.2: one self-describing record per measured value: every replicate and condition, canonical ids |
+| `GET /export/ptmcurve?study_id=&key=&entity=&value_type=` and `…/metadata` | ran | 1.2: ptmcurve's long table of one layer, and what it holds |
+| `GET /export?study_id=&key=&gene=&uniprot=&entity=&include_imputed=` | ran | wide CSV; `gene` and `uniprot` may be repeated; imputed cells are empty unless asked for; 404 if nothing matches |
 | `GET /studies/{id}/upload` | read | file upload, declared with GET (KNOWN_ISSUES C-06, C-07) |
-| `GET /health` (no base path) | ran | 200 `{"status": "ok", "api_version": "1.1", "mode": "local"}`; 503 if the database is not reachable |
+| `GET /health` (no base path) | ran | 200 `{"status": "ok", "api_version": "1.2", "mode": "local"}`; 503 if the database is not reachable |
 
 ## Study response
 
@@ -28,6 +30,12 @@ before 1.1 has `null` where the migration found nothing to fill in.
 | `impute` | 1.1 | `true` if gaps were interpolated at ingest (those values have `is_imputed`), `false` if they stay missing |
 | `redistribute` | 1.1 | the licence allows serving the values publicly; `null` = not stated, treated as `false` in public mode |
 | `conditions` | 1.1 | list of `{condition_id, stimulus, perturbation, dose, description}`, empty without conditions |
+| `value_type` | 1.2 | what the served numbers are: `log2_fc`, or `log2_ratio` |
+| `input_value_type` | 1.2 | what was ingested: `intensity`, `log2_intensity`, `linear_fc`, `log2_fc`, `log2_ratio` |
+| `value_type_declared`, `time_unit_declared` | 1.2 | `false` if the pack did not say, and ingest took `intensity` or `hours`; also `false` for studies stored before 1.2 |
+| `replicates_kept` | 1.2 | `true`: each replicate is stored; `null`: stored before 1.2, where replicate columns were reduced to their median |
+| `layers` | 1.2 | entity kinds present: `ptm_site`, `protein`, `transcript` |
+| `imputed_values` | 1.2 | how many stored values were interpolated, not measured |
 
 Invented example:
 
@@ -57,20 +65,68 @@ List of objects, one per stored value:
 | `baseline_time` | 1.1 | as in the study response |
 | `condition_id` | 1.1 | the condition of the series; `null` if the study declares none |
 | `error`, `error_type`, `n` | 1.1 | spread (`SD` or `SEM`) and count of the value **on its original scale** (`units`), not of `log2fc`; `null` if not given |
+| `site_id`, `entity_kind`, `accession`, `position`, `ptm` | 1.2 | ptmweave's canonical id and its parts; `site_id` is `null` if the row could not be mapped |
+| `value_type` | 1.2 | `log2_fc` or `log2_ratio`: what `log2fc` holds |
+| `replicate` | 1.2 | always `null` here: `/visualize` gives one median per site, condition and time (use `/records`) |
+
+`/visualize` lists sites only, unless `entity=protein` or `entity=transcript` is given.
+
+## `/records` response (1.2)
+
+One object per **measured** value: each replicate and each condition on its own. Imputed values appear only with
+`include_imputed=true`, flagged `is_imputed`, with `replicate: null`. `entity` is `ptm_site` (default), `protein`,
+`transcript` or `all`.
+
+| field | meaning |
+|---|---|
+| `study_id`, `study_key` | the study |
+| `site_id` | canonical id: `ACCESSION-RESIDUE-POSITION-PTM` for a site (`P04637-S-15-phospho`), the (encoded) protein's accession for a protein or transcript; `null` if unmapped |
+| `entity_kind`, `protein`, `gene`, `accession` | `protein` is the accession; `gene` is for display, never for joining |
+| `residue`, `position`, `ptm` | one-letter residue, number and ptmweave's PTM name; `null` for proteins and transcripts |
+| `unmapped_reason`, `id_note` | why there is no id, or a note on a mapped one (such as "residue not checked: no mapping table") |
+| `condition`, `replicate` | the condition id (`null` without conditions) and the replicate label |
+| `time`, `time_unit`, `value`, `value_type`, `baseline_time` | the value, self-described; `baseline_time` is `null` for ratios |
+| `baseline_method` | for values computed from intensities: `paired` (the replicate's own baseline) or `median` |
+| `sigma` | SD of `value` on the log2 scale where it can be derived, else `null` |
+| `error`, `error_type`, `n` | as given, on the original scale |
+| `is_imputed` | `false` for every measured value |
+
+Studies stored before 1.2 have one record per stored value (`replicate` `"1"`), no baseline rows and no `sigma`.
+
+## ptmcurve export (1.2)
+
+`/export/ptmcurve` returns ptmcurve's long table `site_id, condition, replicate, time, value, sigma`; `/metadata` returns
+the value type and time unit to pass to `ptmcurve smooth`, the baseline, licence, `redistribute`, DOI, source, units,
+the counts, the unmapped entities and the table's sha256. The same from the command line:
+
+```bash
+docker compose run --rm -v "$PWD/../out":/out backend python -m data_pipeline.export_ptmcurve --key KEY --out /out
+ptmcurve smooth --input ../out/KEY.ptm_site.csv --value-type log2-fc --time-unit h --out ../out/bundle
+```
+
+- One layer per table (`entity`), as PhosKinTime reads one ptmcurve bundle per layer.
+- A time without a value is a row with an empty `value`; imputed values are left empty and counted.
+- `condition` is `default` when the study declares none.
+- A row that could not be mapped is exported under an id starting `unmapped:` and listed in the metadata with its reason.
+- `value_type=log2_intensity` gives absolute values including the baseline, for studies ingested as intensities since 1.2.
+  Otherwise the table holds the study's log2 fold changes without the baseline (0 by definition).
+- Times in days are written as hours, and the metadata says so.
+- `sigma`: SEM, or SD divided by √n, carried to the log2 scale by the delta method; for a fold change computed from
+  intensities it includes the baseline's. It is empty where this cannot be derived, with the reason in the metadata.
 
 ## Errors
 
 | status | when |
 |---|---|
-| 403 | public mode, and the study's `redistribute` is not `true` (`/visualize`, `/export`) |
+| 403 | public mode, and the study's `redistribute` is not `true` (`/visualize`, `/records`, `/export…`) |
 | 404 | no study with this id or key; for `/export` also: no values match the filters |
 | 409 | the key belongs to more than one study |
-| 422 | neither `study_id` nor `key`, or both name different studies |
+| 422 | neither `study_id` nor `key`, both naming different studies, or a `value_type` this study cannot give |
 
 ## Modes
 
 `CHRONOSPTM_MODE` (compose passes it from your shell or `.env`): `local` (default) serves every study, `public` serves the
-values of `/visualize` and `/export` only for studies with `redistribute: true`. Lists and metadata are served in both.
+values of `/visualize`, `/records` and the exports only for studies with `redistribute: true`. Lists and metadata are served in both.
 
 ## `/export` response
 

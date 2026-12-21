@@ -26,7 +26,11 @@ Renaming or removing any of these fields, or changing how the key matches, break
 Since API 1.1 the answers carry more, all of it optional for the kit: `/health` gives `api_version`; `/studies` gives
 `key`, `baseline_time`, `time_unit`, `impute`, `redistribute` and `conditions`; every `/visualize` record gives `study_id`,
 `study_key`, `baseline_time`, `condition_id`, `error`, `error_type` and `n`, and `/visualize?key=` works instead of the id.
-A study with conditions has one series per site **and condition**. Field meanings: [API](api.md). It does not use `/export`, which
+A study with conditions has one series per site **and condition**. Field meanings: [API](api.md).
+
+Since API 1.2: `/visualize` also gives `site_id`, `entity_kind`, `accession`, `position`, `ptm`, `value_type` and
+`replicate` (always `null`), and still lists **sites only, one median per site, condition and time**. Replicates, proteins
+and transcripts are in `/records` and the ptmcurve export. The kit may rely on this. It does not use `/export`, which
 has no site type, unit or imputation flag.
 
 ## What `/visualize` returns

@@ -35,6 +35,8 @@ TEST_POSTGRES_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/postgres u
 docker stop chronos-test-pg
 ```
 
+With `PTMCURVE_BIN` pointing to a built `ptmcurve`, one test also feeds the exported long table to it.
+
 ## Documentation site
 
 ```bash

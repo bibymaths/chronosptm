@@ -51,6 +51,12 @@ from sqlalchemy.orm import Session
 from backend.database import SessionLocal
 from backend import models
 
+# What a data file may hold, declared as value_type. All are stored as log2 values (fold change or ratio).
+VALUE_TYPES = ("intensity", "log2_intensity", "linear_fc", "log2_fc", "log2_ratio")
+INTENSITIES = ("intensity", "log2_intensity")
+FOLD_CHANGES = ("linear_fc", "log2_fc")
+ENTITY_KINDS = ("ptm_site", "protein", "transcript")
+
 
 class ETLProcessor:
     """Encapsulates the ETL logic for transforming and loading PTM time‑series data.
@@ -67,7 +73,9 @@ class ETLProcessor:
 
     def __init__(self, column_mapping: Mapping[str, float], time_unit: str = "hour", *, impute: bool = True,
                  error_mapping: Mapping[str, str] | None = None, error_type: str | None = None,
-                 n_mapping: Mapping[str, str] | None = None, conditions: Iterable[Mapping] | None = None) -> None:
+                 n_mapping: Mapping[str, str] | None = None, conditions: Iterable[Mapping] | None = None,
+                 value_type: str = "intensity", baseline_time: float | None = None,
+                 replicate_mapping: Mapping[str, str] | None = None) -> None:
         self.column_mapping = column_mapping
         self.time_unit = time_unit
         self.impute = impute
@@ -75,6 +83,13 @@ class ETLProcessor:
         self.error_type = error_type
         self.n_mapping = dict(n_mapping or {})
         self.conditions = [dict(c) for c in conditions] if conditions is not None else None
+        if value_type not in VALUE_TYPES:
+            raise ValueError(f"value_type {value_type!r} is not one of {VALUE_TYPES}")
+        if value_type in FOLD_CHANGES and baseline_time is None:
+            raise ValueError(f"value_type {value_type} needs the baseline_time the fold changes are relative to")
+        self.value_type = value_type
+        self.baseline_time = baseline_time
+        self.replicate_mapping = dict(replicate_mapping or {})
         # Filled by process_file: rows read and stored, and why each other row was dropped
         self.report: Dict[str, object] = {}
 
@@ -256,6 +271,111 @@ class ETLProcessor:
                 filtered.loc[idx] = interpolated
         return filtered, imputed_flags
 
+    def _level(self, column: pd.Series) -> pd.Series:
+        """The declared values as log2: of an intensity or fold change, or as given if already log2."""
+        values = pd.to_numeric(column, errors='coerce').astype(float)
+        if self.value_type.startswith("log2_"):
+            return values.where(np.isfinite(values))
+        return np.log2(values.where(values > 0))
+
+    def _check_columns(self, df: pd.DataFrame) -> None:
+        """Refuse a data file with a column nothing reads, or without a column the metadata names."""
+        known = {'UniProt', 'Gene', 'PTM', 'Condition', 'Entity', *self.column_mapping,
+                 *self.error_mapping.values(), *self.n_mapping.values()}
+        unknown = [str(c) for c in df.columns if c not in known]
+        if unknown:
+            raise ValueError(f"unknown column(s) in the data file: {unknown}")
+        missing = [c for c in self.column_mapping if c not in df.columns]
+        if missing:
+            raise ValueError(f"column_mapping names columns the data file lacks: {missing}")
+        extra = [c for c in self.replicate_mapping if c not in self.column_mapping]
+        if extra:
+            raise ValueError(f"replicate_mapping names columns that column_mapping does not: {extra}")
+        pairs = [(self.column_mapping[c], label) for c, label in self.replicate_mapping.items()]
+        if len(pairs) != len(set(pairs)):
+            raise ValueError("replicate_mapping gives one replicate two columns at the same time")
+
+    def _read_entities(self, df: pd.DataFrame) -> pd.Series:
+        """ptm_site (the default), protein or transcript per row; only a site has a PTM."""
+        def text(name):
+            return df[name].astype(object).where(df[name].notna(), "").astype(str).str.strip()
+
+        kinds = text('Entity') if 'Entity' in df.columns else pd.Series("", index=df.index)
+        kinds = kinds.replace("", "ptm_site")
+        unknown = sorted(set(kinds) - set(ENTITY_KINDS))
+        if unknown:
+            raise ValueError(f"unknown Entity {unknown}; known: {ENTITY_KINDS}")
+        has_ptm = text('PTM') != ""
+        if ((kinds != "ptm_site") & has_ptm).any():
+            raise ValueError("a protein or transcript row must leave PTM empty")
+        if ((kinds == "ptm_site") & ~has_ptm).any():
+            raise ValueError("a ptm_site row needs its PTM")
+        return kinds
+
+    def _measurements(self, df: pd.DataFrame, idx, level_df: pd.DataFrame,
+                      baseline_time: float | None) -> List[Dict[str, object]]:
+        """One entry per measured value of one row: the value of each replicate, relative to its own baseline.
+
+        With ``replicate_mapping`` a replicate is paired with its own baseline value; otherwise (or if it has none)
+        it is compared with the median baseline. Without the mapping, replicates are numbered in column order; the
+        numbers are labels and imply no pairing between times.
+        """
+        ordered = sorted(self.column_mapping, key=lambda c: self.column_mapping[c])
+        seen: Dict[float, int] = defaultdict(int)
+        labels: Dict[str, str] = {}
+        for column in ordered:
+            seen[self.column_mapping[column]] += 1
+            labels[column] = str(self.replicate_mapping.get(column, seen[self.column_mapping[column]]))
+        row = df.loc[[idx]]
+        levels = {c: self._level(row[c]).iloc[0] for c in ordered}
+        paired = {labels[c]: levels[c] for c in ordered
+                  if c in self.replicate_mapping and self.column_mapping[c] == baseline_time and pd.notna(levels[c])}
+        out = []
+        for column in ordered:
+            level, time, label = levels[column], self.column_mapping[column], labels[column]
+            if pd.isna(level):
+                continue
+            method = None
+            value = level
+            if self.value_type in INTENSITIES:
+                if label in paired:
+                    base, method = paired[label], "paired"
+                else:
+                    base, method = level_df.loc[idx, baseline_time], "median"
+                if pd.isna(base):
+                    continue
+                value = level - base
+            entry = {"replicate": label, "time_value": float(time), "value": float(value), "baseline_method": method,
+                     "level": float(level) if self.value_type in INTENSITIES else None}
+            entry.update(self._uncertainty(df, idx, column))
+            out.append(entry)
+        return out
+
+    def _uncertainty(self, df: pd.DataFrame, idx, column: str) -> Dict[str, object]:
+        """The stored error and n of one value, and the SD of that value on the log2 scale where it is known."""
+        def cell(mapping):
+            name = mapping.get(column)
+            number = pd.to_numeric(df.loc[idx, name], errors='coerce') if name else np.nan
+            return None if pd.isna(number) else float(number)
+
+        error, n = cell(self.error_mapping), cell(self.n_mapping)
+        out = {"error": error, "error_type": self.error_type if error is not None else None,
+               "n": None if n is None else int(n), "sigma": None, "sigma_reason": None}
+        if error is None:
+            return out
+        if self.error_type == "SEM":
+            spread = error
+        elif n is not None and n > 0:
+            spread = error / np.sqrt(n)
+        else:
+            out["sigma_reason"] = "SD without n: not known whether it is the spread of the value"
+            return out
+        if not self.value_type.startswith("log2_"):
+            # delta method: SD of log2(x) is SD(x) / (x ln 2)
+            spread = spread / (float(pd.to_numeric(df.loc[idx, column])) * np.log(2))
+        out["sigma"] = float(spread)
+        return out
+
     _ERROR_TYPES = ("SD", "SEM")
 
     def _read_errors(self, df: pd.DataFrame, timepoints: List[float]):
@@ -353,23 +473,41 @@ class ETLProcessor:
             if not required.issubset(set(raw_df.columns)):
                 missing = required - set(raw_df.columns)
                 raise ValueError(f"Missing required columns in input file: {missing}")
+            self._check_columns(raw_df)
             # Extract the PTM annotation separately
             meta_df = raw_df[['UniProt', 'Gene', 'PTM']].copy()
+            entity_of = self._read_entities(raw_df)
             condition_of = self._read_conditions(raw_df, meta_df)
 
             # -----------------------------------------------------------------
             # 2. Aggregate replicates by timepoint
             # -----------------------------------------------------------------
             aggregated_df, timepoints = self._aggregate_replicates(raw_df)
-            # Determine baseline timepoint as the smallest time value
-            baseline_time = min(timepoints)
             errors, counts = self._read_errors(raw_df, timepoints)
 
             # -----------------------------------------------------------------
-            # 3. Normalize to log2 fold change relative to baseline
+            # 3. Turn the declared values into log2 fold changes (or ratios)
             # -----------------------------------------------------------------
-            log_df = aggregated_df.map(lambda x: np.log2(x) if pd.notna(x) and x > 0 else np.nan)
-            fc_df = self._baseline_normalize(aggregated_df, baseline_time)
+            level_df = aggregated_df.apply(self._level)
+            baseline_time = None
+            if self.value_type in INTENSITIES:
+                # The baseline is the earliest time; it is divided out and not stored
+                baseline_time = min(timepoints)
+                fc_df = level_df.subtract(level_df[baseline_time], axis=0).drop(columns=[baseline_time])
+            elif self.value_type in FOLD_CHANGES:
+                baseline_time = float(self.baseline_time)
+                if min(timepoints) < baseline_time:
+                    raise ValueError(f"a time lies before the declared baseline_time {baseline_time}")
+                fc_df = level_df
+                if baseline_time in level_df.columns:
+                    at_baseline = level_df[baseline_time].dropna()
+                    if not np.allclose(at_baseline, 0.0, atol=1e-9):
+                        raise ValueError(f"values at the baseline of a {self.value_type} series must be "
+                                         f"{1 if self.value_type == 'linear_fc' else 0}")
+                    fc_df = level_df.drop(columns=[baseline_time])
+            else:
+                fc_df = level_df
+            fc_df = fc_df.dropna(how='all')
 
             # -----------------------------------------------------------------
             # 4. Impute missing values and flag them
@@ -381,14 +519,14 @@ class ETLProcessor:
             for idx in meta_df.index:
                 if idx in imputed_df.index:
                     continue
-                if pd.isna(log_df.loc[idx, baseline_time]):
+                if self.value_type in INTENSITIES and pd.isna(level_df.loc[idx, baseline_time]):
                     reason = "baseline value missing, zero or negative"
                 elif idx not in fc_df.index:
-                    reason = "no value after the baseline"
+                    reason = "no value after the baseline" if baseline_time is not None else "no value"
                 else:
                     reason = "more than half of the values after the baseline missing; not imputed"
                 dropped.append((str(meta_df.loc[idx, 'Gene']), str(meta_df.loc[idx, 'PTM']), reason))
-            self.report = {"rows": len(meta_df), "stored": len(imputed_df), "dropped": dropped,
+            self.report = {"rows": len(meta_df), "stored": len(imputed_df), "dropped": dropped, "unmapped": [],
                            "imputed_values": int(imputed_flags.loc[imputed_df.index].to_numpy().sum())}
 
             # -----------------------------------------------------------------
@@ -426,8 +564,12 @@ class ETLProcessor:
                     session.flush()  # flush to get primary key
                 tp_entities[time] = tp
 
+            # imported here so that this module also loads alone, as phoskintime-models' parity test does
+            from data_pipeline.ids import load_resolver, resolve
+
             # Create or fetch PTM targets; use a cache to avoid redundant queries
-            target_cache: Dict[Tuple[str, str, str, str], models.PTMTarget] = {}
+            resolver = load_resolver()
+            target_cache: Dict[Tuple[str, str, str, str, str], models.PTMTarget] = {}
             # Preload existing targets for this file's proteins if any
             existing_targets = (
                 session.query(models.PTMTarget)
@@ -435,7 +577,7 @@ class ETLProcessor:
                 .all()
             )
             for tgt in existing_targets:
-                key = (tgt.uniprot_id, tgt.gene_name, tgt.modification_type, tgt.residue)
+                key = (tgt.uniprot_id, tgt.gene_name, tgt.modification_type, tgt.residue, tgt.entity_kind)
                 target_cache[key] = tgt
 
             condition_refs: Dict[str, int] = {}
@@ -451,11 +593,12 @@ class ETLProcessor:
             observations_to_insert: List[models.Observation] = []
             for idx, row in imputed_df.iterrows():
                 meta_row = meta_df.loc[idx]
-                uni = meta_row['UniProt']
-                gene = meta_row['Gene']
-                ptm_annotation = meta_row['PTM']
-                mod_type, residue = self._standardize_ptm(ptm_annotation)
-                tgt_key = (uni, gene, mod_type, residue)
+                uni = meta_row['UniProt'] if pd.notna(meta_row['UniProt']) else ""
+                gene = meta_row['Gene'] if pd.notna(meta_row['Gene']) else ""
+                kind = entity_of[idx]
+                ptm_annotation = meta_row['PTM'] if kind == "ptm_site" else ""
+                mod_type, residue = self._standardize_ptm(ptm_annotation) if kind == "ptm_site" else ("", "")
+                tgt_key = (uni, gene, mod_type, residue, kind)
                 # Get or create PTMTarget
                 ptm_target = target_cache.get(tgt_key)
                 if ptm_target is None:
@@ -464,10 +607,21 @@ class ETLProcessor:
                         gene_name=gene,
                         modification_type=mod_type,
                         residue=residue,
+                        entity_kind=kind,
                     )
                     session.add(ptm_target)
                     session.flush()
                     target_cache[tgt_key] = ptm_target
+                if ptm_target.canonical_id is None:
+                    ptm_target.canonical_id, ptm_target.id_reason = resolve(
+                        resolver, kind, uni, gene, mod_type, residue, str(ptm_annotation))
+                if ptm_target.canonical_id is None:
+                    self.report["unmapped"].append((gene, str(ptm_annotation), ptm_target.id_reason))
+                for measured in self._measurements(raw_df, idx, level_df, baseline_time):
+                    session.add(models.Measurement(
+                        ptm_target_id=ptm_target.id, study_id=study.id,
+                        condition_ref=condition_refs.get(condition_of[idx]) if condition_of is not None else None,
+                        **measured))
                 # For each timepoint (column), create an observation
                 for time in imputed_df.columns:
                     log2fc = row[time]

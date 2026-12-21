@@ -13,9 +13,10 @@ import pytest
 import sqlalchemy as sa
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLES = {"studies", "timepoints", "ptm_targets", "observations", "conditions"}
+TABLES = {"studies", "timepoints", "ptm_targets", "observations", "conditions", "measurements"}
 BASELINE = "52b5b9f92e83"
-HEAD = "7f3a9c1e2b40"
+HEAD = "b4d1f0a2c9e7"
+REVISION_OF_V11 = "7f3a9c1e2b40"
 LOG2FC = 0.1 + 0.2  # not exactly representable: any rounding on the way would show
 
 LATER_MIGRATION = '''
@@ -244,3 +245,28 @@ def test_a_database_the_new_api_created_takes_the_documented_stamp_and_upgrade(u
     alembic(url, "upgrade", "head")
     alembic(url, "check")
     assert observations(url) == [(LOG2FC, False)]
+
+
+def test_upgrade_from_1_1_keeps_values_and_adds_ids(url):
+    alembic(url, "upgrade", REVISION_OF_V11)
+    execute(
+        url,
+        "INSERT INTO studies (id, name, disease_doid) VALUES (1, 'A: invented', 'Unknown')",
+        "INSERT INTO timepoints (id, study_id, time_value, time_unit) VALUES (1, 1, 1.0, 'hours')",
+        "INSERT INTO ptm_targets (id, uniprot_id, gene_name, modification_type, residue) VALUES "
+        "(1, 'Q9ZZZ1', 'GENEA', 'Phosphorylation', 'S10'), (2, 'SYN001', 'GENEB', 'Unknown', 'X9')",
+        f"INSERT INTO observations (ptm_target_id, timepoint_id, log2fc, is_imputed) VALUES (1, 1, {LOG2FC!r}, false)",
+    )
+    alembic(url, "upgrade", "head")
+    alembic(url, "check")
+    assert observations(url) == [(LOG2FC, False)]
+    targets = [tuple(r) for r in execute(url, "SELECT canonical_id, entity_kind FROM ptm_targets ORDER BY id")]
+    assert targets == [("Q9ZZZ1-S-10-phospho", "ptm_site"), (None, "ptm_site")]
+    assert execute(url, "SELECT id_reason FROM ptm_targets WHERE id = 2")[0][0]
+    [study] = execute(url, "SELECT input_value_type, value_type_declared, replicates_kept FROM studies")
+    assert (study[0], bool(study[1]), study[2]) == ("intensity", False, None)
+    alembic(url, "downgrade", REVISION_OF_V11)
+    assert "measurements" not in tables(url)
+    assert observations(url) == [(LOG2FC, False)]
+    alembic(url, "upgrade", "head")
+    alembic(url, "check")

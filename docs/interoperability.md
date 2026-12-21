@@ -22,3 +22,7 @@ the curated fold changes to 1e-9 after these conversions.
 
 Columns of their own for `baseline_time`, units, data origin and DOI (today JSON), and the time unit from the metadata (ROADMAP
 items 3 and 5).
+
+## ptmcurve
+
+`/export/ptmcurve` writes ptmcurve's long table with canonical ids ([API](api.md#ptmcurve-export-12)).

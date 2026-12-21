@@ -3,30 +3,49 @@ import json
 from pathlib import Path
 from backend.database import SessionLocal
 from backend.models import Study
-from data_pipeline.etl_processor import ETLProcessor
+from data_pipeline.etl_processor import FOLD_CHANGES, INTENSITIES, VALUE_TYPES, ETLProcessor
 
 ASSETS_DIR = Path("/app/assets")
 
 # metadata.json keys that are stored elsewhere; all others (licence, source, DOI, ...) go to Study.study_metadata
 STORED_ELSEWHERE = {"study_name", "author_year", "disease_doid", "condition", "column_mapping", "conditions",
-                    "error_mapping", "n_mapping", "error_type", "impute"}
+                    "error_mapping", "n_mapping", "error_type", "impute", "value_type", "replicate_mapping"}
+# Provenance keys that may be given; any other key is an error
+PROVENANCE = {"doi", "license", "redistribute", "source", "baseline_time", "time_unit", "units", "readout",
+              "data_origin", "digitization_uncertainty_abs", "baseline_note"}
 TIME_UNITS = ("seconds", "minutes", "hours", "days")
 
 
 def study_options(meta: dict) -> dict:
     """The ingest options of metadata.json, checked. Raises ValueError on a value that cannot be stored as meant."""
+    unknown = sorted(set(meta) - STORED_ELSEWHERE - PROVENANCE)
+    if unknown:
+        raise ValueError(f"unknown key(s) in metadata.json: {unknown}")
     unit = meta.get("time_unit", "hours")
     if unit not in TIME_UNITS:
         raise ValueError(f"time_unit {unit!r} is not one of {TIME_UNITS}")
+    value_type = meta.get("value_type", "intensity")
+    if value_type not in VALUE_TYPES:
+        raise ValueError(f"value_type {value_type!r} is not one of {VALUE_TYPES}")
     impute = meta.get("impute", True)
     if not isinstance(impute, bool):
         raise ValueError(f"impute must be true or false, not {impute!r}")
     times = [float(t) for t in meta["column_mapping"].values()]
     baseline = meta.get("baseline_time")
-    if baseline is not None and float(baseline) != min(times):
-        raise ValueError(f"baseline_time {baseline} is not the earliest time of column_mapping ({min(times)})")
+    if value_type in INTENSITIES:
+        if baseline is not None and float(baseline) != min(times):
+            raise ValueError(f"baseline_time {baseline} is not the earliest time of column_mapping ({min(times)})")
+        baseline = min(times)
+    elif value_type in FOLD_CHANGES:
+        if baseline is None or float(baseline) > min(times):
+            raise ValueError(f"{value_type} needs a baseline_time at or before the earliest time")
+        baseline = float(baseline)
+    elif baseline is not None:
+        raise ValueError("a log2_ratio series has no baseline_time")
     redistribute = meta.get("redistribute")
-    return {"time_unit": unit, "impute": impute, "baseline_time": min(times),
+    return {"time_unit": unit, "impute": impute, "baseline_time": baseline,
+            "input_value_type": value_type, "value_type_declared": "value_type" in meta,
+            "time_unit_declared": "time_unit" in meta, "replicates_kept": True,
             "redistribute": redistribute if isinstance(redistribute, bool) else None}
 
 
@@ -85,6 +104,10 @@ def process_all_folders():
                 print(f"❌ Error for '{author_year}': No raw data file (.txt, .csv) found. Aborting this folder.")
                 continue
 
+            for key, declared in (("value_type", "intensity"), ("time_unit", "hours")):
+                if key not in meta:
+                    print(f"⚠️  '{author_year}' declares no {key}: taken as {declared!r} and flagged as not declared.")
+
             # Save Study to Database
             new_study = Study(
                 name=meta.get("study_name", "Unknown Study"),
@@ -100,11 +123,13 @@ def process_all_folders():
             db.flush()
 
             # Run ETL
-            processor = ETLProcessor(column_mapping=meta["column_mapping"], time_unit=options["time_unit"],
-                                     impute=options["impute"], error_mapping=meta.get("error_mapping"),
-                                     error_type=meta.get("error_type"), n_mapping=meta.get("n_mapping"),
-                                     conditions=meta.get("conditions"))
             try:
+                processor = ETLProcessor(column_mapping=meta["column_mapping"], time_unit=options["time_unit"],
+                                         impute=options["impute"], error_mapping=meta.get("error_mapping"),
+                                         error_type=meta.get("error_type"), n_mapping=meta.get("n_mapping"),
+                                         conditions=meta.get("conditions"), value_type=options["input_value_type"],
+                                         baseline_time=options["baseline_time"],
+                                         replicate_mapping=meta.get("replicate_mapping"))
                 processor.process_file(
                     path=str(study_folder / Path(raw_data_path).name),
                     study_id=new_study.id,
@@ -118,6 +143,11 @@ def process_all_folders():
                       f"{report['imputed_values']} values imputed")
                 for gene, ptm, reason in report["dropped"]:
                     print(f"   dropped {gene} {ptm}: {reason}")
+                unmapped = report["unmapped"]
+                if unmapped:
+                    print(f"   {len(unmapped)} rows without a canonical id (stored):")
+                for gene, ptm, reason in unmapped:
+                    print(f"   unmapped {gene} {ptm}: {reason}")
                 print()
             except Exception as e:
                 print(f"❌ ETL Failed for '{author_year}': {e}")

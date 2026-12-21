@@ -30,22 +30,24 @@ from fastapi.responses import StreamingResponse
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 import pandas as pd
 
 from backend.database import Base, engine, get_db
 from backend import models
 from backend.models import Study
+from backend.records import entity_parts, ptmcurve_table, records, served_value_type
 
 
 # Version of the API and of its records. Raised with every change a client could notice; a client may refuse a version
 # it does not know.
-API_VERSION = "1.1"
+API_VERSION = "1.2"
 
 # Stored metadata returned with a study, so that a client can check where a series comes from
 STUDY_METADATA_FIELDS = ("license", "doi", "source", "baseline_time", "units")
 CONDITION_FIELDS = ("condition_id", "stimulus", "perturbation", "dose", "description")
 MODES = ("local", "public")
+ENTITY = "^(ptm_site|protein|transcript)$"
 
 
 def api_mode() -> str:
@@ -76,7 +78,28 @@ def study_response(study: Study) -> Dict[str, Any]:
         "impute": study.impute,
         "redistribute": study.redistribute,
         "conditions": [{field: getattr(c, field) for field in CONDITION_FIELDS} for c in study.conditions],
+        "value_type": served_value_type(study),
+        "input_value_type": study.input_value_type,
+        "value_type_declared": study.value_type_declared,
+        "time_unit_declared": study.time_unit_declared,
+        "replicates_kept": study.replicates_kept,
+        **study_contents(study),
     }
+
+
+def study_contents(study: Study) -> Dict[str, Any]:
+    """Which layers a study holds, and how many of its stored values were imputed."""
+    db = object_session(study)
+    observations = (
+        select(models.PTMTarget.entity_kind, models.Observation.is_imputed, func.count())
+        .join(models.Observation, models.Observation.ptm_target_id == models.PTMTarget.id)
+        .join(models.Timepoint, models.Observation.timepoint_id == models.Timepoint.id)
+        .where(models.Timepoint.study_id == study.id)
+        .group_by(models.PTMTarget.entity_kind, models.Observation.is_imputed)
+    )
+    counted = db.execute(observations).all()
+    return {"layers": sorted({kind for kind, _, _ in counted}),
+            "imputed_values": sum(n for _, imputed, n in counted if imputed)}
 
 
 def resolve_study(db: Session, study_id: Optional[int], key: Optional[str]) -> Study:
@@ -101,20 +124,25 @@ def resolve_study(db: Session, study_id: Optional[int], key: Optional[str]) -> S
     return study
 
 
-def observation_rows(db: Session, study: Study, genes=None, uniprot_ids=None):
+def observation_rows(db: Session, study: Study, genes=None, uniprot_ids=None, entity: str = "ptm_site"):
     """(observation, target, time point, condition id) of one study."""
     query = (
         db.query(models.Observation, models.PTMTarget, models.Timepoint, models.Condition.condition_id)
         .join(models.PTMTarget, models.Observation.ptm_target_id == models.PTMTarget.id)
         .join(models.Timepoint, models.Observation.timepoint_id == models.Timepoint.id)
         .outerjoin(models.Condition, models.Observation.condition_ref == models.Condition.id)
-        .filter(models.Timepoint.study_id == study.id)
+        .filter(models.Timepoint.study_id == study.id, models.PTMTarget.entity_kind == entity)
     )
     if genes:
         query = query.filter(models.PTMTarget.gene_name.in_(genes))
     if uniprot_ids:
         query = query.filter(models.PTMTarget.uniprot_id.in_(uniprot_ids))
     return query.order_by(models.Observation.id).all()
+
+
+def protein_ptm(target: models.PTMTarget) -> str:
+    """``<gene>_<residue>`` of a site; the gene alone for a protein or transcript."""
+    return f"{target.gene_name}_{target.residue}" if target.residue else target.gene_name
 
 
 def create_app() -> FastAPI:
@@ -198,6 +226,8 @@ def create_app() -> FastAPI:
                     "gene_name": t.gene_name,
                     "modification_type": t.modification_type,
                     "residue": t.residue,
+                    "entity_kind": t.entity_kind,
+                    "site_id": t.canonical_id,
                 }
                 for t in results
             ]
@@ -210,6 +240,7 @@ def create_app() -> FastAPI:
             key: Optional[str] = Query(None, min_length=1, description="Study key, instead of or with study_id"),
             gene: Optional[str] = Query(None, description="Filter by gene name"),
             uniprot_id: Optional[str] = Query(None, description="Filter by UniProt accession"),
+            entity: str = Query("ptm_site", pattern=ENTITY, description="ptm_site, protein or transcript"),
             db: Session = Depends(get_db),
     ) -> List[Dict[str, Any]]:
         """Return the observations of one study in long format.
@@ -218,10 +249,12 @@ def create_app() -> FastAPI:
         the baseline time, the condition and the error and n of the original value, where stored.
         """
         study = resolve_study(db, study_id, key)
-        rows = observation_rows(db, study, [gene] if gene else None, [uniprot_id] if uniprot_id else None)
+        rows = observation_rows(db, study, [gene] if gene else None, [uniprot_id] if uniprot_id else None, entity)
+        value_type = served_value_type(study)
+        parts = {ptm.id: entity_parts(ptm) for _, ptm, _, _ in rows}
         return [
             {
-                "protein_ptm": f"{ptm.gene_name}_{ptm.residue}",
+                "protein_ptm": protein_ptm(ptm),
                 "uniprot_id": ptm.uniprot_id,
                 "gene_name": ptm.gene_name,
                 "modification_type": ptm.modification_type,
@@ -237,6 +270,9 @@ def create_app() -> FastAPI:
                 "error": obs.error,
                 "error_type": obs.error_type,
                 "n": obs.n,
+                **{k: parts[ptm.id][k] for k in ("site_id", "entity_kind", "accession", "position", "ptm")},
+                "value_type": value_type,
+                "replicate": None,  # one median per site, condition and time; replicates are in /records
             }
             for obs, ptm, tp, condition_id in rows
         ]
@@ -251,6 +287,8 @@ def create_app() -> FastAPI:
             uniprot_ids: Optional[List[str]] = Query(
                 None, description="Optional list of UniProt IDs to filter by", alias="uniprot"
             ),
+            entity: str = Query("ptm_site", pattern=ENTITY, description="ptm_site, protein or transcript"),
+            include_imputed: bool = Query(False, description="Fill imputed cells; the CSV does not mark them"),
             db: Session = Depends(get_db),
     ) -> StreamingResponse:
         """Export a wide‑format CSV matrix ready for machine learning.
@@ -266,11 +304,12 @@ def create_app() -> FastAPI:
         the export to specific targets.
         """
         study = resolve_study(db, study_id, key)
-        rows = observation_rows(db, study, genes, uniprot_ids)
+        rows = observation_rows(db, study, genes, uniprot_ids, entity)
         if not rows:
             raise HTTPException(status_code=404, detail="No data found for the specified filters")
-        data = [{"protein_ptm": f"{ptm.gene_name}_{ptm.residue}", "condition_id": condition_id,
-                 "time_value": tp.time_value, "log2fc": obs.log2fc} for obs, ptm, tp, condition_id in rows]
+        data = [{"protein_ptm": protein_ptm(ptm), "condition_id": condition_id, "time_value": tp.time_value,
+                 "log2fc": obs.log2fc if include_imputed or not obs.is_imputed else float("nan")}
+                for obs, ptm, tp, condition_id in rows]
         df = pd.DataFrame(data)
         # Pivot to wide format (rows=protein_ptm, and the condition if the study has conditions; columns=time_value)
         index = ["protein_ptm", "condition_id"] if df["condition_id"].notna().any() else "protein_ptm"
@@ -289,6 +328,49 @@ def create_app() -> FastAPI:
             "Content-Disposition"
         ] = "attachment; filename=chronosptm_export.csv"
         return response
+
+    @app.get("/api/v1/records")
+    def value_records(
+            study_id: Optional[int] = Query(None, description="Study ID"),
+            key: Optional[str] = Query(None, min_length=1, description="Study key, instead of or with study_id"),
+            entity: str = Query("ptm_site", pattern="^(ptm_site|protein|transcript|all)$"),
+            include_imputed: bool = Query(False, description="Also list imputed values, flagged is_imputed"),
+            db: Session = Depends(get_db),
+    ) -> List[Dict[str, Any]]:
+        """One self-describing record per measured value: every replicate and condition, with canonical ids."""
+        return records(db, resolve_study(db, study_id, key), entity, include_imputed)
+
+    def long_table(db, study_id, key, entity, value_type):
+        study = resolve_study(db, study_id, key)
+        try:
+            return study, ptmcurve_table(db, study, entity, value_type, API_VERSION)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
+
+    @app.get("/api/v1/export/ptmcurve")
+    def export_ptmcurve_table(
+            study_id: Optional[int] = Query(None),
+            key: Optional[str] = Query(None, min_length=1),
+            entity: str = Query("ptm_site", pattern=ENTITY),
+            value_type: Optional[str] = Query(None, pattern="^(log2_fc|log2_ratio|log2_intensity)$"),
+            db: Session = Depends(get_db),
+    ) -> StreamingResponse:
+        """ptmcurve's long table of one layer of a study; its units and licence are in ``.../metadata``."""
+        study, (text, _) = long_table(db, study_id, key, entity, value_type)
+        response = StreamingResponse(iter([text]), media_type="text/csv")
+        response.headers["Content-Disposition"] = f"attachment; filename=chronosptm_study{study.id}_{entity}.csv"
+        return response
+
+    @app.get("/api/v1/export/ptmcurve/metadata")
+    def export_ptmcurve_metadata(
+            study_id: Optional[int] = Query(None),
+            key: Optional[str] = Query(None, min_length=1),
+            entity: str = Query("ptm_site", pattern=ENTITY),
+            value_type: Optional[str] = Query(None, pattern="^(log2_fc|log2_ratio|log2_intensity)$"),
+            db: Session = Depends(get_db),
+    ) -> Dict[str, Any]:
+        """What the long table holds: value type, time unit, baseline, licence, counts and unmapped entities."""
+        return long_table(db, study_id, key, entity, value_type)[1][1]
 
     @app.get("/api/v1/studies/{study_id}/upload")
     async def upload_study_asset(

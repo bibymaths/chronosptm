@@ -7,3 +7,4 @@ psycopg2-binary>=2.9.0
 pandas>=2.1.0
 numpy>=1.23.0
 python-multipart
+ptmweave>=0.1.0,<0.3

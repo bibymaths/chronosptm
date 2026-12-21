@@ -16,6 +16,10 @@ output checked by running them on a real series (SQLite, pandas 2.x).
 5. **PTM annotation**: `_standardize_ptm` maps text such as `Phospho (STY) Y694` or `pY694` to (`Phosphorylation`,
    `Y694`). Words (`phospho`, `acetyl`, …) count at the start of a word, short forms (`p`, `ac`, `ub`, `me`) only directly
    before a residue; anything else is `Unknown`.
+Since API 1.2 the steps above describe `value_type: intensity` (and `log2_intensity`). Fold changes (`linear_fc`,
+`log2_fc`) are only converted to log2, not divided again; `log2_ratio` keeps every time and has no baseline. Each
+replicate's value is also stored on its own in `measurements`, and each entity gets a canonical id.
+
 6. **Insert**: creates the study (if absent), one `timepoints` row per remaining time, `ptm_targets` as needed, and
    `observations`.
 

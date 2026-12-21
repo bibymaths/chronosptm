@@ -16,6 +16,9 @@ Five tables (`backend/models.py`); the fifth, `conditions`, and the columns mark
 | `time_unit` | string(32) | 1.1: `seconds`, `minutes`, `hours` or `days` |
 | `redistribute` | bool | 1.1: the licence allows serving the values publicly; null = not stated |
 | `impute` | bool | 1.1: gaps were interpolated at ingest |
+| `input_value_type` | string(16) | 1.2: what was ingested |
+| `value_type_declared`, `time_unit_declared` | bool | 1.2: whether the pack said so |
+| `replicates_kept` | bool | 1.2: each replicate is in `measurements`; null before 1.2 |
 
 **`conditions`** (1.1): `study_id` → `studies` (cascade delete), `condition_id` (unique per study), `stimulus`,
 `perturbation`, `dose` (float), `description`; the columns of PhosKinTime's DATA_SCHEMA v1.1.
@@ -28,6 +31,14 @@ e.g. `S473`). Rows are shared across studies.
 
 **`observations`**: `ptm_target_id`, `timepoint_id`, `log2fc` (float), `is_imputed` (bool); 1.1: `condition_ref` →
 `conditions` (null without conditions), `error` (float, original scale), `error_type` (`SD`/`SEM`), `n` (int).
+
+Since 1.2 `ptm_targets` also has `entity_kind` (`ptm_site`, `protein`, `transcript`; a protein or transcript has empty
+`modification_type` and `residue`), `canonical_id` (ptmweave's id, null if unmapped) and `id_reason`.
+
+**`measurements`** (1.2): one row per measured value of one replicate: `ptm_target_id`, `study_id`, `condition_ref`,
+`replicate`, `time_value`, `value` (log2), `baseline_method`, `level` (log2 intensity, for intensity input), `sigma`,
+`error`, `error_type`, `n`. It never holds imputed values. `observations` still holds one median per site, condition and
+time.
 
 ## Value semantics
 

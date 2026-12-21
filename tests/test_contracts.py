@@ -1,0 +1,353 @@
+"""The ecosystem contracts (API 1.2): canonical ids, self-describing values, replicates and layers served as such,
+strict ingest, and the long table for ptmcurve. Every accession-like id, gene and value here is invented."""
+import csv
+import io
+import json
+import math
+import os
+import shutil
+import subprocess
+
+import pytest
+from fastapi.testclient import TestClient
+
+ECO = "Synthetic2026_eco"
+# Invented accessions in UniProt's syntax; SYN001 is not one, so it cannot be mapped.
+A, B = "Q9ZZZ1", "Q9ZZZ2"
+BASE = {"study_name": f"{ECO}: invented", "disease_doid": "Unknown", "condition": "invented",
+        "column_mapping": {"t0": 0.0, "t1": 1.0, "t2": 2.0}, "value_type": "intensity", "time_unit": "hours",
+        "license": "CC-BY-4.0", "doi": "10.0000/invented", "redistribute": True, "units": "invented units"}
+HEAD = "UniProt,Gene,PTM,t0,t1,t2\n"
+
+
+@pytest.fixture
+def db():
+    from backend.database import Base, engine
+
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+
+
+@pytest.fixture
+def ingest(db, tmp_path, monkeypatch):
+    from data_pipeline import ingest as module
+
+    monkeypatch.setattr(module, "ASSETS_DIR", tmp_path)
+    monkeypatch.delenv("PTMWEAVE_MAPPING", raising=False)
+
+    def run(data, key=ECO, drop=(), **meta):
+        folder = tmp_path / key
+        folder.mkdir(exist_ok=True)
+        merged = {k: v for k, v in (BASE | meta).items() if k not in drop}
+        (folder / "metadata.json").write_text(json.dumps(merged))
+        (folder / "data.csv").write_text(data)
+        module.process_all_folders()
+    return run
+
+
+@pytest.fixture
+def client(monkeypatch):
+    from backend.main import app
+
+    monkeypatch.delenv("CHRONOSPTM_MODE", raising=False)
+    with TestClient(app) as c:
+        yield c
+
+
+def records(client, **params):
+    response = client.get("/api/v1/records", params={"key": ECO, **params})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def study(client):
+    [found] = client.get("/api/v1/studies", params={"key": ECO}).json()
+    return found
+
+
+# ---------------------------------------------------------------- ids
+def test_sites_carry_canonical_ids_and_readable_parts(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n{A},GENEA,acK20,10,20,40\n")
+    got = {(r["site_id"], r["protein"], r["gene"], r["accession"], r["residue"], r["position"], r["ptm"])
+           for r in records(client)}
+    assert got == {(f"{A}-S-10-phospho", A, "GENEA", A, "S", 10, "phospho"),
+                   (f"{A}-K-20-acetyl", A, "GENEA", A, "K", 20, "acetyl")}
+    assert all(r["unmapped_reason"] is None and "not checked" in r["id_note"] for r in records(client))
+
+
+def test_rows_that_cannot_be_mapped_are_stored_with_the_reason(ingest, client, capsys):
+    ingest(HEAD + "SYN001,GENEA,pS10,10,20,40\n" + f"{A},GENEB,Weird X9,10,20,40\n")
+    assert "2 rows without a canonical id" in capsys.readouterr().out
+    rows = records(client)
+    assert {r["gene"] for r in rows} == {"GENEA", "GENEB"}
+    assert all(r["site_id"] is None and r["unmapped_reason"] for r in rows)
+
+
+def test_a_modification_ptmweave_knows_keeps_its_id(ingest, client):
+    ingest(HEAD + f"{A},GENEA,Palmitoyl C12,10,20,40\n")
+    assert {(r["site_id"], r["ptm"]) for r in records(client)} == {(f"{A}-C-12-palmitoyl", "palmitoyl")}
+
+
+def test_a_mapping_table_checks_residue_and_gene(ingest, client, monkeypatch, tmp_path):
+    table = tmp_path / "mapping.tsv"
+    table.write_text("uniprot\tentry_name\tgene\tsynonyms\tsequence\n"
+                     f"{A}\tGENEA_TEST\tGENEA\t\tMAAAAAAAAS\n{B}\tGENEB_TEST\tGENEB\t\tMAAAAAAAAT\n")
+    monkeypatch.setenv("PTMWEAVE_MAPPING", str(table))
+    (tmp_path / "packs").mkdir()
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n{B},GENEB,pS10,10,20,40\n{A},GENEB,pS10,10,20,40\n"
+           ",GENEA,pS10,10,20,40\n")
+    by_gene = {(r["accession"], r["gene"], r["time"]): r for r in records(client)}
+    assert by_gene[(A, "GENEA", 1.0)]["site_id"] == f"{A}-S-10-phospho"
+    assert by_gene[(A, "GENEA", 1.0)]["id_note"] is None
+    assert "does not match" in by_gene[(B, "GENEB", 1.0)]["unmapped_reason"]
+    assert "names" in by_gene[(A, "GENEB", 1.0)]["unmapped_reason"]
+
+
+# ---------------------------------------------------------------- self-describing values
+def test_every_record_declares_unit_value_type_and_baseline(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n", time_unit="minutes")
+    for r in records(client) + client.get("/api/v1/visualize", params={"key": ECO}).json():
+        assert (r["time_unit"], r["value_type"], r["baseline_time"]) == ("minutes", "log2_fc", 0.0)
+    s = study(client)
+    assert (s["value_type"], s["input_value_type"], s["value_type_declared"], s["time_unit_declared"]) == (
+        "log2_fc", "intensity", True, True)
+
+
+def test_an_undeclared_pack_is_accepted_and_flagged(ingest, client, capsys):
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n", drop=("value_type", "time_unit"))
+    out = capsys.readouterr().out
+    assert "value_type" in out and "time_unit" in out
+    s = study(client)
+    assert (s["input_value_type"], s["value_type_declared"], s["time_unit_declared"], s["time_unit"]) == (
+        "intensity", False, False, "hours")
+
+
+@pytest.mark.parametrize("value_type, cells, expected", [
+    ("intensity", "10,20,40", {1.0: 1.0, 2.0: 2.0}),
+    ("log2_intensity", "3,4,5", {1.0: 1.0, 2.0: 2.0}),
+    ("linear_fc", "1,2,4", {1.0: 1.0, 2.0: 2.0}),
+    ("log2_fc", "0,1,2", {1.0: 1.0, 2.0: 2.0}),
+])
+def test_declared_value_types_are_converted_as_declared(ingest, client, value_type, cells, expected):
+    ingest(HEAD + f"{A},GENEA,pS10,{cells}\n", value_type=value_type, baseline_time=0.0)
+    rows = client.get("/api/v1/visualize", params={"key": ECO}).json()
+    assert {r["time_value"]: round(r["log2fc"], 12) for r in rows} == expected
+    assert {r["value_type"] for r in rows} == {"log2_fc"}
+
+
+def test_fold_changes_need_no_baseline_column_but_a_declared_time(ingest, client):
+    ingest(f"UniProt,Gene,PTM,t1,t2\n{A},GENEA,pS10,2,4\n", value_type="linear_fc", baseline_time=0.0,
+           column_mapping={"t1": 1.0, "t2": 2.0})
+    rows = client.get("/api/v1/visualize", params={"key": ECO}).json()
+    assert {r["time_value"]: r["log2fc"] for r in rows} == {1.0: 1.0, 2.0: 2.0}
+    assert study(client)["baseline_time"] == 0.0
+
+
+def test_log2_ratios_keep_every_time_and_have_no_baseline(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,0.5,1,2\n", value_type="log2_ratio")
+    rows = records(client)
+    assert {r["time"]: r["value"] for r in rows} == {0.0: 0.5, 1.0: 1.0, 2.0: 2.0}
+    assert {(r["value_type"], r["baseline_time"]) for r in rows} == {("log2_ratio", None)}
+
+
+@pytest.mark.parametrize("extra, drop", [
+    ({"value_type": "percent"}, ()),
+    ({"value_type": "linear_fc"}, ()),                     # a fold change needs a declared baseline_time
+    ({"surprise": 1}, ()),
+])
+def test_unknown_or_incomplete_declarations_store_nothing(ingest, client, capsys, extra, drop):
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n", drop=drop, **extra)
+    assert client.get("/api/v1/studies").json() == []
+    assert "Nothing stored" in capsys.readouterr().out
+
+
+def test_an_unknown_data_column_stores_nothing(ingest, client, capsys):
+    ingest(f"UniProt,Gene,PTM,t0,t1,t2,extra\n{A},GENEA,pS10,10,20,40,1\n")
+    assert client.get("/api/v1/studies").json() == []
+    assert "extra" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- replicates
+REPLICATES = {"column_mapping": {"a0": 0.0, "b0": 0.0, "a1": 1.0, "b1": 1.0},
+              "replicate_mapping": {"a0": "r1", "b0": "r2", "a1": "r1", "b1": "r2"}}
+REPLICATE_DATA = f"UniProt,Gene,PTM,a0,b0,a1,b1\n{A},GENEA,pS10,10,40,20,160\n"
+
+
+def test_replicates_are_served_each_on_its_own_baseline(ingest, client):
+    ingest(REPLICATE_DATA, **REPLICATES)
+    rows = {(r["replicate"], r["time"]): (round(r["value"], 12), r["baseline_method"]) for r in records(client)}
+    assert rows == {("r1", 0.0): (0.0, "paired"), ("r2", 0.0): (0.0, "paired"),
+                    ("r1", 1.0): (1.0, "paired"), ("r2", 1.0): (2.0, "paired")}
+    assert study(client)["replicates_kept"] is True
+
+
+def test_unpaired_replicates_use_the_median_baseline_and_say_so(ingest, client):
+    ingest(REPLICATE_DATA, column_mapping=REPLICATES["column_mapping"])
+    rows = records(client)
+    at1 = sorted(round(r["value"], 6) for r in rows if r["time"] == 1.0)
+    base = math.log2(25)  # median of 10 and 40
+    assert at1 == sorted(round(math.log2(v) - base, 6) for v in (20, 160))
+    assert {r["baseline_method"] for r in rows} == {"median"}
+
+
+def test_visualize_stays_one_median_value_per_site_and_time(ingest, client):
+    ingest(REPLICATE_DATA, **REPLICATES)
+    rows = client.get("/api/v1/visualize", params={"key": ECO}).json()
+    assert [(r["time_value"], r["replicate"]) for r in rows] == [(1.0, None)]
+    assert math.isclose(rows[0]["log2fc"], math.log2(90 / 25))
+
+
+# ---------------------------------------------------------------- layers
+LAYERS = ("UniProt,Gene,PTM,Entity,t0,t1,t2\n" f"{A},GENEA,pS10,ptm_site,10,20,40\n" f"{A},GENEA,,protein,5,10,10\n"
+          f"{A},GENEA,,transcript,8,8,32\n")
+
+
+def test_protein_and_transcript_series_are_stored_with_their_entity_kind(ingest, client):
+    ingest(LAYERS)
+    rows = records(client, entity="all")
+    assert {(r["entity_kind"], r["site_id"], r["residue"], r["ptm"]) for r in rows} == {
+        ("ptm_site", f"{A}-S-10-phospho", "S", "phospho"), ("protein", A, None, None), ("transcript", A, None, None)}
+    assert {r["entity_kind"] for r in records(client)} == {"ptm_site"}
+    assert {r["entity_kind"] for r in records(client, entity="transcript")} == {"transcript"}
+    assert study(client)["layers"] == ["protein", "ptm_site", "transcript"]
+    visual = client.get("/api/v1/visualize", params={"key": ECO}).json()
+    assert {r["entity_kind"] for r in visual} == {"ptm_site"}
+
+
+@pytest.mark.parametrize("data", [
+    LAYERS.replace("protein,5", "lipid,5"),
+    LAYERS.replace("GENEA,,protein", "GENEA,pS10,protein"),
+    LAYERS.replace("pS10,ptm_site", ",ptm_site"),
+])
+def test_a_bad_entity_row_stores_nothing(ingest, client, data):
+    ingest(data)
+    assert client.get("/api/v1/studies").json() == []
+
+
+# ---------------------------------------------------------------- imputation
+def test_imputed_values_are_never_served_as_measured(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,10,,40\n")
+    assert [r["time"] for r in records(client) if not r["is_imputed"]] == [0.0, 2.0]
+    assert all(not r["is_imputed"] for r in records(client))
+    with_imputed = records(client, include_imputed=True)
+    assert [(r["time"], r["is_imputed"], r["replicate"]) for r in with_imputed if r["is_imputed"]] == [(1.0, True, None)]
+    assert study(client)["imputed_values"] == 1
+    header, line = client.get("/api/v1/export", params={"key": ECO}).text.splitlines()
+    name, at1, at2 = line.split(",")
+    assert (header, name, at1, float(at2)) == ("protein_ptm,1.0,2.0", "GENEA_S10", "", pytest.approx(2.0))
+
+
+# ---------------------------------------------------------------- ptmcurve export
+def number(cell):
+    return "" if cell == "" else round(float(cell), 12)
+
+
+def export(client, **params):
+    table = client.get("/api/v1/export/ptmcurve", params={"key": ECO, **params})
+    meta = client.get("/api/v1/export/ptmcurve/metadata", params={"key": ECO, **params})
+    assert table.status_code == meta.status_code == 200, (table.text, meta.text)
+    return list(csv.DictReader(io.StringIO(table.text))), meta.json()
+
+
+def test_long_table_has_every_series_and_leaves_gaps_empty(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,10,,40\n" + "SYN001,GENEB,pT5,10,20,40\n")
+    rows, meta = export(client)
+    unmapped = "unmapped:SYN001:GENEB:Phosphorylation:T5"
+    assert list(rows[0]) == ["site_id", "condition", "replicate", "time", "value", "sigma"]
+    got = {(r["site_id"], r["time"]): (number(r["value"]), r["sigma"]) for r in rows}
+    assert got == {(f"{A}-S-10-phospho", "1.0"): ("", ""), (f"{A}-S-10-phospho", "2.0"): (2.0, ""),
+                   (unmapped, "1.0"): (1.0, ""), (unmapped, "2.0"): (2.0, "")}
+    assert {(r["condition"], r["replicate"]) for r in rows} == {("default", "1")}
+    assert meta["ptmcurve"] == {"value_type": "log2-fc", "time_unit": "h"}
+    assert (meta["license"], meta["redistribute"], meta["doi"], meta["units_of_input"]) == (
+        "CC-BY-4.0", True, "10.0000/invented", "invented units")
+    assert meta["counts"]["imputed_left_out"] == 1
+    assert [u["site_id"] for u in meta["unmapped"]] == [unmapped]
+
+
+def test_absolute_log2_intensity_has_the_baseline_and_sigma(ingest, client):
+    data = f"UniProt,Gene,PTM,t0,t1,t2,e0,e1,e2,n0,n1,n2\n{A},GENEA,pS10,16,32,64,1.6,3.2,6.4,4,4,4\n"
+    ingest(data, error_type="SD", error_mapping={"t0": "e0", "t1": "e1", "t2": "e2"},
+           n_mapping={"t0": "n0", "t1": "n1", "t2": "n2"})
+    rows, meta = export(client, value_type="log2_intensity")
+    assert [(r["time"], float(r["value"])) for r in rows] == [("0.0", 4.0), ("1.0", 5.0), ("2.0", 6.0)]
+    # delta method: (SD / sqrt(n)) / (value * ln 2), 0.8 / (16 ln 2) at every time here
+    assert [float(r["sigma"]) for r in rows] == pytest.approx([0.8 / (16 * math.log(2))] * 3)
+    fold, _ = export(client)
+    assert [float(r["sigma"]) for r in fold] == pytest.approx([math.sqrt(2) * 0.8 / (16 * math.log(2))] * 2)
+
+
+def test_sd_without_n_gives_no_sigma_and_says_why(ingest, client):
+    data = f"UniProt,Gene,PTM,t0,t1,t2,e1\n{A},GENEA,pS10,16,32,64,3\n"
+    ingest(data, error_type="SD", error_mapping={"t1": "e1"})
+    rows, meta = export(client)
+    assert [r["sigma"] for r in rows] == ["", ""]
+    assert any("SD without n" in reason for reason in meta["sigma_left_empty"])
+
+
+def test_days_are_written_as_hours_and_declared(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n", time_unit="days")
+    rows, meta = export(client)
+    assert [r["time"] for r in rows] == ["24.0", "48.0"]
+    assert meta["ptmcurve"]["time_unit"] == "h" and "days" in meta["time_conversion"]
+
+
+def test_export_refuses_what_it_cannot_provide(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,0,1,2\n", value_type="log2_fc", baseline_time=0.0)
+    response = client.get("/api/v1/export/ptmcurve", params={"key": ECO, "value_type": "log2_intensity"})
+    assert response.status_code == 422
+
+
+def test_export_is_gated_in_public_mode(ingest, client, monkeypatch):
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n", redistribute=False)
+    monkeypatch.setenv("CHRONOSPTM_MODE", "public")
+    for path in ("records", "export/ptmcurve", "export/ptmcurve/metadata"):
+        assert client.get(f"/api/v1/{path}", params={"key": ECO}).status_code == 403
+
+
+def test_the_command_writes_the_table_and_its_metadata(ingest, client, tmp_path):
+    from data_pipeline.export_ptmcurve import main
+
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n")
+    out = tmp_path / "out"
+    main(["--key", ECO, "--out", str(out)])
+    assert (out / f"{ECO}.ptm_site.csv").read_text().startswith("site_id,condition,replicate,time,value,sigma")
+    meta = json.loads((out / f"{ECO}.ptm_site.metadata.json").read_text())
+    assert meta["study_key"] == ECO and meta["table_sha256"]
+
+
+@pytest.mark.skipif(not os.environ.get("PTMCURVE_BIN"), reason="PTMCURVE_BIN is not set")
+def test_ptmcurve_reads_the_table(ingest, client, tmp_path):
+    """ptmcurve's own reader and smoother take the exported table, with a gap and a replicate."""
+    ingest(f"UniProt,Gene,PTM,a0,b0,a1,b1,a2,b2\n{A},GENEA,pS10,10,11,20,22,40,\n",
+           column_mapping={"a0": 0.0, "b0": 0.0, "a1": 1.0, "b1": 1.0, "a2": 2.0, "b2": 2.0},
+           replicate_mapping={"a0": "r1", "b0": "r2", "a1": "r1", "b1": "r2", "a2": "r1", "b2": "r2"})
+    rows, meta = export(client, value_type="log2_intensity")
+    table = tmp_path / "long.csv"
+    table.write_text(client.get("/api/v1/export/ptmcurve", params={"key": ECO, "value_type": "log2_intensity"}).text)
+    args = [shutil.which(os.environ["PTMCURVE_BIN"]) or os.environ["PTMCURVE_BIN"], "smooth", "--input", str(table),
+            "--value-type", meta["ptmcurve"]["value_type"], "--time-unit", meta["ptmcurve"]["time_unit"],
+            "--out", str(tmp_path / "bundle")]
+    result = subprocess.run(args, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    observations = list(csv.DictReader(open(tmp_path / "bundle" / "observations.csv")))
+    assert {r["site_id"] for r in observations} == {f"{A}-S-10-phospho"}
+    assert len(observations) == 6
+    bundle = json.loads((tmp_path / "bundle" / "metadata.json").read_text())
+    assert (bundle["dataset"]["value_type"], bundle["dataset"]["time_unit"]) == ("log2_intensity", "h")
+
+
+def test_stored_ids_can_be_resolved_again_with_a_mapping_table(ingest, client, tmp_path, capsys):
+    from data_pipeline.resolve_ids import main
+
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n{B},GENEB,pS10,10,20,40\n{A},GENEC,Palmitoyl C12,10,20,40\n")
+    table = tmp_path / "mapping.tsv"
+    table.write_text("uniprot\tentry_name\tgene\tsynonyms\tsequence\n"
+                     f"{A}\tGENEA_TEST\tGENEA\t\tMAAAAAAAASAC\n{B}\tGENEB_TEST\tGENEB\t\tMAAAAAAAAT\n")
+    main(["--mapping", str(table)])
+    assert "1 changed to unmapped" in capsys.readouterr().out
+    got = {r["gene"]: (r["site_id"], r["id_note"]) for r in records(client)}
+    assert got["GENEA"] == (f"{A}-S-10-phospho", None)
+    assert got["GENEB"] == (None, None)
+    main([])                                  # without a table again: the palmitoyl site keeps its id
+    assert f"{A}-C-12-palmitoyl" in {r["site_id"] for r in records(client)}

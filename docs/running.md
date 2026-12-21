@@ -79,6 +79,9 @@ docker compose run --rm --build backend alembic upgrade head
 docker compose up -d --build -V
 ```
 
+API 1.2 adds the dependency `ptmweave`, so rebuild (`--build`) before migrating. The migration gives stored sites a
+canonical id; to check them against a UniProt table see [Ingesting a study pack](ingesting_a_study_pack.md#entities).
+
 ## Public mode
 
 `CHRONOSPTM_MODE=public` (in `.env` or the shell) makes `/visualize` and `/export` answer 403 for every study whose
