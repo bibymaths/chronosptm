@@ -27,16 +27,23 @@ columns: `UniProt`, `Gene`, `PTM`, `Condition`, `Entity`, and those that `column
 `Entity` is `ptm_site` (default), `protein` (total protein) or `transcript` (mRNA). A protein or transcript row leaves
 `PTM` empty and gives the accession of the protein, or of the protein the transcript encodes.
 
-Every entity gets ptmweave's canonical id at ingest. A row that cannot be mapped is stored without an id, and ingest
-prints why. Without a mapping table only the accession's syntax is checked. To check residue and gene, pass a UniProt
-table (columns `uniprot`, `entry_name`, `gene`, `synonyms`, `sequence`) from outside the repository:
+Every entity gets its canonical id at ingest from `ptmweave map`. A row that cannot be mapped is stored without an id, and
+ingest prints why. The mapping table is, in this order:
+
+1. the file named by `PTMWEAVE_MAPPING` (columns `uniprot`, `entry_name`, `gene`, `synonyms`, `sequence`);
+2. the human UniProt table in ptmweave's cache (`PTMWEAVE_CACHE`), if `ptmweave fetch uniprot` put one there;
+3. none: only the accession's syntax is checked, and each record's `id_note` says so.
+
+ChronosPTM never downloads it. To check the stored ids against a UniProt table, fetch one into a folder outside the
+repository and resolve again (no value changes):
 
 ```bash
-docker compose run --rm -v /path/to/mapping.tsv:/app/mapping.tsv:ro -e PTMWEAVE_MAPPING=/app/mapping.tsv \
-  backend python -m data_pipeline.resolve_ids
+mkdir -p ~/ptmweave-cache
+docker compose run --rm -v ~/ptmweave-cache:/cache -e PTMWEAVE_CACHE=/cache backend ptmweave fetch uniprot
+docker compose run --rm -v ~/ptmweave-cache:/cache -e PTMWEAVE_CACHE=/cache backend python -m data_pipeline.resolve_ids
 ```
 
-This resolves the stored ids again and changes no value. The same two options work for ingest.
+The same two options (`-v` and `-e`) work for ingest.
 
 ## Options in `metadata.json`
 

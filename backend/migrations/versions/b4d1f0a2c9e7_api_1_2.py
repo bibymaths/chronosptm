@@ -77,7 +77,7 @@ def upgrade() -> None:
 
 
 def backfill() -> None:
-    from data_pipeline.ids import load_resolver, resolve
+    from data_pipeline.ids import resolve_many
 
     bind = op.get_bind()
     studies = sa.table("studies", sa.column("id", sa.Integer), sa.column("input_value_type", sa.String),
@@ -90,11 +90,11 @@ def backfill() -> None:
     targets = sa.table("ptm_targets", *(sa.column(n, sa.String) for n in (
         "uniprot_id", "gene_name", "modification_type", "residue", "entity_kind", "canonical_id", "id_reason")),
         sa.column("id", sa.Integer))
-    resolver = load_resolver()
-    for row in bind.execute(sa.select(targets).where(targets.c.canonical_id.is_(None),
-                                                     targets.c.id_reason.is_(None))).mappings().all():
-        canonical_id, note = resolve(resolver, row["entity_kind"], row["uniprot_id"], row["gene_name"],
-                                     row["modification_type"], row["residue"], row["modification_type"])
+    rows = bind.execute(sa.select(targets).where(targets.c.canonical_id.is_(None),
+                                                 targets.c.id_reason.is_(None))).mappings().all()
+    resolved = resolve_many([{"kind": r["entity_kind"], "uniprot": r["uniprot_id"], "gene": r["gene_name"],
+                              "residue": r["residue"], "modification_type": r["modification_type"]} for r in rows])
+    for row, (canonical_id, note) in zip(rows, resolved):
         bind.execute(targets.update().where(targets.c.id == row["id"]).values(canonical_id=canonical_id, id_reason=note))
 
 

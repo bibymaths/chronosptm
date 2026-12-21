@@ -565,10 +565,11 @@ class ETLProcessor:
                 tp_entities[time] = tp
 
             # imported here so that this module also loads alone, as phoskintime-models' parity test does
-            from data_pipeline.ids import load_resolver, resolve
+            from data_pipeline.ids import resolve_many
 
             # Create or fetch PTM targets; use a cache to avoid redundant queries
-            resolver = load_resolver()
+            unresolved: Dict[int, Tuple[models.PTMTarget, str]] = {}   # targets that still need an id
+            seen: List[Tuple[models.PTMTarget, str, str]] = []
             target_cache: Dict[Tuple[str, str, str, str, str], models.PTMTarget] = {}
             # Preload existing targets for this file's proteins if any
             existing_targets = (
@@ -613,10 +614,8 @@ class ETLProcessor:
                     session.flush()
                     target_cache[tgt_key] = ptm_target
                 if ptm_target.canonical_id is None:
-                    ptm_target.canonical_id, ptm_target.id_reason = resolve(
-                        resolver, kind, uni, gene, mod_type, residue, str(ptm_annotation))
-                if ptm_target.canonical_id is None:
-                    self.report["unmapped"].append((gene, str(ptm_annotation), ptm_target.id_reason))
+                    unresolved.setdefault(ptm_target.id, (ptm_target, str(ptm_annotation)))
+                seen.append((ptm_target, gene, str(ptm_annotation)))
                 for measured in self._measurements(raw_df, idx, level_df, baseline_time):
                     session.add(models.Measurement(
                         ptm_target_id=ptm_target.id, study_id=study.id,
@@ -642,6 +641,16 @@ class ETLProcessor:
                         n=None if count is None or pd.isna(count[idx]) else int(count[idx]),
                     )
                     observations_to_insert.append(obs)
+
+            # Canonical ids: one ``ptmweave map`` call for all new entities of the file
+            waiting = list(unresolved.values())
+            resolved = resolve_many([{"kind": t.entity_kind, "uniprot": t.uniprot_id, "gene": t.gene_name,
+                                      "residue": t.residue, "modification_type": t.modification_type,
+                                      "annotation": annotation} for t, annotation in waiting])
+            for (target, _), (canonical_id, note) in zip(waiting, resolved):
+                target.canonical_id, target.id_reason = canonical_id, note
+            self.report["unmapped"] = [(gene, annotation, t.id_reason) for t, gene, annotation in seen
+                                       if t.canonical_id is None]
 
             # -----------------------------------------------------------------
             # 7. Bulk insert and commit

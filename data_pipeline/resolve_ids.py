@@ -9,22 +9,22 @@ import argparse
 
 from backend.database import SessionLocal
 from backend.models import PTMTarget
-from data_pipeline.ids import load_resolver, resolve
+from data_pipeline.ids import resolve_many
 
 
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--mapping", help="mapping table: uniprot, entry_name, gene, synonyms, sequence")
     args = parser.parse_args(argv)
-    resolver = load_resolver(args.mapping)
     lost, gained, changed, total = 0, 0, 0, 0
     with SessionLocal() as db:
-        for t in db.query(PTMTarget).order_by(PTMTarget.id):
-            # "Unknown" types were named by the file's annotation at ingest; an existing id keeps that name
-            annotation = t.canonical_id.split("-")[-1] if t.canonical_id and t.entity_kind == "ptm_site" \
-                else t.modification_type
-            new_id, note = resolve(resolver, t.entity_kind, t.uniprot_id, t.gene_name, t.modification_type, t.residue,
-                                   annotation)
+        targets = db.query(PTMTarget).order_by(PTMTarget.id).all()
+        # "Unknown" types were named by the file's annotation at ingest; an existing id keeps that name
+        entities = [{"kind": t.entity_kind, "uniprot": t.uniprot_id, "gene": t.gene_name, "residue": t.residue,
+                     "modification_type": t.modification_type,
+                     "annotation": t.canonical_id.split("-")[-1]
+                     if t.canonical_id and t.entity_kind == "ptm_site" else t.modification_type} for t in targets]
+        for t, (new_id, note) in zip(targets, resolve_many(entities, args.mapping)):
             total += 1
             lost += bool(t.canonical_id and not new_id)
             gained += bool(new_id and not t.canonical_id)

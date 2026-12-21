@@ -11,7 +11,7 @@ this page.
 | repository | branch, commit | used for |
 |---|---|---|
 | phoskintime | `develop` `c4f89ef`, plus uncommitted `phoskintime/study/` and `docs/Documentation/study.md` | ids, sheet columns, value types, layers |
-| ptmweave | `feat/ecosystem-0.2` `4d69927`, uncommitted changes; released 0.1.0 as a dependency | `ids.py`, `map` |
+| ptmweave | released 0.2.0 (PyPI), used as a dependency | `ptmweave map`, the canonical ids |
 | ptmcurve | `main` `8ae114f` | the long table and its reader |
 | phoskintime-models | `main` `749eb9e` (GitHub), and by message with its session | what it reads; its tests |
 
@@ -27,8 +27,9 @@ this page.
 
 ## Proposals
 
-- **ptmweave:** release `map`; ChronosPTM then calls `ptmweave.map` in place of its own copy of the row rules
-  (`data_pipeline/ids.py`).
+- **ptmweave:** `map` downloads the UniProt table by itself unless `offline=True`; a caller that must not download
+  has to catch `OfflineError` and pass an empty table (`data_pipeline/ids.py`). An option for "syntax checks only" would
+  say that directly.
 - **ptmcurve:** carry `protein, gene, residue, position, ptm` through to the bundle, as PhosKinTime's
   `ptmcurve_ids` proposal asks; the export could then add them.
 - **phoskintime-models:** write `value_type: intensity` in packs; accept `api_version` 1.2 in the live test (it asserts

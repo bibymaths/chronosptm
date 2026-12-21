@@ -351,3 +351,53 @@ def test_stored_ids_can_be_resolved_again_with_a_mapping_table(ingest, client, t
     assert got["GENEB"] == (None, None)
     main([])                                  # without a table again: the palmitoyl site keeps its id
     assert f"{A}-C-12-palmitoyl" in {r["site_id"] for r in records(client)}
+
+
+def test_ids_come_from_ptmweave_map_for_the_whole_file_and_nothing_is_downloaded(ingest, client, monkeypatch, tmp_path):
+    import requests
+
+    from data_pipeline import ids
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("ingest must not download anything")
+
+    calls = []
+    real = ids.map_entities
+    monkeypatch.setattr(ids, "map_entities", lambda table, **kw: calls.append(len(table)) or real(table, **kw))
+    monkeypatch.setattr(requests, "get", no_network)
+    monkeypatch.setattr(requests.Session, "request", no_network)
+    monkeypatch.setenv("PTMWEAVE_CACHE", str(tmp_path / "empty-cache"))
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n{B},GENEB,pT5,10,20,40\n,GENEC,pS1,10,20,40\n")
+    assert calls and set(calls) == {3}, "the whole file goes to ptmweave map, not one row at a time"
+    got = {r["gene"]: (r["site_id"], r["unmapped_reason"]) for r in records(client)}
+    assert got["GENEA"][0] == f"{A}-S-10-phospho"
+    assert got["GENEC"][0] is None and "no mapping table" in got["GENEC"][1]
+
+
+def test_an_ambiguous_gene_is_unmapped_as_ptmweave_says(ingest, client, monkeypatch, tmp_path):
+    table = tmp_path / "mapping.tsv"
+    table.write_text(f"uniprot\tentry_name\tgene\tsynonyms\tsequence\n{A}\tX_TEST\tGENEA\t\t\n{B}\tY_TEST\tGENEA\t\t\n")
+    monkeypatch.setenv("PTMWEAVE_MAPPING", str(table))
+    ingest(HEAD + ",GENEA,pS10,10,20,40\n")
+    [reason] = {r["unmapped_reason"] for r in records(client)}
+    assert reason.startswith("ambiguous gene symbol")
+
+
+def test_a_cached_uniprot_table_is_used(ingest, client, monkeypatch, tmp_path):
+    """What ``ptmweave fetch uniprot`` left in the cache is read without asking the network."""
+    import gzip
+
+    from ptmweave.cache import Cache
+    from ptmweave.connectors import uniprot
+
+    monkeypatch.setenv("PTMWEAVE_CACHE", str(tmp_path / "cache"))
+    cache = Cache()
+    file = cache.folder("uniprot") / uniprot.FILE
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(file, "wt") as handle:
+        handle.write("Entry\tEntry Name\tGene Names (primary)\tGene Names (synonym)\tSequence\n"
+                     f"{A}\tGENEA_TEST\tGENEA\t\tMAAAAAAAAT\n")
+    cache.add("uniprot", uniprot.FILE, url="invented", licence="invented")
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n")
+    [reason] = {r["unmapped_reason"] for r in records(client)}
+    assert "does not match the canonical sequence" in reason

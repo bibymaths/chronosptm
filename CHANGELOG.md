@@ -7,7 +7,7 @@ All notable changes to this project are documented here.
 ### Added
 
 - **API 1.2**, following the ecosystem contracts (additions; the fields of 1.0 and 1.1 keep their names and meanings):
-  - canonical ids from `ptmweave` on every entity (`site_id`), with the reason where a row cannot be mapped;
+  - canonical ids from `ptmweave map` (0.2.0) on every entity (`site_id`), with the reason where a row cannot be mapped;
   - `value_type`, `time_unit` and baseline declared on every record; packs may declare `value_type`;
   - `/records`: every replicate and condition; protein and transcript series (`Entity` column);
   - `/export/ptmcurve` with its metadata, and `python -m data_pipeline.export_ptmcurve`;

@@ -27,7 +27,7 @@ dependencies = [
     "dvc>=3.67.0",
     "python-multipart",
     # canonical PTM site ids (ecosystem contract)
-    "ptmweave>=0.1.0,<0.3",
+    "ptmweave>=0.2.0,<0.3",
 ]
 
 [project.urls]

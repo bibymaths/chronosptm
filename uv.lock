@@ -587,7 +587,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.23.0" },
     { name = "pandas", specifier = ">=2.1.0" },
     { name = "psycopg2-binary", specifier = ">=2.9.0" },
-    { name = "ptmweave", specifier = ">=0.1.0,<0.3" },
+    { name = "ptmweave", specifier = ">=0.2.0,<0.3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0.0" },
     { name = "python-multipart" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.3.0" },
@@ -2173,7 +2173,7 @@ wheels = [
 
 [[package]]
 name = "ptmweave"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
@@ -2183,9 +2183,9 @@ dependencies = [
     { name = "pyarrow" },
     { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/81/73/aaa1827543924d82d0051e04e08cdb2c7138240e2cccc60ff496245b6ec1/ptmweave-0.1.0.tar.gz", hash = "sha256:2672ed6bed3a3b04547b4806848f251998b385445e89efaecae6449a1d1af14a", size = 203211, upload-time = "2026-12-20T10:59:57.096Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/c3/d016a66c521226b178ac6bd4bad25c7c5a1cff5e59c2397548372830cbfe/ptmweave-0.2.0.tar.gz", hash = "sha256:0063ef9ec67024c7e72aca3d8417ac956369487bb6e39344f988fa75d76252e9", size = 207615, upload-time = "2026-12-21T23:07:10.104Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7f/b7/5ecdff09fe143921d3e40dee236e980034c77c11d0ffbbd8e8ee4ec88e3f/ptmweave-0.1.0-py3-none-any.whl", hash = "sha256:9ec2b3c97d63154ce3402e4c1af800ee44526ca3560181e6559aa371d48e1e37", size = 64930, upload-time = "2026-12-20T10:59:55.787Z" },
+    { url = "https://files.pythonhosted.org/packages/47/81/45bdc246d7a8651049d4377a8ab7f498f4ec887889edaa76a7b3bb646c8f/ptmweave-0.2.0-py3-none-any.whl", hash = "sha256:d16f006d7b3f7bec83d6a74c222aa634f7126fe9ca30ff50903234f709294097", size = 68865, upload-time = "2026-12-21T23:07:09.085Z" },
 ]
 
 [[package]]
