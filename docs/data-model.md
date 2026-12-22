@@ -33,7 +33,7 @@ e.g. `S473`). Rows are shared across studies.
 `conditions` (null without conditions), `error` (float, original scale), `error_type` (`SD`/`SEM`), `n` (int).
 
 Since 1.2 `ptm_targets` also has `entity_kind` (`ptm_site`, `protein`, `transcript`; a protein or transcript has empty
-`modification_type` and `residue`), `canonical_id` (ptmweave's id, null if unmapped) and `id_reason`.
+`modification_type` and `residue`), `canonical_id` (ptmweave's id, only if a mapping table confirmed it), `id_status`, `id_reason` and `ptm`.
 
 **`measurements`** (1.2): one row per measured value of one replicate: `ptm_target_id`, `study_id`, `condition_ref`,
 `replicate`, `time_value`, `value` (log2), `baseline_method`, `level` (log2 intensity, for intensity input), `sigma`,

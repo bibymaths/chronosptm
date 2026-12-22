@@ -565,7 +565,7 @@ class ETLProcessor:
                 tp_entities[time] = tp
 
             # imported here so that this module also loads alone, as phoskintime-models' parity test does
-            from data_pipeline.ids import resolve_many
+            from data_pipeline.ids import ptm_of, resolve_many
 
             # Create or fetch PTM targets; use a cache to avoid redundant queries
             unresolved: Dict[int, Tuple[models.PTMTarget, str]] = {}   # targets that still need an id
@@ -609,6 +609,7 @@ class ETLProcessor:
                         modification_type=mod_type,
                         residue=residue,
                         entity_kind=kind,
+                        ptm=ptm_of(mod_type, str(ptm_annotation)) if kind == "ptm_site" else None,
                     )
                     session.add(ptm_target)
                     session.flush()
@@ -647,8 +648,8 @@ class ETLProcessor:
             resolved = resolve_many([{"kind": t.entity_kind, "uniprot": t.uniprot_id, "gene": t.gene_name,
                                       "residue": t.residue, "modification_type": t.modification_type,
                                       "annotation": annotation} for t, annotation in waiting])
-            for (target, _), (canonical_id, note) in zip(waiting, resolved):
-                target.canonical_id, target.id_reason = canonical_id, note
+            for (target, _), (canonical_id, status, note) in zip(waiting, resolved):
+                target.canonical_id, target.id_status, target.id_reason = canonical_id, status, note
             self.report["unmapped"] = [(gene, annotation, t.id_reason) for t, gene, annotation in seen
                                        if t.canonical_id is None]
 

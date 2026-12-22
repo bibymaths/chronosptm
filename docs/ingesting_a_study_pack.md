@@ -27,12 +27,15 @@ columns: `UniProt`, `Gene`, `PTM`, `Condition`, `Entity`, and those that `column
 `Entity` is `ptm_site` (default), `protein` (total protein) or `transcript` (mRNA). A protein or transcript row leaves
 `PTM` empty and gives the accession of the protein, or of the protein the transcript encodes.
 
-Every entity gets its canonical id at ingest from `ptmweave map`. A row that cannot be mapped is stored without an id, and
-ingest prints why. The mapping table is, in this order:
+An entity gets a canonical id (from `ptmweave map`) **only if a mapping table confirms it**: the accession is in the table
+and, for a site, the residue is at that position of its sequence. Everything else is stored without an id and served with
+a status and a reason: `unresolved` if only the syntax could be checked, otherwise what ptmweave found wrong. Ingest
+prints them. The mapping table is, in this order:
 
 1. the file named by `PTMWEAVE_MAPPING` (columns `uniprot`, `entry_name`, `gene`, `synonyms`, `sequence`);
-2. the human UniProt table in ptmweave's cache (`PTMWEAVE_CACHE`), if `ptmweave fetch uniprot` put one there;
-3. none: only the accession's syntax is checked, and each record's `id_note` says so.
+2. the human UniProt table in ptmweave's cache (`PTMWEAVE_CACHE`), if `ptmweave fetch uniprot` put one there.
+
+**Without either, every row is `unresolved`.** A container starts with an empty cache, so mount one as below.
 
 ChronosPTM never downloads it. To check the stored ids against a UniProt table, fetch one into a folder outside the
 repository and resolve again (no value changes):

@@ -79,8 +79,8 @@ docker compose run --rm --build backend alembic upgrade head
 docker compose up -d --build -V
 ```
 
-API 1.2 adds the dependency `ptmweave` (0.2.0 or later), so rebuild (`--build`) before migrating. The migration gives stored sites a
-canonical id; to check them against a UniProt table see [Ingesting a study pack](ingesting_a_study_pack.md#entities).
+API 1.2 adds the dependency `ptmweave` (0.2.0 or later), so rebuild (`--build`) before migrating. The migration marks stored sites
+`unresolved` unless it finds a mapping table; to give them canonical ids see [Ingesting a study pack](ingesting_a_study_pack.md#entities).
 
 ## Public mode
 

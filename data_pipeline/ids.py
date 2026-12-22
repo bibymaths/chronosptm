@@ -1,9 +1,12 @@
 """Canonical ids for the stored entities, from ``ptmweave map`` (the ecosystem's one id scheme).
 
 A protein or transcript is its (encoded) protein's UniProt accession; a site is ``ACCESSION-RESIDUE-POSITION-PTM``.
-The mapping table is, in this order: ``PTMWEAVE_MAPPING`` (or the argument), the UniProt table already in ptmweave's
-cache (``ptmweave fetch uniprot``), or none, in which case only the accession's syntax is checked and the note says
-so. Nothing is downloaded here, and nothing is guessed: an entity that cannot be mapped gets no id and a reason.
+The mapping table is, in this order: ``PTMWEAVE_MAPPING`` (or the argument), or the UniProt table already in
+ptmweave's cache (``ptmweave fetch uniprot``). Nothing is downloaded here.
+
+An id is canonical only if a table confirmed it: the accession is in the table and, for a site, the residue is at
+that position of its sequence. Anything that passed syntax checks alone is ``unresolved`` and gets no id. Nothing is
+guessed: every entity without an id has a status and a reason.
 """
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ from ptmweave.cache import OfflineError
 from ptmweave.idmap import map_entities
 from ptmweave.ids import ptm_name
 
+# ok; unresolved (syntax checks only); and ptmweave's refusals
+STATUSES = ("ok", "unresolved", "unknown", "isoform", "ambiguous_gene", "residue_mismatch")
 _RESIDUE = re.compile(r"^([A-Z])(\d+)$")
 _NO_TABLE = pd.DataFrame(columns=["uniprot", "entry_name", "gene", "synonyms", "sequence"])
 
@@ -48,9 +53,11 @@ def _row(entity: Dict) -> Dict[str, str]:
     return row
 
 
-def resolve_many(entities: List[Dict], mapping: Optional[str] = None) -> List[Tuple[Optional[str], Optional[str]]]:
-    """(canonical id, note) or (None, reason) for each entity: ``kind``, ``uniprot``, ``gene``, and for a site
-    ``residue`` (such as ``S473``), ``modification_type`` and ``annotation``."""
+def resolve_many(entities: List[Dict],
+                 mapping: Optional[str] = None) -> List[Tuple[Optional[str], str, Optional[str]]]:
+    """(canonical id or None, status, note or reason) for each entity: ``kind``, ``uniprot``, ``gene``, and for a site
+    ``residue`` (such as ``S473``), ``modification_type`` and ``annotation``. The id is None unless the status is
+    ``ok``."""
     if not entities:
         return []
     table = pd.DataFrame([_row(e) for e in entities])
@@ -62,11 +69,14 @@ def resolve_many(entities: List[Dict], mapping: Optional[str] = None) -> List[Tu
         out, checked = map_entities(table, mapping=_NO_TABLE, offline=True), False
     results = []
     for entity, (identifier, status, reason) in zip(entities, out[["id", "status", "reason"]].itertuples(index=False)):
-        if status != "ok":
-            results.append((None, _text(reason)))
-        elif not checked:
-            what = "residue" if entity["kind"] == "ptm_site" else "accession"
-            results.append((identifier, f"{what} not checked: no mapping table"))
+        reason = _text(reason)
+        if status == "ok" and not checked:
+            results.append((None, "unresolved", "only the syntax was checked: no mapping table"))
+        elif status == "ok" and entity["kind"] == "ptm_site" and reason.startswith("residue not checked"):
+            results.append((None, "unresolved", reason))
+        elif status != "ok":
+            unresolved = not checked and "no mapping table" in reason
+            results.append((None, "unresolved" if unresolved else status, reason))
         else:
-            results.append((identifier, _text(reason) or None))
+            results.append((identifier, status, reason or None))
     return results

@@ -65,7 +65,7 @@ List of objects, one per stored value:
 | `baseline_time` | 1.1 | as in the study response |
 | `condition_id` | 1.1 | the condition of the series; `null` if the study declares none |
 | `error`, `error_type`, `n` | 1.1 | spread (`SD` or `SEM`) and count of the value **on its original scale** (`units`), not of `log2fc`; `null` if not given |
-| `site_id`, `entity_kind`, `accession`, `position`, `ptm` | 1.2 | ptmweave's canonical id and its parts; `site_id` is `null` if the row could not be mapped |
+| `site_id`, `id_status`, `entity_kind`, `accession`, `position`, `ptm` | 1.2 | ptmweave's canonical id, its status and parts; `site_id` is `null` unless `id_status` is `ok` |
 | `value_type` | 1.2 | `log2_fc` or `log2_ratio`: what `log2fc` holds |
 | `replicate` | 1.2 | always `null` here: `/visualize` gives one median per site, condition and time (use `/records`) |
 
@@ -80,10 +80,11 @@ One object per **measured** value: each replicate and each condition on its own.
 | field | meaning |
 |---|---|
 | `study_id`, `study_key` | the study |
-| `site_id` | canonical id: `ACCESSION-RESIDUE-POSITION-PTM` for a site (`P04637-S-15-phospho`), the (encoded) protein's accession for a protein or transcript; `null` if unmapped |
+| `site_id` | canonical id: `ACCESSION-RESIDUE-POSITION-PTM` for a site (`P04637-S-15-phospho`), the (encoded) protein's accession for a protein or transcript. Only given if a mapping table confirmed it, else `null` |
+| `id_status` | `ok`; `unresolved` (only the syntax was checked); or why ptmweave refused it: `unknown`, `isoform`, `ambiguous_gene`, `residue_mismatch` |
 | `entity_kind`, `protein`, `gene`, `accession` | `protein` is the accession; `gene` is for display, never for joining |
 | `residue`, `position`, `ptm` | one-letter residue, number and ptmweave's PTM name; `null` for proteins and transcripts |
-| `unmapped_reason`, `id_note` | why there is no id, or a note on a mapped one (such as "residue not checked: no mapping table") |
+| `unmapped_reason`, `id_note` | why there is no id, or a note on a mapped one (such as an isoform mapped to its protein) |
 | `condition`, `replicate` | the condition id (`null` without conditions) and the replicate label |
 | `time`, `time_unit`, `value`, `value_type`, `baseline_time` | the value, self-described; `baseline_time` is `null` for ratios |
 | `baseline_method` | for values computed from intensities: `paired` (the replicate's own baseline) or `median` |
@@ -107,7 +108,7 @@ ptmcurve smooth --input ../out/KEY.ptm_site.csv --value-type log2-fc --time-unit
 - One layer per table (`entity`), as PhosKinTime reads one ptmcurve bundle per layer.
 - A time without a value is a row with an empty `value`; imputed values are left empty and counted.
 - `condition` is `default` when the study declares none.
-- A row that could not be mapped is exported under an id starting `unmapped:` and listed in the metadata with its reason.
+- A row without a canonical id (unresolved or refused) is exported under an id starting `unmapped:` and listed in the metadata with its status and reason.
 - `value_type=log2_intensity` gives absolute values including the baseline, for studies ingested as intensities since 1.2.
   Otherwise the table holds the study's log2 fold changes without the baseline (0 by definition).
 - Times in days are written as hours, and the metadata says so.

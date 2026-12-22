@@ -228,6 +228,7 @@ def create_app() -> FastAPI:
                     "residue": t.residue,
                     "entity_kind": t.entity_kind,
                     "site_id": t.canonical_id,
+                    "id_status": t.id_status,
                 }
                 for t in results
             ]
@@ -270,7 +271,8 @@ def create_app() -> FastAPI:
                 "error": obs.error,
                 "error_type": obs.error_type,
                 "n": obs.n,
-                **{k: parts[ptm.id][k] for k in ("site_id", "entity_kind", "accession", "position", "ptm")},
+                **{k: parts[ptm.id][k] for k in
+                   ("site_id", "id_status", "entity_kind", "accession", "position", "ptm")},
                 "value_type": value_type,
                 "replicate": None,  # one median per site, condition and time; replicates are in /records
             }

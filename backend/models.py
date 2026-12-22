@@ -138,6 +138,8 @@ class PTMTarget(Base):
     entity_kind: str = Column(String(16), nullable=False, default="ptm_site", server_default="ptm_site")
     canonical_id: str | None = Column(String(64), nullable=True, index=True)
     id_reason: str | None = Column(String, nullable=True)             # reason for no id, or a note on a mapped one
+    id_status: str | None = Column(String(24), nullable=True)         # ok only if a mapping table confirmed the id
+    ptm: str | None = Column(String(32), nullable=True)               # ptmweave's PTM name, with or without an id
 
     # Observations linking this PTM target to specific timepoints
     observations = relationship(

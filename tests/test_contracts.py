@@ -12,12 +12,27 @@ import pytest
 from fastapi.testclient import TestClient
 
 ECO = "Synthetic2026_eco"
+PROTEIN_ONLY = "Synthetic2026_prot"
 # Invented accessions in UniProt's syntax; SYN001 is not one, so it cannot be mapped.
 A, B = "Q9ZZZ1", "Q9ZZZ2"
 BASE = {"study_name": f"{ECO}: invented", "disease_doid": "Unknown", "condition": "invented",
         "column_mapping": {"t0": 0.0, "t1": 1.0, "t2": 2.0}, "value_type": "intensity", "time_unit": "hours",
         "license": "CC-BY-4.0", "doi": "10.0000/invented", "redistribute": True, "units": "invented units"}
 HEAD = "UniProt,Gene,PTM,t0,t1,t2\n"
+
+
+def sequence(**at):
+    """An invented 30-residue sequence of alanines with the named residues placed: sequence(S=10)."""
+    letters = ["A"] * 30
+    for residue, position in at.items():
+        letters[position - 1] = residue[0]
+    return "".join(letters)
+
+
+# The default mapping table of these tests: it confirms the sites they use
+TABLE = ("uniprot\tentry_name\tgene\tsynonyms\tsequence\n"
+         f"{A}\tGENEA_TEST\tGENEA\t\t{sequence(T=5, S=10, C=12, K=20)}\n"
+         f"{B}\tGENEB_TEST\tGENEB\t\t{sequence(T=5, S=10)}\n")
 
 
 @pytest.fixture
@@ -33,7 +48,8 @@ def ingest(db, tmp_path, monkeypatch):
     from data_pipeline import ingest as module
 
     monkeypatch.setattr(module, "ASSETS_DIR", tmp_path)
-    monkeypatch.delenv("PTMWEAVE_MAPPING", raising=False)
+    (tmp_path / "default-mapping.tsv").write_text(TABLE)
+    monkeypatch.setenv("PTMWEAVE_MAPPING", str(tmp_path / "default-mapping.tsv"))
 
     def run(data, key=ECO, drop=(), **meta):
         folder = tmp_path / key
@@ -72,7 +88,7 @@ def test_sites_carry_canonical_ids_and_readable_parts(ingest, client):
            for r in records(client)}
     assert got == {(f"{A}-S-10-phospho", A, "GENEA", A, "S", 10, "phospho"),
                    (f"{A}-K-20-acetyl", A, "GENEA", A, "K", 20, "acetyl")}
-    assert all(r["unmapped_reason"] is None and "not checked" in r["id_note"] for r in records(client))
+    assert all((r["id_status"], r["unmapped_reason"], r["id_note"]) == ("ok", None, None) for r in records(client))
 
 
 def test_rows_that_cannot_be_mapped_are_stored_with_the_reason(ingest, client, capsys):
@@ -349,7 +365,6 @@ def test_stored_ids_can_be_resolved_again_with_a_mapping_table(ingest, client, t
     got = {r["gene"]: (r["site_id"], r["id_note"]) for r in records(client)}
     assert got["GENEA"] == (f"{A}-S-10-phospho", None)
     assert got["GENEB"] == (None, None)
-    main([])                                  # without a table again: the palmitoyl site keeps its id
     assert f"{A}-C-12-palmitoyl" in {r["site_id"] for r in records(client)}
 
 
@@ -366,11 +381,12 @@ def test_ids_come_from_ptmweave_map_for_the_whole_file_and_nothing_is_downloaded
     monkeypatch.setattr(ids, "map_entities", lambda table, **kw: calls.append(len(table)) or real(table, **kw))
     monkeypatch.setattr(requests, "get", no_network)
     monkeypatch.setattr(requests.Session, "request", no_network)
+    monkeypatch.delenv("PTMWEAVE_MAPPING")
     monkeypatch.setenv("PTMWEAVE_CACHE", str(tmp_path / "empty-cache"))
     ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n{B},GENEB,pT5,10,20,40\n,GENEC,pS1,10,20,40\n")
     assert calls and set(calls) == {3}, "the whole file goes to ptmweave map, not one row at a time"
     got = {r["gene"]: (r["site_id"], r["unmapped_reason"]) for r in records(client)}
-    assert got["GENEA"][0] == f"{A}-S-10-phospho"
+    assert got["GENEA"][0] is None and "only the syntax was checked" in got["GENEA"][1]
     assert got["GENEC"][0] is None and "no mapping table" in got["GENEC"][1]
 
 
@@ -390,6 +406,7 @@ def test_a_cached_uniprot_table_is_used(ingest, client, monkeypatch, tmp_path):
     from ptmweave.cache import Cache
     from ptmweave.connectors import uniprot
 
+    monkeypatch.delenv("PTMWEAVE_MAPPING")
     monkeypatch.setenv("PTMWEAVE_CACHE", str(tmp_path / "cache"))
     cache = Cache()
     file = cache.folder("uniprot") / uniprot.FILE
@@ -401,3 +418,55 @@ def test_a_cached_uniprot_table_is_used(ingest, client, monkeypatch, tmp_path):
     ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n")
     [reason] = {r["unmapped_reason"] for r in records(client)}
     assert "does not match the canonical sequence" in reason
+
+
+# ---------------------------------------------------------------- unresolved is not canonical
+MIXED = ("UniProt,Gene,PTM,Entity,t0,t1,t2\n" f"{A},GENEA,pS10,ptm_site,10,20,40\n"
+         f"{A},GENEA,Palmitoyl C12,ptm_site,10,20,40\n" f"{A},GENEA,,protein,5,10,10\n")
+
+
+def test_rows_that_only_passed_syntax_checks_are_never_served_as_canonical_ids(ingest, client, monkeypatch, capsys):
+    monkeypatch.delenv("PTMWEAVE_MAPPING")
+    ingest(MIXED)
+    assert "3 rows without a canonical id" in capsys.readouterr().out
+    rows = records(client, entity="all")
+    assert {r["gene"] for r in rows} == {"GENEA"} and len({(r["entity_kind"], r["residue"]) for r in rows}) == 3
+    assert {(r["site_id"], r["id_status"]) for r in rows} == {(None, "unresolved")}
+    assert all("no mapping table" in r["unmapped_reason"] for r in rows)
+    assert {(r["residue"], r["position"], r["ptm"]) for r in rows} == {
+        ("S", 10, "phospho"), ("C", 12, "palmitoyl"), (None, None, None)}        # readable columns stay
+    for entity in ("ptm_site", "protein"):
+        visual = client.get("/api/v1/visualize", params={"key": ECO, "entity": entity}).json()
+        assert visual and {(r["site_id"], r["id_status"]) for r in visual} == {(None, "unresolved")}
+        table, meta = export(client, entity=entity)
+        assert all(r["site_id"].startswith("unmapped:") for r in table)
+        assert {u["status"] for u in meta["unmapped"]} == {"unresolved"}
+    found = client.get("/api/v1/search", params={"category": "gene", "q": "GENEA"}).json()
+    assert {(f["site_id"], f["id_status"]) for f in found} == {(None, "unresolved")}
+
+
+def test_a_table_without_sequences_confirms_the_protein_but_not_the_site(ingest, client, monkeypatch, tmp_path):
+    table = tmp_path / "no-sequence.tsv"
+    table.write_text(f"uniprot\tentry_name\tgene\tsynonyms\tsequence\n{A}\tGENEA_TEST\tGENEA\t\t\n")
+    monkeypatch.setenv("PTMWEAVE_MAPPING", str(table))
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n")
+    [row] = {(r["site_id"], r["id_status"], r["unmapped_reason"]) for r in records(client)}
+    assert row[:2] == (None, "unresolved") and "residue not checked" in row[2]
+
+    ingest("UniProt,Gene,PTM,Entity,t0,t1,t2\n" f"{A},GENEA,,protein,5,10,10\n", key=PROTEIN_ONLY)
+    [protein] = client.get("/api/v1/records", params={"key": PROTEIN_ONLY, "entity": "protein"}).json()[:1]
+    assert (protein["site_id"], protein["id_status"]) == (A, "ok")
+
+
+def test_resolving_with_a_table_turns_unresolved_rows_into_ids(ingest, client, monkeypatch, tmp_path, capsys):
+    from data_pipeline.resolve_ids import main
+
+    monkeypatch.delenv("PTMWEAVE_MAPPING")
+    ingest(MIXED + f"{A},GENEA,pS11,ptm_site,10,20,40\n")
+    table = tmp_path / "table.tsv"
+    table.write_text(TABLE)
+    capsys.readouterr()
+    main(["--mapping", str(table)])
+    assert "ok 3, residue_mismatch 1" in capsys.readouterr().out
+    got = {(r["site_id"], r["id_status"]) for r in records(client, entity="all")}
+    assert got == {(f"{A}-S-10-phospho", "ok"), (f"{A}-C-12-palmitoyl", "ok"), (A, "ok"), (None, "residue_mismatch")}

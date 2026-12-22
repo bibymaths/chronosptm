@@ -92,7 +92,7 @@ def test_visualize_names_study_condition_and_errors(client):
     old = {"protein_ptm", "uniprot_id", "gene_name", "modification_type", "residue", "time_value", "time_unit",
            "log2fc", "is_imputed"}
     new = {"study_id", "study_key", "baseline_time", "condition_id", "error", "error_type", "n"}
-    added_in_1_2 = {"site_id", "entity_kind", "accession", "position", "ptm", "value_type", "replicate"}
+    added_in_1_2 = {"site_id", "id_status", "entity_kind", "accession", "position", "ptm", "value_type", "replicate"}
     assert all(set(r) == old | new | added_in_1_2 for r in rows)
     assert [(r["condition_id"], r["log2fc"], r["error"], r["error_type"], r["n"]) for r in
             sorted(rows, key=lambda r: r["condition_id"])] == [("control", 1.0, 2.5, "SD", 3),

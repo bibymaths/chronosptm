@@ -29,6 +29,8 @@ TARGET_COLUMNS = [
     sa.Column("entity_kind", sa.String(length=16), nullable=False, server_default="ptm_site"),
     sa.Column("canonical_id", sa.String(length=64), nullable=True),
     sa.Column("id_reason", sa.String(), nullable=True),
+    sa.Column("id_status", sa.String(length=24), nullable=True),
+    sa.Column("ptm", sa.String(length=32), nullable=True),
 ]
 
 
@@ -77,7 +79,7 @@ def upgrade() -> None:
 
 
 def backfill() -> None:
-    from data_pipeline.ids import resolve_many
+    from data_pipeline.ids import ptm_of, resolve_many
 
     bind = op.get_bind()
     studies = sa.table("studies", sa.column("id", sa.Integer), sa.column("input_value_type", sa.String),
@@ -88,14 +90,16 @@ def backfill() -> None:
     ).values(input_value_type="intensity", value_type_declared=False, time_unit_declared=False))
 
     targets = sa.table("ptm_targets", *(sa.column(n, sa.String) for n in (
-        "uniprot_id", "gene_name", "modification_type", "residue", "entity_kind", "canonical_id", "id_reason")),
+        "uniprot_id", "gene_name", "modification_type", "residue", "entity_kind", "canonical_id", "id_reason",
+        "id_status", "ptm")),
         sa.column("id", sa.Integer))
-    rows = bind.execute(sa.select(targets).where(targets.c.canonical_id.is_(None),
-                                                 targets.c.id_reason.is_(None))).mappings().all()
+    rows = bind.execute(sa.select(targets).where(targets.c.id_status.is_(None))).mappings().all()
     resolved = resolve_many([{"kind": r["entity_kind"], "uniprot": r["uniprot_id"], "gene": r["gene_name"],
                               "residue": r["residue"], "modification_type": r["modification_type"]} for r in rows])
-    for row, (canonical_id, note) in zip(rows, resolved):
-        bind.execute(targets.update().where(targets.c.id == row["id"]).values(canonical_id=canonical_id, id_reason=note))
+    for row, (canonical_id, status, note) in zip(rows, resolved):
+        ptm = ptm_of(row["modification_type"]) if row["entity_kind"] == "ptm_site" else None
+        bind.execute(targets.update().where(targets.c.id == row["id"]).values(
+            canonical_id=canonical_id, id_status=status, id_reason=note, ptm=ptm))
 
 
 def downgrade() -> None:

@@ -37,10 +37,10 @@ def entity_parts(target: models.PTMTarget) -> Dict[str, Any]:
     canonical = target.canonical_id
     accession = target.uniprot_id or (canonical.split("-")[0] if canonical else None)
     site = _RESIDUE.match(target.residue or "") if target.entity_kind == "ptm_site" else None
-    ptm = canonical.split("-")[-1] if canonical and target.entity_kind == "ptm_site" else None
-    return {"site_id": canonical, "entity_kind": target.entity_kind, "protein": accession, "gene": target.gene_name,
-            "accession": accession, "residue": site[1] if site else None, "position": int(site[2]) if site else None,
-            "ptm": ptm, "unmapped_reason": None if canonical else target.id_reason,
+    return {"site_id": canonical, "id_status": target.id_status, "entity_kind": target.entity_kind,
+            "protein": accession, "gene": target.gene_name, "accession": accession,
+            "residue": site[1] if site else None, "position": int(site[2]) if site else None,
+            "ptm": target.ptm, "unmapped_reason": None if canonical else target.id_reason,
             "id_note": target.id_reason if canonical else None}
 
 
@@ -208,7 +208,8 @@ def ptmcurve_table(db: Session, study: models.Study, entity: str, value_type: Op
         "source": stored.get("source"), "units_of_input": stored.get("units"),
         "sigma_rule": SIGMA_RULE, "sigma_left_empty": dict(reasons),
         "counts": {"series": len(series), "rows": rows, "missing": missing, "imputed_left_out": len(imputed)},
-        "unmapped": [{"site_id": i, "reason": t.id_reason} for i, t in sorted(targets.items()) if not t.canonical_id],
+        "unmapped": [{"site_id": i, "status": t.id_status, "reason": t.id_reason}
+                     for i, t in sorted(targets.items()) if not t.canonical_id],
         "ptmcurve": {"value_type": value_type.replace("_", "-"), "time_unit": short},
         "table_sha256": hashlib.sha256(text.encode()).hexdigest(),
     }

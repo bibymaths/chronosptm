@@ -261,8 +261,10 @@ def test_upgrade_from_1_1_keeps_values_and_adds_ids(url):
     alembic(url, "check")
     assert observations(url) == [(LOG2FC, False)]
     targets = [tuple(r) for r in execute(url, "SELECT canonical_id, entity_kind FROM ptm_targets ORDER BY id")]
-    assert targets == [("Q9ZZZ1-S-10-phospho", "ptm_site"), (None, "ptm_site")]
-    assert execute(url, "SELECT id_reason FROM ptm_targets WHERE id = 2")[0][0]
+    assert targets == [(None, "ptm_site"), (None, "ptm_site")]      # no mapping table: nothing is canonical
+    stored = [tuple(r) for r in execute(url, "SELECT id_status, ptm, id_reason IS NOT NULL FROM ptm_targets ORDER BY id")]
+    assert [(status, ptm) for status, ptm, _ in stored] == [("unresolved", "phospho"), ("unresolved", None)]
+    assert all(bool(reason) for _, _, reason in stored)
     [study] = execute(url, "SELECT input_value_type, value_type_declared, replicates_kept FROM studies")
     assert (study[0], bool(study[1]), study[2]) == ("intensity", False, None)
     alembic(url, "downgrade", REVISION_OF_V11)
