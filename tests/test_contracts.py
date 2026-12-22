@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 ECO = "Synthetic2026_eco"
 PROTEIN_ONLY = "Synthetic2026_prot"
+SECOND, SINGLE = "Synthetic2026_second", "Synthetic2026_single"
 # Invented accessions in UniProt's syntax; SYN001 is not one, so it cannot be mapped.
 A, B = "Q9ZZZ1", "Q9ZZZ2"
 BASE = {"study_name": f"{ECO}: invented", "disease_doid": "Unknown", "condition": "invented",
@@ -350,7 +351,7 @@ def test_ptmcurve_reads_the_table(ingest, client, tmp_path):
     assert {r["site_id"] for r in observations} == {f"{A}-S-10-phospho"}
     assert len(observations) == 6
     bundle = json.loads((tmp_path / "bundle" / "metadata.json").read_text())
-    assert (bundle["dataset"]["value_type"], bundle["dataset"]["time_unit"]) == ("log2_intensity", "h")
+    assert (bundle["dataset"]["value_type"], bundle["dataset"]["time_unit"]) == ("log2_intensity", "min")
 
 
 def test_stored_ids_can_be_resolved_again_with_a_mapping_table(ingest, client, tmp_path, capsys):
@@ -470,3 +471,175 @@ def test_resolving_with_a_table_turns_unresolved_rows_into_ids(ingest, client, m
     assert "ok 3, residue_mismatch 1" in capsys.readouterr().out
     got = {(r["site_id"], r["id_status"]) for r in records(client, entity="all")}
     assert got == {(f"{A}-S-10-phospho", "ok"), (f"{A}-C-12-palmitoyl", "ok"), (A, "ok"), (None, "residue_mismatch")}
+
+
+# ---------------------------------------------------------------- API 1.3: ptmweave 0.3.0, versions, replicates
+def targets(*fields):
+    from backend.database import SessionLocal
+    from backend.models import PTMTarget
+
+    with SessionLocal() as s:
+        return [tuple(getattr(t, f) for f in fields) for t in s.query(PTMTarget).order_by(PTMTarget.id)]
+
+
+def test_a_site_on_a_numbered_isoform_has_no_id_but_its_protein_does(ingest, client):
+    ingest("UniProt,Gene,PTM,Entity,t0,t1,t2\n" f"{A}-1,GENEA,pS10,ptm_site,10,20,40\n"
+           f"{A}-2,GENEA,pS10,ptm_site,10,20,40\n" f"{A}-1,GENEA,,protein,10,20,40\n")
+    rows = records(client, entity="all")
+    # phoskintime-models maps again from these: an unmapped row must keep the accession exactly as given
+    sites = {(r["uniprot_id"], r["accession"], r["protein"], r["site_id"], r["id_status"])
+             for r in rows if r["entity_kind"] == "ptm_site"}
+    assert sites == {(x, x, x, None, "isoform") for x in (f"{A}-1", f"{A}-2")}
+    assert all("isoform" in r["unmapped_reason"] for r in rows if r["entity_kind"] == "ptm_site")
+    # the served accession of a mapped row is its id's: PhosKinTime's protein ids carry no isoform suffix
+    assert {(r["uniprot_id"], r["site_id"], r["accession"], r["protein"]) for r in rows
+            if r["entity_kind"] == "protein"} == {(f"{A}-1", A, A, A)}
+
+
+def test_the_ptmweave_version_that_mapped_an_id_is_stored_and_served(ingest, client):
+    from importlib.metadata import version
+
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\nSYN001,GENEX,pS10,10,20,40\n")
+    assert {v for (v,) in targets("ptmweave_version")} == {version("ptmweave")}
+    assert {r["ptmweave_version"] for r in records(client)} == {version("ptmweave")}
+    _, meta = export(client)
+    assert meta["ids"]["ptmweave_versions"] == {version("ptmweave"): 2}
+    assert meta["ids"]["by_status"] == {"ok": 1, "unknown": 1}
+
+
+def test_map_output_is_joined_on_the_key_not_on_row_order(ingest, client, monkeypatch):
+    from data_pipeline import ids
+
+    real, keys = ids.map_entities, []
+
+    def shuffled(table, **kwargs):
+        keys.append(kwargs.get("key"))
+        return real(table, **kwargs).iloc[::-1].reset_index(drop=True)
+
+    monkeypatch.setattr(ids, "map_entities", shuffled)
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n{B},GENEB,pT5,10,20,40\n{A},GENEA,acK20,10,20,40\n")
+    assert all(keys) and {(r["gene"], r["residue"], r["site_id"]) for r in records(client)} == {
+        ("GENEA", "S", f"{A}-S-10-phospho"), ("GENEB", "T", f"{B}-T-5-phospho"), ("GENEA", "K", f"{A}-K-20-acetyl")}
+
+
+def test_a_status_the_contract_does_not_know_stores_nothing(ingest, client, monkeypatch, capsys):
+    from data_pipeline import ids
+
+    real = ids.map_entities
+    monkeypatch.setattr(ids, "map_entities", lambda table, **kw: real(table, **kw).assign(status="mapped_from_isoform"))
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n")
+    assert client.get("/api/v1/studies").json() == []
+    assert "mapped_from_isoform" in capsys.readouterr().out
+
+
+def test_ids_mapped_by_an_older_ptmweave_are_remapped(ingest, client, tmp_path, capsys):
+    """What 0.2.x stored for an ACC-1 site: an id and `ok`, with no version."""
+    from importlib.metadata import version
+
+    from backend.database import SessionLocal
+    from backend.models import PTMTarget
+    from data_pipeline.resolve_ids import main
+
+    ingest(HEAD + f"{A}-1,GENEA,pS10,10,20,40\n{B},GENEB,pS10,10,20,40\n")
+    with SessionLocal() as s:
+        for t in s.query(PTMTarget):
+            t.canonical_id = t.uniprot_id.split("-")[0] + "-S-10-phospho"
+            t.id_status, t.id_reason, t.ptmweave_version = "ok", None, None
+        s.commit()
+    capsys.readouterr()
+    main([])
+    out = capsys.readouterr().out
+    assert "before: ok 2" in out and "after:  ok 1, isoform 1" in out
+    assert "sites on ACC-1 that lost their id: 1" in out
+    assert targets("canonical_id", "id_status", "ptmweave_version") == [
+        (None, "isoform", version("ptmweave")), (f"{B}-S-10-phospho", "ok", version("ptmweave"))]
+
+
+def test_resolving_without_a_table_is_refused_and_changes_nothing(ingest, client, monkeypatch):
+    from data_pipeline.resolve_ids import main
+
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n")
+    monkeypatch.delenv("PTMWEAVE_MAPPING")
+    before = targets("canonical_id", "id_status")
+    with pytest.raises(SystemExit, match="mapping table"):
+        main([])
+    assert targets("canonical_id", "id_status") == before == [(f"{A}-S-10-phospho", "ok")]
+
+
+def test_a_refusal_found_with_a_table_is_kept_when_a_later_ingest_has_none(ingest, client, monkeypatch):
+    ingest(HEAD + f"{B},GENEB,pS11,10,20,40\n")
+    monkeypatch.delenv("PTMWEAVE_MAPPING")
+    ingest(HEAD + f"{B},GENEB,pS11,10,20,40\n", key=SECOND)
+    assert targets("id_status") == [("residue_mismatch",)]
+
+
+def test_studies_say_which_api_stored_them(ingest, client):
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n")
+    version_now = client.get("/health").json()["api_version"]
+    assert version_now == "1.3" and study(client)["stored_by_api"] == version_now
+    assert export(client)[1]["stored_by_api"] == version_now
+
+
+def test_visualize_declares_that_it_is_a_median(ingest, client):
+    ingest(REPLICATE_DATA, **REPLICATES)
+    [row] = client.get("/api/v1/visualize", params={"key": ECO}).json()
+    assert (row["aggregate"], row["n_replicates"]) == ("median", 2)
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n", key=SINGLE)
+    single = client.get("/api/v1/visualize", params={"study_id": 2}).json()
+    assert {(r["aggregate"], r["n_replicates"]) for r in single} == {(None, 1)}
+
+
+def test_the_wide_export_gives_each_replicate_its_own_row(ingest, client):
+    ingest(REPLICATE_DATA, **REPLICATES)
+    header, *lines = client.get("/api/v1/export", params={"key": ECO}).text.splitlines()
+    assert header == "protein_ptm,replicate,1.0"
+    assert [(n, r, round(float(v), 9)) for n, r, v in (x.split(",") for x in lines)] == [
+        ("GENEA_S10", "r1", 1.0), ("GENEA_S10", "r2", 2.0)]
+
+
+def test_two_entities_with_one_id_are_refused_not_merged(ingest, client):
+    ingest("UniProt,Gene,PTM,Entity,t0,t1,t2\n" f"{A},GENEA,,protein,10,20,40\n" f"{A}-1,GENEA,,protein,10,30,50\n")
+    response = client.get("/api/v1/export/ptmcurve", params={"key": ECO, "entity": "protein"})
+    assert response.status_code == 422 and A in response.json()["detail"]
+    assert len(records(client, entity="protein")) == 6          # the records themselves are all served
+
+
+@pytest.mark.skipif(not os.environ.get("PTMCURVE_BIN"), reason="PTMCURVE_BIN is not set")
+@pytest.mark.parametrize("entity, data", [
+    ("ptm_site", f"{A},GENEA,pS10,{{k}},10,11,20,23,40,\n{B},GENEB,pT5,{{k}},10,12,9,7,5,6\n"
+                 f"{A}-1,GENEA,pS10,{{k}},10,11,21,22,35,39\n"),
+    ("protein", f"{A},GENEA,,{{k}},10,11,20,23,40,\n{B},GENEB,,{{k}},10,12,9,7,5,6\n"),
+    ("transcript", f"{A},GENEA,,{{k}},10,11,20,23,40,\n{B},GENEB,,{{k}},10,12,9,7,5,6\n")])
+def test_the_whole_chain_through_ptmcurve_and_ptmweave_map(ingest, client, tmp_path, entity, data):
+    """export -> ptmcurve entities -> ptmweave map --key site_id -> ptmcurve smooth --id-map -> bundle."""
+    from ptmweave.cli import main as ptmweave
+
+    ingest("UniProt,Gene,PTM,Entity,a0,b0,a1,b1,a2,b2\n" + data.format(k=entity),
+           column_mapping={"a0": 0.0, "b0": 0.0, "a1": 1.0, "b1": 1.0, "a2": 2.0, "b2": 2.0},
+           replicate_mapping={"a0": "r1", "b0": "r2", "a1": "r1", "b1": "r2", "a2": "r1", "b2": "r2"})
+    rows, meta = export(client, entity=entity)
+    table = tmp_path / "long.csv"
+    table.write_text(client.get("/api/v1/export/ptmcurve", params={"key": ECO, "entity": entity}).text)
+    tool = os.environ["PTMCURVE_BIN"]
+    subprocess.run([tool, "entities", "--input", str(table), "--entity-kind", entity, "--out",
+                    str(tmp_path / "entities.csv")], check=True, capture_output=True)
+    assert not ptmweave(["map", str(tmp_path / "entities.csv"), "-o", str(tmp_path / "ids.csv"), "--key", "site_id",
+                         "--mapping", os.environ["PTMWEAVE_MAPPING"], "--offline"])
+    done = subprocess.run([tool, "smooth", "--input", str(table), "--entity-kind", entity, "--id-map",
+                           str(tmp_path / "ids.csv"), "--value-type", meta["ptmcurve"]["value_type"], "--time-unit",
+                           meta["ptmcurve"]["time_unit"], "--out", str(tmp_path / "bundle")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    bundle = json.loads((tmp_path / "bundle" / "metadata.json").read_text())
+    assert (bundle["format_version"], bundle["entity_kind"]) == (3, entity)
+    assert (bundle["dataset"]["value_type"], bundle["dataset"]["time_unit"]) == ("log2_fc", "min")
+    seen = list(csv.DictReader(open(tmp_path / "bundle" / "observations.csv")))
+    assert len(seen) == len(rows)
+    key = "ptm_id" if entity == "ptm_site" else "protein"
+    want = {r["site_id"]: "" if r["site_id"].startswith("unmapped:") else r["site_id"] for r in rows}
+    assert {r["site_id"]: r[key] for r in seen} == want
+    # same values, in minutes; the gap stays a gap
+    def values(table, factor):
+        return {(r["site_id"], r["condition"], r["replicate"], round(float(r["time"]) * factor, 6)): number(r["value"])
+                for r in table}
+    assert values(seen, 1) == values(rows, 60)
+    assert sum(r["value"] == "" for r in seen) == 1

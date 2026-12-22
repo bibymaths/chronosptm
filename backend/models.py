@@ -62,6 +62,7 @@ class Study(Base):
     value_type_declared: bool | None = Column(Boolean, nullable=True)
     time_unit_declared: bool | None = Column(Boolean, nullable=True)
     replicates_kept: bool | None = Column(Boolean, nullable=True)
+    stored_by_api: str | None = Column(String(8), nullable=True)      # API 1.3: the version whose ingest stored it
 
     # Relationship to timepoints; cascade deletes to remove orphaned rows
     timepoints = relationship(
@@ -140,6 +141,7 @@ class PTMTarget(Base):
     id_reason: str | None = Column(String, nullable=True)             # reason for no id, or a note on a mapped one
     id_status: str | None = Column(String(24), nullable=True)         # ok only if a mapping table confirmed the id
     ptm: str | None = Column(String(32), nullable=True)               # ptmweave's PTM name, with or without an id
+    ptmweave_version: str | None = Column(String(24), nullable=True)  # which one gave id_status; null: before 1.3
 
     # Observations linking this PTM target to specific timepoints
     observations = relationship(

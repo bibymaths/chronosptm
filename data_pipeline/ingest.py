@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from backend.database import SessionLocal
 from backend.models import Study
+from backend.version import API_VERSION
 from data_pipeline.etl_processor import FOLD_CHANGES, INTENSITIES, VALUE_TYPES, ETLProcessor
 
 ASSETS_DIR = Path("/app/assets")
@@ -45,7 +46,7 @@ def study_options(meta: dict) -> dict:
     redistribute = meta.get("redistribute")
     return {"time_unit": unit, "impute": impute, "baseline_time": baseline,
             "input_value_type": value_type, "value_type_declared": "value_type" in meta,
-            "time_unit_declared": "time_unit" in meta, "replicates_kept": True,
+            "time_unit_declared": "time_unit" in meta, "replicates_kept": True, "stored_by_api": API_VERSION,
             "redistribute": redistribute if isinstance(redistribute, bool) else None}
 
 

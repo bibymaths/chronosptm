@@ -37,11 +37,8 @@ from backend.database import Base, engine, get_db
 from backend import models
 from backend.models import Study
 from backend.records import entity_parts, ptmcurve_table, records, served_value_type
+from backend.version import API_VERSION
 
-
-# Version of the API and of its records. Raised with every change a client could notice; a client may refuse a version
-# it does not know.
-API_VERSION = "1.2"
 
 # Stored metadata returned with a study, so that a client can check where a series comes from
 STUDY_METADATA_FIELDS = ("license", "doi", "source", "baseline_time", "units")
@@ -83,6 +80,7 @@ def study_response(study: Study) -> Dict[str, Any]:
         "value_type_declared": study.value_type_declared,
         "time_unit_declared": study.time_unit_declared,
         "replicates_kept": study.replicates_kept,
+        "stored_by_api": study.stored_by_api,
         **study_contents(study),
     }
 
@@ -140,6 +138,29 @@ def observation_rows(db: Session, study: Study, genes=None, uniprot_ids=None, en
     return query.order_by(models.Observation.id).all()
 
 
+def replicate_counts(db: Session, study: Study) -> Dict[tuple, int]:
+    """(entity, condition, time) -> number of measured replicates; empty for a study stored before API 1.2."""
+    m = models.Measurement
+    return {(target, condition, time): n for target, condition, time, n in db.execute(
+        select(m.ptm_target_id, m.condition_ref, m.time_value, func.count())
+        .where(m.study_id == study.id).group_by(m.ptm_target_id, m.condition_ref, m.time_value))}
+
+
+def replicate_rows(db: Session, study: Study, targets: Dict[int, models.PTMTarget]) -> List[Dict[str, Any]]:
+    """The wide export's rows of a study with more than one replicate, else nothing. Without the baseline, as before."""
+    m = models.Measurement
+    found = db.execute(select(m, models.Condition.condition_id)
+                       .outerjoin(models.Condition, m.condition_ref == models.Condition.id)
+                       .where(m.study_id == study.id).order_by(m.id)).all()
+    found = [(row, condition) for row, condition in found
+             if row.ptm_target_id in targets and row.time_value != study.baseline_time]
+    if len({row.replicate for row, _ in found}) < 2:
+        return []
+    return [{"protein_ptm": protein_ptm(targets[row.ptm_target_id]), "condition_id": condition,
+             "replicate": row.replicate, "time_value": row.time_value, "log2fc": row.value}
+            for row, condition in found]
+
+
 def protein_ptm(target: models.PTMTarget) -> str:
     """``<gene>_<residue>`` of a site; the gene alone for a protein or transcript."""
     return f"{target.gene_name}_{target.residue}" if target.residue else target.gene_name
@@ -147,7 +168,7 @@ def protein_ptm(target: models.PTMTarget) -> str:
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
-    app = FastAPI(title="ChronosPTM API", version="0.1.1")
+    app = FastAPI(title="ChronosPTM API", version="0.1.2")
 
     # Configure CORS to allow the local frontend access during development
     app.add_middleware(
@@ -244,7 +265,10 @@ def create_app() -> FastAPI:
             entity: str = Query("ptm_site", pattern=ENTITY, description="ptm_site, protein or transcript"),
             db: Session = Depends(get_db),
     ) -> List[Dict[str, Any]]:
-        """Return the observations of one study in long format.
+        """Return the observations of one study in long format: one value per site, condition and time.
+
+        Replicates are reduced to their median here, which ``aggregate`` and ``n_replicates`` declare; ``/records``
+        serves each of them.
 
         Each record names its study, site, time, log2 fold change and whether the value was imputed; since API 1.1 also
         the baseline time, the condition and the error and n of the original value, where stored.
@@ -253,6 +277,13 @@ def create_app() -> FastAPI:
         rows = observation_rows(db, study, [gene] if gene else None, [uniprot_id] if uniprot_id else None, entity)
         value_type = served_value_type(study)
         parts = {ptm.id: entity_parts(ptm) for _, ptm, _, _ in rows}
+        replicates = replicate_counts(db, study)
+
+        def aggregation(obs, tp):
+            """How many replicates one stored value stands for; None if the study was stored before they were kept."""
+            n = replicates.get((obs.ptm_target_id, obs.condition_ref, tp.time_value), 0) if replicates else None
+            return {"n_replicates": n, "aggregate": "median" if n and n > 1 else None}
+
         return [
             {
                 "protein_ptm": protein_ptm(ptm),
@@ -274,7 +305,8 @@ def create_app() -> FastAPI:
                 **{k: parts[ptm.id][k] for k in
                    ("site_id", "id_status", "entity_kind", "accession", "position", "ptm")},
                 "value_type": value_type,
-                "replicate": None,  # one median per site, condition and time; replicates are in /records
+                "replicate": None,  # one value per site, condition and time; replicates are in /records
+                **aggregation(obs, tp),
             }
             for obs, ptm, tp, condition_id in rows
         ]
@@ -297,8 +329,8 @@ def create_app() -> FastAPI:
 
         The CSV uses the format:
 
-        * Rows: ``<Gene>_<Residue>`` for each unique PTM target, and a ``condition_id`` column if the study has
-          conditions.
+        * Rows: ``<Gene>_<Residue>`` for each unique PTM target, with a ``condition_id`` column if the study has
+          conditions and a ``replicate`` column if it has replicates (one row each; nothing is averaged).
         * Columns: numeric timepoints (ordered ascending).
         * Values: log2 fold change.
 
@@ -312,9 +344,17 @@ def create_app() -> FastAPI:
         data = [{"protein_ptm": protein_ptm(ptm), "condition_id": condition_id, "time_value": tp.time_value,
                  "log2fc": obs.log2fc if include_imputed or not obs.is_imputed else float("nan")}
                 for obs, ptm, tp, condition_id in rows]
+        by_replicate = replicate_rows(db, study, {ptm.id: ptm for _, ptm, _, _ in rows})
+        if by_replicate:
+            # imputed values belong to no replicate: with include_imputed they get a row of their own
+            data = by_replicate + [{**d, "replicate": ""} for d, (obs, _, _, _) in zip(data, rows)
+                                   if include_imputed and obs.is_imputed]
         df = pd.DataFrame(data)
-        # Pivot to wide format (rows=protein_ptm, and the condition if the study has conditions; columns=time_value)
-        index = ["protein_ptm", "condition_id"] if df["condition_id"].notna().any() else "protein_ptm"
+        # Pivot to wide format (rows=protein_ptm, condition and replicate where there are any; columns=time_value)
+        index = ["protein_ptm", *(["condition_id"] if df["condition_id"].notna().any() else []),
+                 *(["replicate"] if by_replicate else [])]
+        if df.duplicated([*index, "time_value"]).any():
+            raise HTTPException(status_code=422, detail="two entities share a gene and residue; use /records")
         wide = df.pivot(index=index, columns="time_value", values="log2fc")
         # Ensure deterministic ordering of timepoints
         wide = wide.sort_index().sort_index(axis=1)

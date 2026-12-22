@@ -546,6 +546,9 @@ class ETLProcessor:
                 session.commit()
                 session.refresh(study)
 
+            if study.baseline_time is None:  # ingest sets it; a direct caller may not
+                study.baseline_time = baseline_time
+
             # Create or fetch timepoint rows for this study
             tp_entities: Dict[float, models.Timepoint] = {}
             for time in imputed_df.columns:
@@ -565,7 +568,7 @@ class ETLProcessor:
                 tp_entities[time] = tp
 
             # imported here so that this module also loads alone, as phoskintime-models' parity test does
-            from data_pipeline.ids import ptm_of, resolve_many
+            from data_pipeline.ids import ptm_of, ptmweave_version, resolve_many
 
             # Create or fetch PTM targets; use a cache to avoid redundant queries
             unresolved: Dict[int, Tuple[models.PTMTarget, str]] = {}   # targets that still need an id
@@ -614,7 +617,7 @@ class ETLProcessor:
                     session.add(ptm_target)
                     session.flush()
                     target_cache[tgt_key] = ptm_target
-                if ptm_target.canonical_id is None:
+                if ptm_target.id_status in (None, "unresolved"):      # a refusal found with a table is kept
                     unresolved.setdefault(ptm_target.id, (ptm_target, str(ptm_annotation)))
                 seen.append((ptm_target, gene, str(ptm_annotation)))
                 for measured in self._measurements(raw_df, idx, level_df, baseline_time):
@@ -650,6 +653,7 @@ class ETLProcessor:
                                       "annotation": annotation} for t, annotation in waiting])
             for (target, _), (canonical_id, status, note) in zip(waiting, resolved):
                 target.canonical_id, target.id_status, target.id_reason = canonical_id, status, note
+                target.ptmweave_version = ptmweave_version()
             self.report["unmapped"] = [(gene, annotation, t.id_reason) for t, gene, annotation in seen
                                        if t.canonical_id is None]
 

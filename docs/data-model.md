@@ -19,6 +19,7 @@ Five tables (`backend/models.py`); the fifth, `conditions`, and the columns mark
 | `input_value_type` | string(16) | 1.2: what was ingested |
 | `value_type_declared`, `time_unit_declared` | bool | 1.2: whether the pack said so |
 | `replicates_kept` | bool | 1.2: each replicate is in `measurements`; null before 1.2 |
+| `stored_by_api` | string(8) | 1.3: the API version whose ingest stored the study |
 
 **`conditions`** (1.1): `study_id` → `studies` (cascade delete), `condition_id` (unique per study), `stimulus`,
 `perturbation`, `dose` (float), `description`; the columns of PhosKinTime's DATA_SCHEMA v1.1.
@@ -33,7 +34,8 @@ e.g. `S473`). Rows are shared across studies.
 `conditions` (null without conditions), `error` (float, original scale), `error_type` (`SD`/`SEM`), `n` (int).
 
 Since 1.2 `ptm_targets` also has `entity_kind` (`ptm_site`, `protein`, `transcript`; a protein or transcript has empty
-`modification_type` and `residue`), `canonical_id` (ptmweave's id, only if a mapping table confirmed it), `id_status`, `id_reason` and `ptm`.
+`modification_type` and `residue`), `canonical_id` (ptmweave's id, only if a mapping table confirmed it), `id_status`, `id_reason` and `ptm`; since 1.3 also
+`ptmweave_version`.
 
 **`measurements`** (1.2): one row per measured value of one replicate: `ptm_target_id`, `study_id`, `condition_ref`,
 `replicate`, `time_value`, `value` (log2), `baseline_method`, `level` (log2 intensity, for intensity input), `sigma`,

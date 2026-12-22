@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+from importlib.metadata import version
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -21,6 +22,7 @@ from ptmweave.ids import ptm_name
 
 # ok; unresolved (syntax checks only); and ptmweave's refusals
 STATUSES = ("ok", "unresolved", "unknown", "isoform", "ambiguous_gene", "residue_mismatch")
+_KEY = "entity_key"
 _RESIDUE = re.compile(r"^([A-Z])(\d+)$")
 _NO_TABLE = pd.DataFrame(columns=["uniprot", "entry_name", "gene", "synonyms", "sequence"])
 
@@ -53,30 +55,52 @@ def _row(entity: Dict) -> Dict[str, str]:
     return row
 
 
+def ptmweave_version() -> str:
+    return version("ptmweave")
+
+
+def has_mapping_table(mapping: Optional[str] = None) -> bool:
+    """Whether ids can be confirmed: a table is given, or UniProt's is in ptmweave's cache."""
+    if mapping or os.environ.get("PTMWEAVE_MAPPING"):
+        return True
+    try:
+        map_entities(pd.DataFrame([{"uniprot": "P04637"}]), offline=True)
+    except OfflineError:
+        return False
+    return True
+
+
 def resolve_many(entities: List[Dict],
                  mapping: Optional[str] = None) -> List[Tuple[Optional[str], str, Optional[str]]]:
     """(canonical id or None, status, note or reason) for each entity: ``kind``, ``uniprot``, ``gene``, and for a site
     ``residue`` (such as ``S473``), ``modification_type`` and ``annotation``. The id is None unless the status is
-    ``ok``."""
+    ``ok``. Raises RuntimeError if ptmweave answers a status that is not in ``STATUSES`` (a contract change)."""
     if not entities:
         return []
-    table = pd.DataFrame([_row(e) for e in entities])
+    keys = [f"e{i}" for i in range(len(entities))]
+    table = pd.DataFrame([{_KEY: k, **_row(e)} for k, e in zip(keys, entities)])
     path = mapping or os.environ.get("PTMWEAVE_MAPPING")
     checked = True
     try:
-        out = map_entities(table, mapping=path or None, offline=True)
+        out = map_entities(table, key=_KEY, mapping=path or None, offline=True)
     except OfflineError:  # no mapping given and no UniProt table cached
-        out, checked = map_entities(table, mapping=_NO_TABLE, offline=True), False
-    results = []
-    for entity, (identifier, status, reason) in zip(entities, out[["id", "status", "reason"]].itertuples(index=False)):
-        reason = _text(reason)
-        if status == "ok" and not checked:
-            results.append((None, "unresolved", "only the syntax was checked: no mapping table"))
-        elif status == "ok" and entity["kind"] == "ptm_site" and reason.startswith("residue not checked"):
-            results.append((None, "unresolved", reason))
-        elif status != "ok":
-            unresolved = not checked and "no mapping table" in reason
-            results.append((None, "unresolved" if unresolved else status, reason))
-        else:
-            results.append((identifier, status, reason or None))
-    return results
+        out, checked = map_entities(table, key=_KEY, mapping=_NO_TABLE, offline=True), False
+    answers = {row[_KEY]: row for row in out.to_dict("records")}  # joined on the key, never on row order
+    if len(out) != len(answers) or set(answers) != set(keys):
+        raise RuntimeError("ptmweave map did not answer each entity exactly once")
+    unknown = sorted({str(row["status"]) for row in answers.values()} - set(STATUSES))
+    if unknown:
+        raise RuntimeError(f"ptmweave {ptmweave_version()} answered a status this version does not know: {unknown}")
+    return [_judge(entity, answers[k], checked) for k, entity in zip(keys, entities)]
+
+
+def _judge(entity: Dict, answer: Dict, checked: bool) -> Tuple[Optional[str], str, Optional[str]]:
+    """ptmweave's answer, except that what only passed syntax checks is unresolved."""
+    status, reason = answer["status"], _text(answer["reason"])
+    if status == "ok" and not checked:
+        return None, "unresolved", "only the syntax was checked: no mapping table"
+    if status == "ok" and entity["kind"] == "ptm_site" and reason.startswith("residue not checked"):
+        return None, "unresolved", reason
+    if status != "ok":
+        return None, "unresolved" if not checked and "no mapping table" in reason else status, reason
+    return answer["id"], status, reason or None

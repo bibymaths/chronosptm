@@ -1,6 +1,6 @@
 # API
 
-Base path `/api/v1`. API version **1.2** (`/health` reports it). No authentication. CORS allows `http://localhost:3000` and
+Base path `/api/v1`. API version **1.3** (`/health` reports it). No authentication. CORS allows `http://localhost:3000` and
 `http://127.0.0.1:3000`. Interactive docs at `/docs` (FastAPI).
 
 | endpoint | check | description |
@@ -13,7 +13,7 @@ Base path `/api/v1`. API version **1.2** (`/health` reports it). No authenticati
 | `GET /export/ptmcurve?study_id=&key=&entity=&value_type=` and `…/metadata` | ran | 1.2: ptmcurve's long table of one layer, and what it holds |
 | `GET /export?study_id=&key=&gene=&uniprot=&entity=&include_imputed=` | ran | wide CSV; `gene` and `uniprot` may be repeated; imputed cells are empty unless asked for; 404 if nothing matches |
 | `GET /studies/{id}/upload` | read | file upload, declared with GET (KNOWN_ISSUES C-06, C-07) |
-| `GET /health` (no base path) | ran | 200 `{"status": "ok", "api_version": "1.2", "mode": "local"}`; 503 if the database is not reachable |
+| `GET /health` (no base path) | ran | 200 `{"status": "ok", "api_version": "1.3", "mode": "local"}`; 503 if the database is not reachable |
 
 ## Study response
 
@@ -34,6 +34,7 @@ before 1.1 has `null` where the migration found nothing to fill in.
 | `input_value_type` | 1.2 | what was ingested: `intensity`, `log2_intensity`, `linear_fc`, `log2_fc`, `log2_ratio` |
 | `value_type_declared`, `time_unit_declared` | 1.2 | `false` if the pack did not say, and ingest took `intensity` or `hours`; also `false` for studies stored before 1.2 |
 | `replicates_kept` | 1.2 | `true`: each replicate is stored; `null`: stored before 1.2, where replicate columns were reduced to their median |
+| `stored_by_api` | 1.3 | the API version whose ingest stored the study; `<1.2` for older ones, whose gaps were always interpolated before 1.1 and whose replicates were reduced to a median |
 | `layers` | 1.2 | entity kinds present: `ptm_site`, `protein`, `transcript` |
 | `imputed_values` | 1.2 | how many stored values were interpolated, not measured |
 
@@ -67,7 +68,8 @@ List of objects, one per stored value:
 | `error`, `error_type`, `n` | 1.1 | spread (`SD` or `SEM`) and count of the value **on its original scale** (`units`), not of `log2fc`; `null` if not given |
 | `site_id`, `id_status`, `entity_kind`, `accession`, `position`, `ptm` | 1.2 | ptmweave's canonical id, its status and parts; `site_id` is `null` unless `id_status` is `ok` |
 | `value_type` | 1.2 | `log2_fc` or `log2_ratio`: what `log2fc` holds |
-| `replicate` | 1.2 | always `null` here: `/visualize` gives one median per site, condition and time (use `/records`) |
+| `replicate` | 1.2 | always `null` here: `/visualize` gives one value per site, condition and time (use `/records`) |
+| `aggregate`, `n_replicates` | 1.3 | `median` if the value stands for more than one measured replicate, else `null`; and how many (`null` for a study stored before 1.2: unknown; 0 for an imputed value) |
 
 `/visualize` lists sites only, unless `entity=protein` or `entity=transcript` is given.
 
@@ -80,9 +82,11 @@ One object per **measured** value: each replicate and each condition on its own.
 | field | meaning |
 |---|---|
 | `study_id`, `study_key` | the study |
+| `uniprot_id` | 1.3: the accession exactly as the pack gave it, isoform suffix included |
 | `site_id` | canonical id: `ACCESSION-RESIDUE-POSITION-PTM` for a site (`P04637-S-15-phospho`), the (encoded) protein's accession for a protein or transcript. Only given if a mapping table confirmed it, else `null` |
 | `id_status` | `ok`; `unresolved` (only the syntax was checked); or why ptmweave refused it: `unknown`, `isoform`, `ambiguous_gene`, `residue_mismatch` |
-| `entity_kind`, `protein`, `gene`, `accession` | `protein` is the accession; `gene` is for display, never for joining |
+| `entity_kind`, `protein`, `gene`, `accession` | `protein` is the accession: of the id if there is one (a protein given as `P04637-1` is `P04637`), else as given; `gene` is for display, never for joining |
+| `ptmweave_version` | 1.3: the ptmweave that gave `id_status`; `null` if it was mapped before 0.1.2 and not since (then by 0.2.x) |
 | `residue`, `position`, `ptm` | one-letter residue, number and ptmweave's PTM name; `null` for proteins and transcripts |
 | `unmapped_reason`, `id_note` | why there is no id, or a note on a mapped one (such as an isoform mapped to its protein) |
 | `condition`, `replicate` | the condition id (`null` without conditions) and the replicate label |
@@ -94,7 +98,7 @@ One object per **measured** value: each replicate and each condition on its own.
 
 Studies stored before 1.2 have one record per stored value (`replicate` `"1"`), no baseline rows and no `sigma`.
 
-## ptmcurve export (1.2)
+## ptmcurve export
 
 `/export/ptmcurve` returns ptmcurve's long table `site_id, condition, replicate, time, value, sigma`; `/metadata` returns
 the value type and time unit to pass to `ptmcurve smooth`, the baseline, licence, `redistribute`, DOI, source, units,
@@ -105,10 +109,22 @@ docker compose run --rm -v "$PWD/../out":/out backend python -m data_pipeline.ex
 ptmcurve smooth --input ../out/KEY.ptm_site.csv --value-type log2-fc --time-unit h --out ../out/bundle
 ```
 
+Tested against ptmcurve 0.5.0 and ptmweave 0.3.0. To let ptmweave confirm the ids once more and add gene names to the bundle:
+
+```bash
+ptmcurve entities --input KEY.ptm_site.csv --out entities.csv
+ptmweave map entities.csv -o ids.csv --key site_id
+ptmcurve smooth --input KEY.ptm_site.csv --id-map ids.csv --value-type log2-fc --time-unit h --out bundle
+```
+
+For the other layers add `--entity-kind protein` or `transcript` to both ptmcurve commands. ptmcurve writes its bundle in
+minutes, whatever the table's unit.
+
 - One layer per table (`entity`), as PhosKinTime reads one ptmcurve bundle per layer.
 - A time without a value is a row with an empty `value`; imputed values are left empty and counted.
 - `condition` is `default` when the study declares none.
-- A row without a canonical id (unresolved or refused) is exported under an id starting `unmapped:` and listed in the metadata with its status and reason.
+- A row without a canonical id (unresolved or refused) is exported under an id starting `unmapped:` and listed in the metadata with its status and reason. ptmcurve leaves its `ptm_id` empty, and PhosKinTime leaves the row out.
+- Two stored entities with one canonical id (such as the protein given both as `P04637` and `P04637-1`) are refused with 422: a table can hold only one series per id. `/records` serves both.
 - `value_type=log2_intensity` gives absolute values including the baseline, for studies ingested as intensities since 1.2.
   Otherwise the table holds the study's log2 fold changes without the baseline (0 by definition).
 - Times in days are written as hours, and the metadata says so.
@@ -131,6 +147,7 @@ values of `/visualize`, `/records` and the exports only for studies with `redist
 
 ## `/export` response
 
-CSV, one row per `<gene>_<residue>` (and a second column `condition_id` if the study has conditions), one column per
+CSV, one row per `<gene>_<residue>`, with a column `condition_id` if the study has conditions and, since 1.3, a column
+`replicate` if it has replicates (one row each; imputed values, if asked for, have an empty `replicate`). One column per
 time (ascending), values `log2fc`. Header
 `protein_ptm,0.25,1.0,2.0,3.0` in the verified example.

@@ -551,7 +551,7 @@ wheels = [
 
 [[package]]
 name = "chronosptm"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -587,7 +587,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.23.0" },
     { name = "pandas", specifier = ">=2.1.0" },
     { name = "psycopg2-binary", specifier = ">=2.9.0" },
-    { name = "ptmweave", specifier = ">=0.2.0,<0.3" },
+    { name = "ptmweave", specifier = ">=0.3.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0.0" },
     { name = "python-multipart" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.3.0" },
@@ -2173,7 +2173,7 @@ wheels = [
 
 [[package]]
 name = "ptmweave"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
@@ -2183,9 +2183,9 @@ dependencies = [
     { name = "pyarrow" },
     { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/38/c3/d016a66c521226b178ac6bd4bad25c7c5a1cff5e59c2397548372830cbfe/ptmweave-0.2.0.tar.gz", hash = "sha256:0063ef9ec67024c7e72aca3d8417ac956369487bb6e39344f988fa75d76252e9", size = 207615, upload-time = "2026-12-21T23:07:10.104Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/09/16/843a2726867bdbc5895a4aee80d360b1bdcf525014e3a9ca795f9e1638a4/ptmweave-0.3.0.tar.gz", hash = "sha256:8ac1574906cd263910a780694cbe45883a26c978d60617592ef1aa6757cc59f9", size = 210516, upload-time = "2026-12-22T12:30:27.243Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/81/45bdc246d7a8651049d4377a8ab7f498f4ec887889edaa76a7b3bb646c8f/ptmweave-0.2.0-py3-none-any.whl", hash = "sha256:d16f006d7b3f7bec83d6a74c222aa634f7126fe9ca30ff50903234f709294097", size = 68865, upload-time = "2026-12-21T23:07:09.085Z" },
+    { url = "https://files.pythonhosted.org/packages/20/56/c19f2efc87ba7f23a32f9da609b19c21cf8c18082df8986deff9526d11c9/ptmweave-0.3.0-py3-none-any.whl", hash = "sha256:0402a99a439f45074378ffe57a5a088de412a117d14a9a501de0f3ef04c658a6", size = 70505, upload-time = "2026-12-22T12:30:26.104Z" },
 ]
 
 [[package]]

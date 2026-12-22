@@ -35,6 +35,9 @@ prints them. The mapping table is, in this order:
 1. the file named by `PTMWEAVE_MAPPING` (columns `uniprot`, `entry_name`, `gene`, `synonyms`, `sequence`);
 2. the human UniProt table in ptmweave's cache (`PTMWEAVE_CACHE`), if `ptmweave fetch uniprot` put one there.
 
+A site on a numbered isoform (`P04637-2`, and also `P04637-1`) never gets an id: its position may not be on UniProt's
+canonical sequence. It is stored with status `isoform`. A protein or transcript given that way is mapped to `P04637`.
+
 **Without either, every row is `unresolved`.** A container starts with an empty cache, so mount one as below.
 
 ChronosPTM never downloads it. To check the stored ids against a UniProt table, fetch one into a folder outside the
@@ -46,7 +49,8 @@ docker compose run --rm -v ~/ptmweave-cache:/cache -e PTMWEAVE_CACHE=/cache back
 docker compose run --rm -v ~/ptmweave-cache:/cache -e PTMWEAVE_CACHE=/cache backend python -m data_pipeline.resolve_ids
 ```
 
-The same two options (`-v` and `-e`) work for ingest.
+The same two options (`-v` and `-e`) work for ingest. `resolve_ids` prints the counts by status before and after, and
+stores which ptmweave version mapped each id. Without a table it refuses and changes nothing.
 
 ## Options in `metadata.json`
 

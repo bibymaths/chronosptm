@@ -20,7 +20,6 @@ from sqlalchemy.orm import Session
 from backend import models
 
 _RESIDUE = re.compile(r"^([A-Z])(\d+)$")
-_DERIVED = ("linear_fc", "log2_fc", "intensity", "log2_intensity")
 PTMCURVE_TIME = {"seconds": ("s", 1.0), "minutes": ("min", 1.0), "hours": ("h", 1.0), "days": ("h", 24.0)}
 SIGMA_RULE = ("SD of the value on the log2 scale: SEM, or SD divided by the square root of n, propagated to log2 by "
               "the delta method; for a fold change computed from intensities, combined with the baseline value's. "
@@ -35,13 +34,14 @@ def served_value_type(study: models.Study) -> str:
 def entity_parts(target: models.PTMTarget) -> Dict[str, Any]:
     """The id and the readable columns of one entity."""
     canonical = target.canonical_id
-    accession = target.uniprot_id or (canonical.split("-")[0] if canonical else None)
+    # a mapped entity is named as its id names it: a protein given as P04637-1 is P04637
+    accession = canonical.split("-")[0] if canonical else target.uniprot_id or None
     site = _RESIDUE.match(target.residue or "") if target.entity_kind == "ptm_site" else None
     return {"site_id": canonical, "id_status": target.id_status, "entity_kind": target.entity_kind,
             "protein": accession, "gene": target.gene_name, "accession": accession,
             "residue": site[1] if site else None, "position": int(site[2]) if site else None,
             "ptm": target.ptm, "unmapped_reason": None if canonical else target.id_reason,
-            "id_note": target.id_reason if canonical else None}
+            "id_note": target.id_reason if canonical else None, "ptmweave_version": target.ptmweave_version}
 
 
 def _rows(db: Session, study: models.Study, entity: str):
@@ -113,7 +113,8 @@ def records(db: Session, study: models.Study, entity: str = "ptm_site", include_
     for r, is_imputed in rows:
         m = r["m"]
         out.append({
-            "study_id": study.id, "study_key": study.author_year, **entity_parts(r["target"]),
+            "study_id": study.id, "study_key": study.author_year, "uniprot_id": r["target"].uniprot_id,
+            **entity_parts(r["target"]),
             "condition": r["condition"], "replicate": r["replicate"], "time": r["time"],
             "time_unit": study.time_unit or _unit_of(db, study), "value": r["value"],
             "value_type": served_value_type(study), "baseline_time": study.baseline_time,
@@ -169,7 +170,11 @@ def ptmcurve_table(db: Session, study: models.Study, entity: str, value_type: Op
             times.setdefault(r["condition"], set()).add(r["time"])
     for r in measured:
         key = (_export_id(r["target"]), r["condition"], r["replicate"])
-        targets[key[0]] = r["target"]
+        other = targets.setdefault(key[0], r["target"])
+        if other.id != r["target"].id:
+            raise ValueError(f"two stored entities have the id {key[0]} (given as {other.uniprot_id} {other.gene_name} "
+                             f"and {r['target'].uniprot_id} {r['target'].gene_name}); a table can hold only one of "
+                             "them. /records serves both")
         series.setdefault(key, {})[r["time"]] = r
 
     buffer = io.StringIO()
@@ -203,11 +208,13 @@ def ptmcurve_table(db: Session, study: models.Study, entity: str, value_type: Op
         "baseline_rows": "included" if absolute else "left out (log2 value 0 by definition)",
         "baseline_methods": sorted({r["m"].baseline_method for r in measured
                                     if r["m"] is not None and r["m"].baseline_method}),
-        "replicates_kept": study.replicates_kept,
+        "replicates_kept": study.replicates_kept, "stored_by_api": study.stored_by_api,
         "license": stored.get("license"), "redistribute": study.redistribute, "doi": stored.get("doi"),
         "source": stored.get("source"), "units_of_input": stored.get("units"),
         "sigma_rule": SIGMA_RULE, "sigma_left_empty": dict(reasons),
         "counts": {"series": len(series), "rows": rows, "missing": missing, "imputed_left_out": len(imputed)},
+        "ids": {"by_status": dict(Counter(t.id_status or "not recorded" for t in targets.values())),
+                "ptmweave_versions": dict(Counter(t.ptmweave_version or "not recorded" for t in targets.values()))},
         "unmapped": [{"site_id": i, "status": t.id_status, "reason": t.id_reason}
                      for i, t in sorted(targets.items()) if not t.canonical_id],
         "ptmcurve": {"value_type": value_type.replace("_", "-"), "time_unit": short},

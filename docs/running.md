@@ -79,8 +79,9 @@ docker compose run --rm --build backend alembic upgrade head
 docker compose up -d --build -V
 ```
 
-API 1.2 adds the dependency `ptmweave` (0.2.0 or later), so rebuild (`--build`) before migrating. The migration marks stored sites
-`unresolved` unless it finds a mapping table; to give them canonical ids see [Ingesting a study pack](ingesting_a_study_pack.md#entities).
+**After a new `ptmweave`, map the stored ids again** ([how](ingesting_a_study_pack.md#entities)). 0.1.2 (API 1.3) needs
+ptmweave 0.3.0, which no longer maps a site on `ACC-1`; its migration takes those ids off at once, and `resolve_ids` maps
+the rest again and records the version. Coming from a version before 0.1.1, every site is `unresolved` until then.
 
 ## Public mode
 

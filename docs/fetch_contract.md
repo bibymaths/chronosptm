@@ -33,6 +33,15 @@ Since API 1.2: `/visualize` also gives `site_id`, `entity_kind`, `accession`, `p
 and transcripts are in `/records` and the ptmcurve export. The kit may rely on this. It does not use `/export`, which
 has no site type, unit or imputation flag.
 
+Since API 1.3, agreed with phoskintime-models on 2026-12-23. For API 1.2 and later the kit reads `/records?entity=all` instead
+of `/visualize`, and maps every entity again with `ptmweave map`. It relies on:
+
+- `uniprot_id` exactly as the pack gave it; `protein` and `accession` as given too on a row without an id;
+- `replicate` set on every measured row, and `condition` set on all rows of a study or on none;
+- `time_unit` in the pack's spelling (`hours`), and `value_type` `log2_fc` or `log2_ratio`.
+
+ChronosPTM serves records only. The study folder and its `data.xlsx` are the kit's work.
+
 ## What `/visualize` returns
 
 One record per stored value:

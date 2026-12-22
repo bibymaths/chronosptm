@@ -4,6 +4,34 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-23
+
+API version 1.3 (`/health`). Checked against phoskintime 0.7.2, ptmweave 0.3.0 and ptmcurve 0.5.0.
+
+### Changed
+
+- **A site on `ACC-1` no longer has a canonical id** (ptmweave 0.3.0, now the minimum). 0.1.1 gave it the id of `ACC`. It is
+  stored with status `isoform` and the reason, as for any numbered isoform. See the migration note in
+  `release-notes/v0.1.2.md` if you hold ids from 0.1.1.
+- `python -m data_pipeline.resolve_ids` prints the counts by status before and after, and refuses to run without a
+  mapping table (it used to drop every id).
+- `/export` gives each replicate its own row, with a `replicate` column, if a study has replicates.
+- `accession` and `protein` of a row with an id are the id's accession; without an id they stay as given.
+
+### Added
+
+- `ptmweave_version` on every entity and record: which version mapped the id.
+- `uniprot_id` in `/records`: the accession exactly as given.
+- `stored_by_api` on studies; `aggregate` and `n_replicates` in `/visualize`, which serves medians.
+- ids by status and by ptmweave version in the ptmcurve metadata.
+- Migration `c85e2d7a4f13`.
+
+### Fixed
+
+- The ptmcurve export merged two entities with one canonical id without a message; it now refuses (C-25).
+- An entity refused with a mapping table no longer turns `unresolved` when a later ingest has none.
+- ptmweave's answers are joined on a key, not on row order, and an unknown status is an error.
+
 ## [0.1.1] - 2026-12-22
 
 API version 1.2 (`/health`).
@@ -92,6 +120,7 @@ First release. API version 1.1 (`/health`).
 - Compose no longer publishes the database port on the host. Use `docker compose exec db` (see `docs/running.md`).
 - Next.js 14.2.3 had critical advisories that no 14.x release fixes in full; it is replaced (see Changed).
 
-[Unreleased]: https://github.com/bibymaths/chronosptm/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/bibymaths/chronosptm/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/bibymaths/chronosptm/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/bibymaths/chronosptm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bibymaths/chronosptm/releases/tag/v0.1.0

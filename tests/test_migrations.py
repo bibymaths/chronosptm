@@ -15,7 +15,8 @@ import sqlalchemy as sa
 ROOT = Path(__file__).resolve().parents[1]
 TABLES = {"studies", "timepoints", "ptm_targets", "observations", "conditions", "measurements"}
 BASELINE = "52b5b9f92e83"
-HEAD = "b4d1f0a2c9e7"
+HEAD = "c85e2d7a4f13"
+REVISION_OF_V12 = "b4d1f0a2c9e7"
 REVISION_OF_V11 = "7f3a9c1e2b40"
 LOG2FC = 0.1 + 0.2  # not exactly representable: any rounding on the way would show
 
@@ -269,6 +270,36 @@ def test_upgrade_from_1_1_keeps_values_and_adds_ids(url):
     assert (study[0], bool(study[1]), study[2]) == ("intensity", False, None)
     alembic(url, "downgrade", REVISION_OF_V11)
     assert "measurements" not in tables(url)
+    assert observations(url) == [(LOG2FC, False)]
+    alembic(url, "upgrade", "head")
+    alembic(url, "check")
+
+
+def test_upgrade_from_1_2_takes_ids_off_isoform_sites_and_marks_old_studies(url):
+    """The rows are what chronosptm 0.1.1 stored with ptmweave 0.2.x: a site on ACC-1 had ACC's id. All invented."""
+    from importlib.metadata import version
+
+    alembic(url, "upgrade", REVISION_OF_V12)
+    execute(
+        url,
+        "INSERT INTO studies (id, name, disease_doid, replicates_kept) VALUES (1, 'A', 'Unknown', NULL), "
+        "(2, 'B', 'Unknown', true)",
+        "INSERT INTO timepoints (id, study_id, time_value, time_unit) VALUES (1, 1, 1.0, 'hours')",
+        "INSERT INTO ptm_targets (id, uniprot_id, gene_name, modification_type, residue, entity_kind, canonical_id, "
+        "id_status) VALUES (1, 'Q9ZZZ1-1', 'GENEA', 'Phosphorylation', 'S10', 'ptm_site', 'Q9ZZZ1-S-10-phospho', 'ok'), "
+        "(2, 'Q9ZZZ2', 'GENEB', 'Phosphorylation', 'S10', 'ptm_site', 'Q9ZZZ2-S-10-phospho', 'ok'), "
+        "(3, 'Q9ZZZ1-1', 'GENEA', '', '', 'protein', 'Q9ZZZ1', 'ok')",
+        f"INSERT INTO observations (ptm_target_id, timepoint_id, log2fc, is_imputed) VALUES (1, 1, {LOG2FC!r}, false)",
+    )
+    alembic(url, "upgrade", "head")
+    alembic(url, "check")
+    assert observations(url) == [(LOG2FC, False)]
+    query = "SELECT canonical_id, id_status, ptmweave_version FROM ptm_targets ORDER BY id"
+    assert [tuple(r) for r in execute(url, query)] == [
+        (None, "isoform", version("ptmweave")), ("Q9ZZZ2-S-10-phospho", "ok", None), ("Q9ZZZ1", "ok", None)]
+    assert "isoform Q9ZZZ1-1" in execute(url, "SELECT id_reason FROM ptm_targets WHERE id = 1")[0][0]
+    assert [tuple(r) for r in execute(url, "SELECT stored_by_api FROM studies ORDER BY id")] == [("<1.2",), ("1.2",)]
+    alembic(url, "downgrade", REVISION_OF_V12)
     assert observations(url) == [(LOG2FC, False)]
     alembic(url, "upgrade", "head")
     alembic(url, "check")
