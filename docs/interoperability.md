@@ -25,4 +25,4 @@ items 3 and 5).
 
 ## ptmcurve
 
-`/export/ptmcurve` writes ptmcurve's long table with canonical ids ([API](api.md#ptmcurve-export-12)).
+`/export/ptmcurve` writes ptmcurve's long table with canonical ids ([API](api.md#ptmcurve-export)).
