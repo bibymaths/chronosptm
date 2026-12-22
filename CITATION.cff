@@ -8,8 +8,8 @@ authors:
     given-names: Abhinav
 repository-code: "https://github.com/bibymaths/chronosptm"
 license: MIT
-version: "0.1.0"
-date-released: "2026-12-19"
+version: "0.1.1"
+date-released: "2026-12-22"
 keywords:
   - post-translational modifications
   - phosphoproteomics
