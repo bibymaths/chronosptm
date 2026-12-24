@@ -47,7 +47,7 @@ dev = [
 
 [dependency-groups]
 # Documentation site only; not needed to run or test the project
-docs = ["zensical==0.1.6"]
+docs = ["zensical==0.1.7"]
 
 [build-system]
 # Use hatchling to build distributions from this pyproject.toml. Hatchling is
