@@ -85,6 +85,7 @@ ingest = "python -m backend.cli ingest"
 backup = "python -m backend.cli backup"
 archive = "python -m backend.cli archive"
 copy = "python -m backend.cli copy"
+export-public = "python -m data_pipeline.export_public"
 test = "pytest -q -rs"
 frontend-install = { cmd = "npm ci", cwd = "frontend", inputs = ["frontend/package-lock.json"], outputs = ["frontend/node_modules/.package-lock.json"] }
 frontend = { cmd = "npm run dev -- --hostname 127.0.0.1", cwd = "frontend", depends-on = ["frontend-install"] }

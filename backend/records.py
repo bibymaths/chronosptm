@@ -26,6 +26,12 @@ SIGMA_RULE = ("SD of the value on the log2 scale: SEM, or SD divided by the squa
               "Empty where it cannot be derived.")
 
 
+def publicly_servable(study: models.Study) -> bool:
+    """The licence check of public mode (C-21): a study's values may be served publicly only if its licence flag says
+    so. ``None`` (not stated) is no. The API in public mode and ``data_pipeline.export_public`` both use this."""
+    return study.redistribute is True
+
+
 def served_value_type(study: models.Study) -> str:
     """What the stored log2 numbers are."""
     return "log2_ratio" if study.input_value_type == "log2_ratio" else "log2_fc"

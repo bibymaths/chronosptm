@@ -36,7 +36,7 @@ import pandas as pd
 from backend.database import Base, engine, get_db
 from backend import models
 from backend.models import Study
-from backend.records import entity_parts, ptmcurve_table, records, served_value_type
+from backend.records import entity_parts, ptmcurve_table, publicly_servable, records, served_value_type
 from backend.version import API_VERSION
 
 
@@ -117,7 +117,7 @@ def resolve_study(db: Session, study_id: Optional[int], key: Optional[str]) -> S
         study = db.get(Study, study_id)
         if study is None:
             raise HTTPException(status_code=404, detail=f"no study with id {study_id}")
-    if api_mode() == "public" and study.redistribute is not True:
+    if api_mode() == "public" and not publicly_servable(study):
         raise HTTPException(status_code=403, detail=f"the licence of study {study.id} does not allow serving its values")
     return study
 
