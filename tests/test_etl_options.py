@@ -15,7 +15,7 @@ def ingest(tmp_path, monkeypatch):
 
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    monkeypatch.setattr(module, "ASSETS_DIR", tmp_path)
+    monkeypatch.setenv("CHRONOSPTM_ASSETS", str(tmp_path))
 
     def run(data, capsys=None, **meta):
         folder = tmp_path / "Synthetic2026"

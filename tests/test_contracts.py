@@ -48,7 +48,7 @@ def db():
 def ingest(db, tmp_path, monkeypatch):
     from data_pipeline import ingest as module
 
-    monkeypatch.setattr(module, "ASSETS_DIR", tmp_path)
+    monkeypatch.setenv("CHRONOSPTM_ASSETS", str(tmp_path))
     (tmp_path / "default-mapping.tsv").write_text(TABLE)
     monkeypatch.setenv("PTMWEAVE_MAPPING", str(tmp_path / "default-mapping.tsv"))
 

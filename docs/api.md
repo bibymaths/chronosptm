@@ -105,7 +105,7 @@ the value type and time unit to pass to `ptmcurve smooth`, the baseline, licence
 the counts, the unmapped entities and the table's sha256. The same from the command line:
 
 ```bash
-docker compose run --rm -v "$PWD/../out":/out backend python -m data_pipeline.export_ptmcurve --key KEY --out /out
+pixi run python -m data_pipeline.export_ptmcurve --key KEY --out ../out
 ptmcurve smooth --input ../out/KEY.ptm_site.csv --value-type log2-fc --time-unit h --out ../out/bundle
 ```
 
@@ -142,7 +142,7 @@ minutes, whatever the table's unit.
 
 ## Modes
 
-`CHRONOSPTM_MODE` (compose passes it from your shell or `.env`): `local` (default) serves every study, `public` serves the
+`CHRONOSPTM_MODE` (in the environment of `pixi run serve`): `local` (default) serves every study, `public` serves the
 values of `/visualize`, `/records` and the exports only for studies with `redistribute: true`. Lists and metadata are served in both.
 
 ## `/export` response

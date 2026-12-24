@@ -15,6 +15,8 @@ RULES = (
     (re.compile(r"^assets/(?!logo\.svg$)"), "study folder (assets/ holds only logo.svg in git)"),
     (re.compile(r"\.(xlsx|xls)$", re.I), "spreadsheet"),
     (re.compile(r"\.(dump|sql|sql\.gz)$", re.I), "database dump"),
+    (re.compile(r"\.(db|sqlite3?)(-wal|-shm|-journal)?$", re.I), "database file"),
+    (re.compile(r"\.parquet$", re.I), "database archive"),
     (re.compile(r"(^|/)(env|\.env(\.(?!example$)[^/]+)?)$", re.I), "environment file"),
     (re.compile(r"\.(pem|key)$", re.I), "key file"),
 )

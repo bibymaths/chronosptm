@@ -14,11 +14,10 @@ METADATA = {
 @pytest.fixture
 def pack(tmp_path, monkeypatch):
     from backend.database import Base, engine
-    from data_pipeline import ingest
 
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    monkeypatch.setattr(ingest, "ASSETS_DIR", tmp_path)
+    monkeypatch.setenv("CHRONOSPTM_ASSETS", str(tmp_path))
     folder = tmp_path / "Synthetic2026"
     folder.mkdir()
     (folder / "metadata.json").write_text(json.dumps(METADATA))

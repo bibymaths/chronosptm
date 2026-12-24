@@ -28,8 +28,7 @@ nav = [
     { "Data licensing" = "data-licensing.md" },
   ] },
   { "Operate" = [
-    { "Running the stack" = "running.md" },
-    { "First-start runbook" = "first_start_runbook.md" },
+    { "Running without Docker" = "running_without_docker.md" },
     { "Development" = "development.md" },
     { "Known issues" = "known_issues.md" },
     { "Snapshot idea" = "snapshot_export_idea.md" },

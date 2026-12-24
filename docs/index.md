@@ -16,7 +16,7 @@ serves them through a REST API.
 
 | page | content |
 |---|---|
-| [Running the stack](running.md) | settings, migrations, start and stop, ports |
+| [Running without Docker](running_without_docker.md) | install, start and stop, migrate, back up, archive, move from Docker |
 | [Architecture](architecture.md) | components, versions, folders |
 | [Data model](data-model.md) | the four tables and what each column means |
 | [ETL](etl.md) | exactly what the pipeline does to a raw file |
@@ -26,7 +26,6 @@ serves them through a REST API.
 | [Curating studies](curating_studies.md) | versioning study folders with DVC |
 | [Ingesting a study pack](ingesting_a_study_pack.md) | loading a `pkt-models` pack and checking what was stored |
 | [Data licensing](data-licensing.md) | what may be stored and served |
-| [First-start runbook](first_start_runbook.md) | bringing an existing database up to date and starting the stack |
 | [Development](development.md) | setup, tests, conventions |
 | [Known issues](known_issues.md) | what is broken or incomplete |
 | [Snapshot idea](snapshot_export_idea.md) | a design note; nothing is implemented |

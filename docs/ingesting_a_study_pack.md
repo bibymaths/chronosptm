@@ -1,7 +1,7 @@
 # Ingesting a study pack
 
-How to load one study pack, as written by `pkt-models pack` (repository `phoskintime-models`), into the running stack,
-and how to check what was stored. All names and numbers on this page are invented.
+How to load one study pack, as written by `pkt-models pack` (repository `phoskintime-models`), into the database, and
+how to check what was stored. All names and numbers on this page are invented.
 
 A pack is a folder named after the study key. Ingest reads two of its files:
 
@@ -12,7 +12,7 @@ A pack is a folder named after the study key. Ingest reads two of its files:
 
 **Never commit a pack with measured values, and never ingest a scenario pack** (see
 [Fetch contract](fetch_contract.md)). Keep packs outside this repository. Git ignores everything in `assets/` except
-the logo, but a forced `git add` would still take it. The steps below mount the pack from outside instead.
+the logo, but a forced `git add` would still take it. The steps below read the pack from outside instead.
 
 ## Strict input (API 1.2)
 
@@ -38,18 +38,19 @@ prints them. The mapping table is, in this order:
 A site on a numbered isoform (`P04637-2`, and also `P04637-1`) never gets an id: its position may not be on UniProt's
 canonical sequence. It is stored with status `isoform`. A protein or transcript given that way is mapped to `P04637`.
 
-**Without either, every row is `unresolved`.** A container starts with an empty cache, so mount one as below.
+**Without either, every row is `unresolved`.** Name the cache as below, for ingest too.
 
 ChronosPTM never downloads it. To check the stored ids against a UniProt table, fetch one into a folder outside the
 repository and resolve again (no value changes):
 
 ```bash
 mkdir -p ~/ptmweave-cache
-docker compose run --rm -v ~/ptmweave-cache:/cache -e PTMWEAVE_CACHE=/cache backend ptmweave fetch uniprot
-docker compose run --rm -v ~/ptmweave-cache:/cache -e PTMWEAVE_CACHE=/cache backend python -m data_pipeline.resolve_ids
+export PTMWEAVE_CACHE=~/ptmweave-cache
+pixi run ptmweave fetch uniprot
+pixi run python -m data_pipeline.resolve_ids
 ```
 
-The same two options (`-v` and `-e`) work for ingest. `resolve_ids` prints the counts by status before and after, and
+With `PTMWEAVE_CACHE` set, `pixi run ingest` uses the same table. `resolve_ids` prints the counts by status before and after, and
 stores which ptmweave version mapped each id. Without a table it refuses and changes nothing.
 
 ## Options in `metadata.json`
@@ -96,11 +97,11 @@ It prints what it stored and **every dropped row with the reason**:
 
 ## 1. Prepare
 
-Run everything from the project root in one terminal, with the stack running. Back up the database first
-([First-start runbook](first_start_runbook.md), step 9).
+Run everything from the project root in one terminal. Back up the database first:
 
 ```bash
 KEY=Synthetic2026_demo
+pixi run backup backups/before-$KEY.db
 PACK=/path/to/packs/$KEY
 
 IN=$(mktemp -d)          # holds only this pack: ingest loads every study folder it finds
@@ -123,7 +124,7 @@ If the licence is `unknown`, set it with `pkt-models pack --license …` and pac
 ## 2. Ingest
 
 ```bash
-docker compose run --rm -v "$IN":/app/assets:ro backend python data_pipeline/ingest.py
+pixi run ingest "$IN"
 ```
 
 Read the output: the command exits with 0 even if a study fails.
@@ -138,34 +139,39 @@ Do not use `/api/v1/studies/{id}/upload`: it does not load data into the databas
 
 ## 3. Check what was stored (read-only)
 
+It only reads the SQLite database (the default, or `DATABASE_URL`). On PostgreSQL, run the same queries in `psql`.
+
 ```bash
-docker compose exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -v key="$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' sh "$KEY" <<'SQL'
-BEGIN READ ONLY;
-\x on
-SELECT s.id, s.author_year, s.name, m->>'license' AS licence, m->'source'->>'series_label' AS source_label,
-       m->>'doi' AS doi, m->>'data_origin' AS data_origin, m->>'baseline_time' AS stored_baseline_time
-FROM studies s CROSS JOIN LATERAL (SELECT s.study_metadata::jsonb AS m) AS x
-WHERE s.author_year = :'key';
-\x off
-SELECT p.gene_name || '_' || p.residue AS site, p.modification_type, t.time_value, t.time_unit, o.log2fc,
-       round(power(2::float8, o.log2fc)::numeric, 4) AS fold_change, o.is_imputed
-FROM studies s
-JOIN timepoints t ON t.study_id = s.id
-JOIN observations o ON o.timepoint_id = t.id
-JOIN ptm_targets p ON p.id = o.ptm_target_id
-WHERE s.author_year = :'key'
-ORDER BY site, t.time_value;
-SELECT count(*) AS stored_values, count(*) FILTER (WHERE o.is_imputed) AS imputed_values
-FROM studies s JOIN timepoints t ON t.study_id = s.id JOIN observations o ON o.timepoint_id = t.id
-WHERE s.author_year = :'key';
-COMMIT;
-SQL
+pixi run python - "$KEY" <<'PY'
+import json, sqlite3, sys
+from backend.backup import sqlite_path
+from backend.settings import database_url
+
+db = sqlite3.connect(sqlite_path(database_url()))
+db.row_factory = sqlite3.Row
+key = sys.argv[1]
+for s in db.execute("SELECT id, author_year, name, study_metadata FROM studies WHERE author_year = ?", (key,)):
+    m = json.loads(s["study_metadata"] or "{}")
+    print(f"id {s['id']}  {s['author_year']}  {s['name']}")
+    print("licence", m.get("license"), "| source", (m.get("source") or {}).get("series_label"), "| doi", m.get("doi"),
+          "| data_origin", m.get("data_origin"), "| stored_baseline_time", m.get("baseline_time"))
+query = """SELECT p.gene_name || '_' || p.residue AS site, p.modification_type, t.time_value, t.time_unit, o.log2fc,
+                  o.is_imputed
+           FROM studies s JOIN timepoints t ON t.study_id = s.id JOIN observations o ON o.timepoint_id = t.id
+           JOIN ptm_targets p ON p.id = o.ptm_target_id
+           WHERE s.author_year = ? ORDER BY site, t.time_value"""
+rows = db.execute(query, (key,)).fetchall()
+for r in rows:
+    print(r["site"], r["modification_type"], r["time_value"], r["time_unit"], r["log2fc"],
+          round(2 ** r["log2fc"], 4), "imputed" if r["is_imputed"] else "")
+print("stored_values", len(rows), "| imputed_values", sum(bool(r["is_imputed"]) for r in rows))
+PY
 ```
 
 The baseline has no row of its own: its fold change is 1 at `stored_baseline_time`. A series of five values therefore
 shows four rows. For invented values 100, 900, 700, 500 and 400, the fold changes are 1 (baseline), 9, 7, 5 and 4.
 
-The API returns the same values; `ID` is the `id` printed above:
+The API returns the same values, while `pixi run serve` runs; `ID` is the `id` printed above:
 
 ```bash
 curl -s "http://localhost:8000/api/v1/visualize?study_id=$ID"

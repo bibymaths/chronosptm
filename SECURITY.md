@@ -17,9 +17,10 @@ Only the `main` branch receives fixes. There are no maintained older releases.
 
 ChronosPTM is a research prototype. Before exposing it beyond localhost:
 
-- **Credentials**: they come only from an untracked `.env` (template: `.env.example`). Use a long random password.
-- **Database port**: `docker-compose.yml` does not publish PostgreSQL; only the other services can reach it. Keep it so.
-- **API and frontend ports**: published on 127.0.0.1 only. Other machines reach them only if you override that.
+- **Database**: the default is a SQLite file with no password; keep it, its backups and archives private. With
+  PostgreSQL, the password is part of `DATABASE_URL`: keep it in the environment, never in a tracked file, and do not let
+  other machines reach the server.
+- **API and frontend ports**: they listen on 127.0.0.1 only. Other machines reach them only with `serve --host`.
 - **CORS** allows only `http://localhost:3000` and `http://127.0.0.1:3000`; set the origin deliberately for any other deployment.
 - **Licences**: run a hosted instance with `CHRONOSPTM_MODE=public`, so that values are served only for studies whose
   licence flag `redistribute` is `true` ([docs/api.md](docs/api.md)).

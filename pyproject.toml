@@ -26,6 +26,8 @@ dependencies = [
     "numpy>=1.23.0",
     "dvc>=3.67.0",
     "python-multipart",
+    # Parquet files of `python -m backend.cli archive`
+    "pyarrow>=17.0.0",
     # canonical PTM site ids (ecosystem contract)
     "ptmweave>=0.3.0",
 ]
@@ -59,6 +61,33 @@ packages = [
     "backend",
     "data_pipeline"
 ]
+
+# pixi: Python and Node.js without Docker or root (docs/running_without_docker.md). `pixi run <task>`; the tasks
+# take extra arguments, for example `pixi run ingest ~/studies`.
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64", "osx-arm64"]
+
+[tool.pixi.dependencies]
+python = "3.12.*"
+nodejs = "26.*"                     # as node-version in .github/workflows/ci.yml
+
+[tool.pixi.pypi-dependencies]
+chronosptm = { path = ".", editable = true }
+
+[tool.pixi.environments]
+default = { features = ["dev"], solve-group = "default" }
+
+[tool.pixi.tasks]
+migrate = "python -m backend.cli migrate"
+serve = "python -m backend.cli serve"
+ingest = "python -m backend.cli ingest"
+backup = "python -m backend.cli backup"
+archive = "python -m backend.cli archive"
+copy = "python -m backend.cli copy"
+test = "pytest -q -rs"
+frontend-install = { cmd = "npm ci", cwd = "frontend", inputs = ["frontend/package-lock.json"], outputs = ["frontend/node_modules/.package-lock.json"] }
+frontend = { cmd = "npm run dev -- --hostname 127.0.0.1", cwd = "frontend", depends-on = ["frontend-install"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

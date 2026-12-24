@@ -9,17 +9,16 @@ again with certainty. A read-only snapshot of one study or of the whole database
 
 ## Measure first
 
-Whether a format such as Zarr is worth it depends on the size. This command only reads:
+Whether a format such as Zarr is worth it depends on the size. These commands only read the database; the archive lists
+the rows of every table:
 
 ```bash
-docker compose exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-BEGIN READ ONLY;
-SELECT pg_size_pretty(pg_database_size(current_database())) AS database;
-SELECT relname AS table, n_live_tup AS rows_estimate, pg_size_pretty(pg_total_relation_size(relid)) AS size
-FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC;
-COMMIT;
-SQL
+du -h data/chronosptm.db*
+pixi run archive /tmp/chronosptm-size && grep -A3 '"table"' /tmp/chronosptm-size/manifest.json
 ```
+
+`pixi run archive` already writes the whole database as Parquet with a manifest of SHA-256s
+([Running without Docker](running_without_docker.md#back-up-and-archive)); the per-study files below are still an idea.
 
 ## Options
 

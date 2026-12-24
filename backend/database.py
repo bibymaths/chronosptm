@@ -2,9 +2,9 @@
 Database connection and session management.
 
 This module sets up the SQLAlchemy engine and session factory. It reads the
-database connection URL from the ``DATABASE_URL`` environment variable (see
-``.env`` in the project root) and exposes a ``SessionLocal`` factory along
-with a base class for declarative models.
+database connection URL from the ``DATABASE_URL`` environment variable, else
+uses SQLite in ``data/chronosptm.db`` (``backend/settings.py``), and exposes a
+``SessionLocal`` factory along with a base class for declarative models.
 
 Usage example::
 
@@ -23,24 +23,28 @@ Usage example::
 database session per request.
 """
 
-import os
 from typing import Generator
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-# Read the database URL from the environment. This must be provided in
-# ``.env`` and passed through docker-compose.yml into the backend service.
-DATABASE_URL: str | None = os.getenv("DATABASE_URL")
+from backend.settings import DEFAULT_DATABASE, database_url
 
-if not DATABASE_URL:
-    raise RuntimeError(
-        "DATABASE_URL environment variable is not set. Ensure it is defined in the .env file."
-    )
+# sqlite:///<path> or postgresql+psycopg2://...; without DATABASE_URL, SQLite in data/chronosptm.db
+DATABASE_URL: str = database_url()
+if DATABASE_URL == database_url({}):
+    DEFAULT_DATABASE.parent.mkdir(exist_ok=True)        # SQLite creates the file, not its folder
 
 # Create the SQLAlchemy engine. ``pool_pre_ping=True`` will test connections
 # before using them, reducing the chance of stale connections.
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def _write_ahead_log(dbapi_connection, _record) -> None:
+        """WAL mode: readers do not wait for a writer, so the API keeps answering during an ingest or a backup. The
+        mode is stored in the database file; a database in memory answers "memory" and stays as it is."""
+        dbapi_connection.execute("PRAGMA journal_mode=WAL")
 
 # Configure the session factory. ``autocommit`` and ``autoflush`` are disabled
 # to give explicit control over transactions.

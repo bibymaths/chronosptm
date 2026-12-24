@@ -4,6 +4,38 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+ChronosPTM runs without Docker or root. **Coming from the Docker setup: copy your PostgreSQL data first**
+(`docs/running_without_docker.md`, "Moving from the Docker setup"); your volume stays untouched until you remove it.
+
+### Added
+
+- pixi (`pyproject.toml`, `pixi.lock`): Python 3.12 and Node.js 26 from conda-forge; tasks `serve`, `migrate`, `ingest`,
+  `backup`, `archive`, `copy`, `test`, `frontend`. CI job `pixi` runs the tests in it, with the lock file checked.
+- `python -m backend.cli` with the same commands. `backup FILE` copies the SQLite database with SQLite's online backup and
+  checks it; `archive FOLDER` writes every table to Parquet with `manifest.json` and `SHA256SUMS`, the same bytes for the
+  same data; `copy URL` copies every row of another database (such as PostgreSQL) into a new one and compares them all.
+- Docs page "Running without Docker".
+
+### Changed
+
+- **SQLite is the default database**: without `DATABASE_URL`, `data/chronosptm.db`, in WAL mode. PostgreSQL still works
+  through `DATABASE_URL`.
+- `data_pipeline/ingest.py` takes the folder of study folders as an argument, else `CHRONOSPTM_ASSETS`, else `assets/`,
+  instead of the fixed `/app/assets`; a missing folder is an error.
+- `serve` and `ingest` refuse a database that is not at the newest migration, so the API no longer creates the tables
+  without Alembic on a new database.
+- The upload route answers 501 and writes nothing (KNOWN_ISSUES C-06, C-07): it never loaded data, and without Docker's
+  read-only folder its unchecked file names could write anywhere.
+- Importing `backend` no longer connects to the database.
+- The public-safety check refuses database files (`*.db`, `*.sqlite`, with `-wal`, `-shm`) and archives (`*.parquet`).
+- New dependency: `pyarrow`.
+
+### Removed
+
+- Docker: `docker-compose.yml`, both Dockerfiles, `.dockerignore`, `backend/requirements.txt`, `.env.example`, the compose
+  test and the Docker entries of Dependabot. "Running the stack" and the "First-start runbook" are replaced by "Running
+  without Docker".
+
 ## [0.1.2] - 2026-12-23
 
 API version 1.3 (`/health`). Checked against phoskintime 0.7.2, ptmweave 0.3.0 and ptmcurve 0.5.0.

@@ -28,6 +28,16 @@ jobs:
       - run: uv pip install 'pandas>=2.1,==${{ matrix.pandas }}.*'
       # --no-sync: keep the pandas version chosen by the matrix
       - run: uv run --no-sync pytest -q -rs
+  pixi:
+    # Python 3.12 from conda-forge, as on a machine without Docker; locked: fail if pixi.lock does not match pyproject.toml
+    name: pixi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa  # v0.11.4
+        with: { pixi-version: v0.81.0, locked: true, cache: true }
+      - run: pixi run test
   frontend-build:
     name: frontend-build
     runs-on: ubuntu-latest
@@ -37,7 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with: { node-version: "26" }      # as in frontend/Dockerfile
+        with: { node-version: "26" }      # as nodejs in pyproject.toml [tool.pixi.dependencies]
       - run: npm ci
       - run: npm test
       - run: npm run build

@@ -423,6 +423,10 @@ def create_app() -> FastAPI:
                                           description="e.g., 'Fig1' or 'TableS1' (Leave blank for main PDF/Raw Data)"),
             db: Session = Depends(get_db)
     ):
+        # Disabled: it never loaded data, and it puts unchecked names into a file path (KNOWN_ISSUES C-05 to C-07).
+        # Docker mounted the folder read-only; without Docker it would be writable.
+        raise HTTPException(status_code=501, detail="upload is disabled: put the study folder in place and run "
+                                                    "`pixi run ingest` (docs/ingesting_a_study_pack.md)")
         # 1. Find the study
         study = db.query(Study).filter(Study.id == study_id).first()
         if not study:
@@ -446,7 +450,7 @@ def create_app() -> FastAPI:
         else:
             new_filename = f"{base_name}_{asset_category}.{extension}"
 
-        # 5. Save the file to the Docker volume
+        # 5. Save the file (unreachable while the route is disabled, see above)
         file_path = f"/app/assets/{new_filename}"
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)

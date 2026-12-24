@@ -1,5 +1,4 @@
-# Base images stay on their current versions until the maintainer decides on the upgrades. Python counts 3.14 -> 3.15 as a
-# minor version, so minor updates of that image are held back too.
+# No entry updates pixi.lock: after a change to pyproject.toml, run `pixi lock` (docs/development.md).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,33 +14,9 @@ updates:
     open-pull-requests-limit: 5
     groups:
       python: { patterns: ["*"] }
-  - package-ecosystem: pip
-    directory: "/backend"
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 5
-    groups:
-      python: { patterns: ["*"] }
   - package-ecosystem: npm
     directory: "/frontend"
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
     groups:
       npm: { patterns: ["*"], update-types: [minor, patch] }
-  - package-ecosystem: docker
-    directories: ["/backend", "/frontend"]
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 5
-    groups:
-      images: { patterns: ["*"] }
-    ignore:
-      - dependency-name: python
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: node
-        update-types: ["version-update:semver-major"]
-  - package-ecosystem: docker-compose
-    directory: "/"
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 5
-    ignore:
-      - dependency-name: postgres
-        update-types: ["version-update:semver-major"]

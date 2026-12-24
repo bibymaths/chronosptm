@@ -136,7 +136,6 @@ celerybeat.pid
 
 # Environments
 .env*
-!.env.example
 .venv
 env
 venv/
@@ -227,8 +226,13 @@ site/
 # The generated marks are tracked, unlike other images
 !docs/assets/brand/*.png
 
-# Local compose settings, such as other ports
-docker-compose.override.yml
+# The SQLite database and its backups and archives (docs/running_without_docker.md): never commit
+/data/
+/backups/
+/archives/
+*.db
+*.db-wal
+*.db-shm
 
 # Real study data: never commit. Study folders and links to data repositories in assets/ stay local; only the
 # logo is tracked. Load studies as in docs/ingesting_a_study_pack.md.

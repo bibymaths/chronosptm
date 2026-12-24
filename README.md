@@ -25,26 +25,26 @@ listed in
 
 ## Quick start
 
-You need Docker with Compose. For a **new, empty** database:
+You need [pixi](https://pixi.sh), which installs Python 3.12 and Node.js 26 for this folder only: no Docker, no root. The
+database is one SQLite file, `data/chronosptm.db`.
 
 ```bash
 git clone https://github.com/bibymaths/chronosptm.git && cd chronosptm
-cp .env.example .env && chmod 600 .env                    # then replace every value in .env
-docker compose run --rm --build backend alembic upgrade head      # create the tables
-docker compose up -d --build
-curl http://localhost:8000/health                         # {"status":"ok"}
-docker compose exec backend python backend/seed.py        # optional: invented demo data
+pixi install
+pixi run migrate                            # create the tables
+pixi run serve                              # the API; the next lines in a second terminal
+curl http://127.0.0.1:8000/health           # {"status":"ok",...}
+pixi run python backend/seed.py             # optional: invented demo data
+pixi run frontend                           # the page
 ```
 
-The API is at <http://localhost:8000> (interactive docs at `/docs`) and the frontend at <http://localhost:3000>. Both are
-reachable from this machine only, and the API has no login.
-
-**Never add `-v` to `docker compose down`: it deletes the database.**
+The API is at <http://127.0.0.1:8000> (interactive docs at `/docs`) and the frontend at <http://127.0.0.1:3000>. Both are
+reachable from this machine only, and the API has no login. `pixi run backup FILE` and `pixi run archive FOLDER` keep
+copies of the database.
 
 | to do | read |
 |---|---|
-| install Docker, start and stop, migrate, open the ports to a network | [Running the stack](docs/running.md) |
-| start on an existing database | [First-start runbook](docs/first_start_runbook.md) |
+| install, start and stop, migrate, back up, archive, move from the Docker setup | [Running without Docker](docs/running_without_docker.md) |
 | load a study | [Ingesting a study pack](docs/ingesting_a_study_pack.md) |
 | use the endpoints (`/studies`, `/search`, `/visualize`, `/export`) | [API](docs/api.md) |
 | see the components, versions and folders | [Architecture](docs/architecture.md) |

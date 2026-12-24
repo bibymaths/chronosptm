@@ -1,12 +1,14 @@
-import sys
 import json
+import os
+import sys
 from pathlib import Path
+
 from backend.database import SessionLocal
 from backend.models import Study
 from backend.version import API_VERSION
 from data_pipeline.etl_processor import FOLD_CHANGES, INTENSITIES, VALUE_TYPES, ETLProcessor
 
-ASSETS_DIR = Path("/app/assets")
+ROOT = Path(__file__).resolve().parents[1]       # the repository
 
 # metadata.json keys that are stored elsewhere; all others (licence, source, DOI, ...) go to Study.study_metadata
 STORED_ELSEWHERE = {"study_name", "author_year", "disease_doid", "condition", "column_mapping", "conditions",
@@ -50,12 +52,24 @@ def study_options(meta: dict) -> dict:
             "redistribute": redistribute if isinstance(redistribute, bool) else None}
 
 
-def process_all_folders():
-    assets_dir = ASSETS_DIR
-    print(f"\n🔍 Scanning {assets_dir} for new study folders...\n")
+def assets_dir(folder: str | Path | None = None) -> Path:
+    """The folder that holds the study folders: the argument, else ``CHRONOSPTM_ASSETS``, else ``assets/`` in the
+    repository."""
+    if folder is not None:
+        return Path(folder).expanduser()
+    if os.environ.get("CHRONOSPTM_ASSETS"):
+        return Path(os.environ["CHRONOSPTM_ASSETS"]).expanduser()
+    return ROOT / "assets"
+
+
+def process_all_folders(folder: str | Path | None = None):
+    packs = assets_dir(folder)
+    if not packs.is_dir():
+        raise FileNotFoundError(f"no study folder at {packs}")
+    print(f"\n🔍 Scanning {packs} for new study folders...\n")
 
     # Iterate through every item in the assets folder
-    for study_folder in assets_dir.iterdir():
+    for study_folder in sorted(packs.iterdir()):
         if not study_folder.is_dir():
             continue  # Skip loose files, only look at folders
 
@@ -156,7 +170,10 @@ def process_all_folders():
 
 
 if __name__ == "__main__":
-    process_all_folders()
+    try:
+        process_all_folders(sys.argv[1] if len(sys.argv) > 1 else None)
+    except FileNotFoundError as error:
+        sys.exit(f"❌ {error}")
     print("🎉 All directory scans complete.")
 
 # TODO: Test ingestion with a single study folder

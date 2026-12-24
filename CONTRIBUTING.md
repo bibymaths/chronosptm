@@ -30,7 +30,8 @@ uv sync --locked --extra dev --python 3.14     # Python 3.12+ is required
 uv run --locked --extra dev pytest
 ```
 
-The unit tests need no database. For the full stack see [docs/running.md](docs/running.md); for more on development see
+The unit tests need no database; `pixi run test` runs them too. To run ChronosPTM see
+[docs/running_without_docker.md](docs/running_without_docker.md); for more on development see
 [docs/development.md](docs/development.md).
 
 > **pandas:** version 2.1 or later, including 3; CI runs the suite on both major versions.
@@ -89,8 +90,8 @@ quoting values. Corrections of stored values are made by the owner.
 
 ## Dependency policy
 
-Declare runtime dependencies in `pyproject.toml` (and `backend/requirements.txt` for the container) intentionally;
-avoid adding unpinned or unused packages.
+Declare runtime dependencies in `pyproject.toml` intentionally, then run `uv lock` and `pixi lock`; avoid adding unpinned
+or unused packages.
 
 ## Documentation
 

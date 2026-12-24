@@ -71,3 +71,14 @@ def test_allowlist_covers_pdfs_only(repo):
 def test_this_repository_passes():
     result = subprocess.run([sys.executable, str(GUARD)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize("name", ["data/chronosptm.db", "backups/copy.db", "x.sqlite", "x.sqlite3", "data/chronosptm.db-wal"])
+def test_database_file_fails(repo, name):
+    result = repo({name: "x"})
+    assert result.returncode == 1 and "database file" in result.stdout, result.stdout + result.stderr
+
+
+def test_archive_file_fails(repo):
+    result = repo({"archives/2026-01-01/studies.parquet": "x"})
+    assert result.returncode == 1 and "database archive" in result.stdout, result.stdout + result.stderr

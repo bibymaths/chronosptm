@@ -13,4 +13,4 @@ font outlines are used. The subtitle is SVG text set in the viewer's own sans-se
 distributed.
 
 The banner `assets/logo.svg` is the older logo and is no longer shown anywhere. It stays for now because it is the only file
-that keeps the `assets/` folder, which compose mounts, in git.
+that keeps the `assets/` folder, the default folder of `pixi run ingest`, in git.

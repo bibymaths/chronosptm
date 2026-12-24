@@ -1,4 +1,3 @@
-from backend.database import Base
-from backend import models
+"""ChronosPTM backend: database models, API and the commands of ``python -m backend.cli``.
 
-__all__ = ["Base", "models"]
+Importing the package connects to nothing; ``backend.database`` reads ``DATABASE_URL`` when it is imported."""
