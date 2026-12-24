@@ -174,3 +174,12 @@ def test_the_command_writes_the_export(ingest, tmp_path, capsys, monkeypatch):
     main([str(tmp_path / "cmd"), "--row-group-size", "2"])
     assert "studies 1" in capsys.readouterr().err
     assert (tmp_path / "cmd" / "manifest.json").is_file()
+
+
+def test_a_protein_and_its_transcript_share_an_id_but_not_a_kind(ingest, tmp_path):
+    ingest("UniProt,Gene,PTM,Entity,t0,t1,t2\n" f"{A},GENEA,,protein,10,20,40\n{A},GENEA,,transcript,10,5,5\n")
+    out, _ = export(tmp_path)
+    kinds = {(e["entity_id"], e["entity_kind"]) for e in table(out, "entities")}
+    assert kinds == {(A, "protein"), (A, "transcript")}
+    by_kind = {(m["entity_kind"], m["time"]): m["value"] for m in table(out, "measurements")}
+    assert round(by_kind[("protein", 2.0)], 12) == 2.0 and round(by_kind[("transcript", 2.0)], 12) == -1.0

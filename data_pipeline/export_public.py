@@ -56,13 +56,13 @@ def _schemas():
             ("entity_id", text), ("canonical", flag), ("entity_kind", text), ("protein", text), ("gene", text),
             ("residue", text), ("position", whole), ("ptm", text), ("uniprot_id", text), ("modification_type", text),
             ("id_status", text), ("id_reason", text), ("ptmweave_version", text),
-        ]), ["entity_id", "uniprot_id", "gene", "modification_type", "residue"]),
+        ]), ["entity_id", "entity_kind", "uniprot_id", "gene", "modification_type", "residue"]),
         "measurements": (pa.schema([
-            ("entity_id", text), ("study_key", text), ("condition", text), ("replicate", text), ("time", real),
-            ("time_unit", text), ("value", real), ("value_type", text), ("baseline_time", real),
+            ("entity_id", text), ("entity_kind", text), ("study_key", text), ("condition", text), ("replicate", text),
+            ("time", real), ("time_unit", text), ("value", real), ("value_type", text), ("baseline_time", real),
             ("baseline_method", text), ("sigma", real), ("sigma_reason", text), ("error", real), ("error_type", text),
             ("n", whole), ("uniprot_id", text), ("gene", text),
-        ]), ["entity_id", "study_key", "condition", "replicate", "time"]),
+        ]), ["entity_id", "entity_kind", "study_key", "condition", "replicate", "time"]),
     }
 
 
@@ -135,7 +135,8 @@ def collect(db) -> Dict[str, Any]:
             entity_id = _export_id(target)
             targets[target.id] = target
             tables["measurements"].append({
-                "entity_id": entity_id, "study_key": key, "condition": r["condition"], "replicate": r["replicate"],
+                "entity_id": entity_id, "entity_kind": target.entity_kind, "study_key": key, "condition": r["condition"],
+                "replicate": r["replicate"],
                 "time": float(r["time"]), "time_unit": unit, "value": float(r["value"]), "value_type": value_type,
                 "baseline_time": study.baseline_time,
                 "baseline_method": m.baseline_method if m is not None else None,
@@ -151,7 +152,8 @@ def collect(db) -> Dict[str, Any]:
                    "uniprot_id": target.uniprot_id, "modification_type": target.modification_type or None,
                    "id_status": target.id_status, "id_reason": target.id_reason,
                    "ptmweave_version": target.ptmweave_version}
-            entities[tuple(row[c] for c in ("entity_id", "uniprot_id", "gene", "modification_type", "residue"))] = row
+            entities[tuple(row[c] for c in ("entity_id", "entity_kind", "uniprot_id", "gene", "modification_type",
+                                            "residue"))] = row
         for condition in study.conditions:
             tables["conditions"].append({"study_key": key, "condition_id": condition.condition_id,
                                          "stimulus": condition.stimulus, "perturbation": condition.perturbation,
