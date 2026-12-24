@@ -4,7 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-ChronosPTM runs without Docker or root. **Coming from the Docker setup: copy your PostgreSQL data first**
+## [0.1.3] - 2026-12-25
+
+API version 1.3, unchanged. ChronosPTM runs without Docker or root. **Coming from the Docker setup: copy your PostgreSQL data first**
 (`docs/running_without_docker.md`, "Moving from the Docker setup"); your volume stays untouched until you remove it.
 
 ### Added
@@ -152,7 +154,8 @@ First release. API version 1.1 (`/health`).
 - Compose no longer publishes the database port on the host. Use `docker compose exec db` (see `docs/running.md`).
 - Next.js 14.2.3 had critical advisories that no 14.x release fixes in full; it is replaced (see Changed).
 
-[Unreleased]: https://github.com/bibymaths/chronosptm/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/bibymaths/chronosptm/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/bibymaths/chronosptm/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/bibymaths/chronosptm/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/bibymaths/chronosptm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bibymaths/chronosptm/releases/tag/v0.1.0

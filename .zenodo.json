@@ -2,7 +2,7 @@
   "title": "ChronosPTM: a time-resolved PTM database and API",
   "description": "ChronosPTM is a database, ETL engine and REST API for time-resolved post-translational-modification data (log2 fold change over time) curated from published studies.",
   "upload_type": "software",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "access_right": "open",
   "license": "MIT",
   "language": "eng",
