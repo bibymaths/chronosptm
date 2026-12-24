@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Moving from the Docker setup: the check that the PostgreSQL dump is complete. `tail -n 3` misses the line, because newer
+  `pg_dump` writes `\unrestrict` after it; the docs and the 0.1.3 release notes now look for the line itself.
+
 ## [0.1.3] - 2026-12-25
 
 API version 1.3, unchanged. ChronosPTM runs without Docker or root. **Coming from the Docker setup: copy your PostgreSQL data first**

@@ -106,13 +106,14 @@ Up to 0.1.2, ChronosPTM ran in Docker with PostgreSQL, and your data are still i
 reads them, writes them into a new SQLite database and then compares every row of both. It changes nothing in
 PostgreSQL. On Linux the host reaches the database container directly; no port has to be published.
 
-1. Keep a dump, outside the repository:
+1. Keep a dump, outside the repository. Go on only if the check prints 1: a dump that stopped early lacks the line. (Newer
+   `pg_dump` writes a `\unrestrict` line after it, so do not look only at the last lines.)
 
     ```bash
     B=~/chronosptm-backup; mkdir -p "$B"; chmod 700 "$B"
     docker start chronosptm-db-1
     docker exec chronosptm-db-1 sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$B/before-sqlite.sql"
-    tail -n 3 "$B/before-sqlite.sql"            # must end with "PostgreSQL database dump complete"
+    grep -c '^-- PostgreSQL database dump complete' "$B/before-sqlite.sql"     # must print 1
     ```
 
 2. Copy. The database must be at the last migration of 0.1.2 (`c85e2d7a4f13`); `copy` checks it. `.env` holds the old
