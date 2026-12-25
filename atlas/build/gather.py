@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "atlas" / "sources.toml"
 EMBED_BYTES = 50 * 1024 * 1024
 PSITE = re.compile(r"^([A-Z])_?(\d+)$")
+CANONICAL = re.compile(r"^[A-Z0-9]+(-\d+)?-[A-Z]-\d+-[a-z]+$")
 LAYER_KIND = {"phospho": "ptm_site", "psite": "ptm_site", "protein": "protein", "rna": "transcript",
               "mrna": "transcript"}
 EXPORT_TABLES = ("studies", "conditions", "entities", "measurements")
@@ -167,16 +168,28 @@ def gather_derived(entries: list[dict], gallery: list[dict], sources: dict, expo
         pinned = gallery_sources.get(g["key"])
         if pinned is None:
             raise GatherError(f"ptmcurve gallery page {g['key']} is not pinned in atlas/sources.toml")
-        licence = g.get("licence") or pinned.get("licence")
+        if pinned.get("exclude"):
+            rec.leave_out("derived", f"a ptmcurve gallery page: {pinned['exclude']}")
+            continue
+        licence = pinned.get("licence")
         if not licence or not licence.get("license") or not licence.get("source_sha256"):
             rec.leave_out("derived", "a ptmcurve gallery page whose licence ptmcurve's release does not state")
             continue
+        if not g.get("licence_source"):
+            rec.leave_out("derived", "a ptmcurve gallery page whose licence source file was not given "
+                                     "(licence_source in the gather configuration)")
+            continue
         page = Path(g["path"]).expanduser()
         check_sha256(page, pinned["sha256"], f"ptmcurve gallery page {g['key']}")
-        if g.get("licence_source"):
-            check_sha256(Path(g["licence_source"]).expanduser(), licence["source_sha256"],
-                         f"the licence source of gallery page {g['key']}")
+        check_sha256(Path(g["licence_source"]).expanduser(), licence["source_sha256"],
+                     f"the licence source of gallery page {g['key']}")
         view = _figure_data(page.read_text())
+        if view is None:
+            raise GatherError(f"ptmcurve gallery page {g['key']} holds no figure data")
+        ids = [panel["id"] for panel in view.get("panels", [])]
+        if not all(CANONICAL.match(i) for i in ids):
+            rec.join_failed("derived", g["key"], "its site ids are the input's own (" + ", ".join(ids[:2]) + ", …), "
+                            "not ptmweave canonical ids: the page is shown on its own, not joined to site pages")
         figure = f"derived/figures/{g['key']}.html"
         (out / "derived" / "figures").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(page, out / figure)
@@ -306,6 +319,7 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
         write_json(out / "runs" / "runs.json", {"runs": [], "note": empty_note})
         _write_trajectories(out, [])
         _write_contributions(out, [])
+        _write_tfopt(out, [], [])
         return {"runs": [], "trajectories": [], "contributions": [], "counts": {"runs": 0}, "note": empty_note}
     import importlib.metadata as metadata
 
@@ -319,7 +333,7 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
     public = {s["study_key"] for s in export["tables"]["studies"]}
     joinable = _study_entities(export)
     embed = int(cfg.get("embed_bytes", EMBED_BYTES))
-    accepted, trajectories, contributions = [], [], []
+    accepted, trajectories, contributions, tfopt_weights, tfopt_contributions = [], [], [], [], []
     for card_path in sorted((root / R.PLACES["public"]).glob("*/*/RUN_CARD.json")):
         folder = card_path.parent
         card = json.loads(card_path.read_text())
@@ -365,10 +379,15 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
         for name in companions:
             if (folder / name).stat().st_size <= embed:
                 shutil.copyfile(folder / name, dst / name)
-        site_ids = {e for e in joinable.get(key, {}).values()}
+        site_ids = {e for (kind, *_), e in joinable.get(key, {}).items() if kind == "ptm_site"}
+        transcripts = {acc: e for (kind, acc, _, _), e in joinable.get(key, {}).items() if kind == "transcript"}
         for name in companions:
             if name.endswith(".kinopt.zip"):
                 contributions.extend(_kinopt_contributions(folder / name, run_id, key, site_ids, rec))
+            elif name.endswith(".tfopt.zip"):
+                weights, tf_contributions = _tfopt_tables(folder / name, run_id, key, transcripts, rec)
+                tfopt_weights.extend(weights)
+                tfopt_contributions.extend(tf_contributions)
         units = {c["name"]: c.get("unit") for f in manifest.get("files", []) if f.get("table") == "trajectories"
                  for c in f.get("columns", [])}
         unmatched = set()
@@ -418,9 +437,11 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
     write_json(out / "runs" / "runs.json", {"runs": accepted, "note": note})
     _write_trajectories(out, trajectories)
     _write_contributions(out, contributions)
+    _write_tfopt(out, tfopt_weights, tfopt_contributions)
     return {"runs": accepted, "trajectories": trajectories, "contributions": contributions,
             "counts": {"runs": len(accepted), "trajectories": len(trajectories),
-                       "kinopt_contributions": len(contributions)}, "note": note}
+                       "kinopt_contributions": len(contributions), "tfopt_weights": len(tfopt_weights),
+                       "tfopt_contributions": len(tfopt_contributions)}, "note": note}
 
 
 def _kinopt_contributions(path: Path, run_id: str, study_key: str, site_ids: set, rec: Record) -> list[dict]:
@@ -436,21 +457,65 @@ def _kinopt_contributions(path: Path, run_id: str, study_key: str, site_ids: set
             rec.join_failed("runs", f"{run_id}: {path.name}", "the KinOpt bundle has no contributions table")
             return []
         rows = pq.read_table(io.BytesIO(z.read(base + "tables/contributions.parquet"))).to_pylist()
-    unit = (manifest.get("config") or {}).get("time_unit") or "min"
+    unit = (manifest.get("config") or {}).get("time_unit")
+    if unit is None:
+        rec.join_failed("runs", f"{run_id}: {path.name}", "the KinOpt bundle states no time unit: its contributions "
+                                                          "keep their times with the unit null, and are not in minutes")
     out, missing = [], set()
     for r in rows:
-        if r["site_id"] not in site_ids:
+        joined = r["site_id"] in site_ids
+        if not joined:
             missing.add(r["site_id"])
-            continue
         out.append({"run_id": run_id, "study_key": study_key, "bundle": path.name,
-                    "bundle_id": manifest.get("bundle_id"),
-                    "entity_id": r["site_id"], "kinase_id": r.get("kinase_id") or r["kinase"],
-                    "kinase_gene": r.get("kinase_gene"), "time_min": to_minutes(r["time"], unit),
-                    "contribution": r["contribution"]})
+                    "bundle_id": manifest.get("bundle_id"), "site_id": r["site_id"],
+                    "entity_id": r["site_id"] if joined else None, "kinase_id": r.get("kinase_id") or r["kinase"],
+                    "kinase_gene": r.get("kinase_gene"), "time": r["time"], "time_unit": unit,
+                    "time_min": to_minutes(r["time"], unit) if unit else None, "contribution": r["contribution"]})
     for site in sorted(missing):
-        rec.join_failed("runs", f"{run_id}: {path.name}: {site}",
-                        f"a KinOpt site that study {study_key} does not hold in the public export")
+        rec.join_failed("runs", f"{run_id}: {path.name}: {site}", f"a KinOpt site that study {study_key} does not "
+                                                                  "hold in the public export (kept, entity_id null)")
     return out
+
+
+def _tfopt_tables(path: Path, run_id: str, study_key: str, transcripts: dict[str, str],
+                  rec: Record) -> tuple[list[dict], list[dict]]:
+    """TFOpt's own edge weights (alpha, TF -> mRNA) and contributions, joined on the study's transcripts."""
+    import pyarrow.parquet as pq
+
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        top = sorted((n for n in names if n.endswith("manifest.json") and n.count("/") <= 1), key=len)[0]
+        base = top[: -len("manifest.json")]
+        manifest = json.loads(z.read(top))
+        tables = {t: pq.read_table(io.BytesIO(z.read(base + f"tables/{t}.parquet"))).to_pylist()
+                  for t in ("edge_weights", "contributions") if base + f"tables/{t}.parquet" in names}
+    unit = (manifest.get("config") or {}).get("time_unit")
+    common = {"run_id": run_id, "study_key": study_key, "bundle": path.name, "bundle_id": manifest.get("bundle_id")}
+    weights, contributions, missing = [], [], set()
+    genes = {}
+    for r in tables.get("edge_weights", []):
+        target = r.get("target_id") or r["mrna"]
+        genes[(r["tf"], r["mrna"])] = (r.get("tf_gene"), r.get("target_gene"))
+        if target not in transcripts:
+            missing.add(target)
+        weights.append({**common, "tf_id": r.get("source_id") or r["tf"], "tf_gene": r.get("tf_gene"),
+                        "target_id": target, "target_gene": r.get("target_gene"), "entity_id": transcripts.get(target),
+                        "alpha": r["alpha"]})
+    for r in tables.get("contributions", []):
+        if r["mrna"] not in transcripts:
+            missing.add(r["mrna"])
+        contributions.append({**common, "tf_id": r["tf"], "tf_gene": genes.get((r["tf"], r["mrna"]), (None,))[0],
+                              "target_id": r["mrna"], "entity_id": transcripts.get(r["mrna"]), "time": r["time"],
+                              "time_unit": unit, "time_min": to_minutes(r["time"], unit) if unit else None,
+                              "contribution": r["contribution"]})
+    for target in sorted(missing):
+        rec.join_failed("runs", f"{run_id}: {path.name}: {target}",
+                        f"a TFOpt target mRNA that study {study_key} does not hold as a transcript "
+                        "(kept, entity_id null)")
+    if unit is None and contributions:
+        rec.join_failed("runs", f"{run_id}: {path.name}", "the TFOpt bundle states no time unit: its contributions "
+                                                          "keep their times with the unit null, and are not in minutes")
+    return weights, contributions
 
 
 def _write_contributions(out: Path, rows: list[dict]) -> None:
@@ -458,8 +523,22 @@ def _write_contributions(out: Path, rows: list[dict]) -> None:
 
     t, f = pa.string(), pa.float64()
     write_parquet(out / "runs" / "kinopt_contributions.parquet", rows, pa.schema([
-        ("run_id", t), ("study_key", t), ("bundle", t), ("bundle_id", t), ("entity_id", t), ("kinase_id", t),
-        ("kinase_gene", t), ("time_min", f), ("contribution", f)]), ["entity_id", "run_id", "kinase_id", "time_min"])
+        ("run_id", t), ("study_key", t), ("bundle", t), ("bundle_id", t), ("site_id", t), ("entity_id", t),
+        ("kinase_id", t), ("kinase_gene", t), ("time", f), ("time_unit", t), ("time_min", f), ("contribution", f)]),
+        ["entity_id", "site_id", "run_id", "kinase_id", "time"])
+
+
+def _write_tfopt(out: Path, weights: list[dict], contributions: list[dict]) -> None:
+    import pyarrow as pa
+
+    t, f = pa.string(), pa.float64()
+    head = [("run_id", t), ("study_key", t), ("bundle", t), ("bundle_id", t), ("tf_id", t), ("tf_gene", t)]
+    write_parquet(out / "runs" / "tfopt_weights.parquet", weights, pa.schema(
+        [*head, ("target_id", t), ("target_gene", t), ("entity_id", t), ("alpha", f)]),
+        ["entity_id", "target_id", "run_id", "tf_id"])
+    write_parquet(out / "runs" / "tfopt_contributions.parquet", contributions, pa.schema(
+        [*head, ("target_id", t), ("entity_id", t), ("time", f), ("time_unit", t), ("time_min", f),
+         ("contribution", f)]), ["entity_id", "target_id", "run_id", "tf_id", "time"])
 
 
 def _write_trajectories(out: Path, rows: list[dict]) -> None:

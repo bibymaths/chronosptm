@@ -26,8 +26,9 @@ root = "phoskintime-models"
 # path = "ptmcurve/KEY"
 # files = [{ path = "curves.csv", sha256 = "…" }]      # optional pins
 
-# ptmcurve's gallery (git clone --branch v0.6.0 https://github.com/bibymaths/ptmcurve). Each page is left out, and
-# counted, until atlas/sources.toml names its licence with the sha256 of the file the licence is taken from.
+# ptmcurve's gallery (git clone --branch v0.6.0 https://github.com/bibymaths/ptmcurve). A page is in the snapshot only
+# if atlas/sources.toml names its licence and the gather can check the file the licence is taken from
+# (licence_source); the others are left out with the reason sources.toml gives (`exclude`).
 [[ptmcurve_gallery]]
 key = "PXD000293"
 path = "ptmcurve/docs/gallery/PXD000293.html"
@@ -43,6 +44,7 @@ path = "ptmcurve/docs/gallery/PXD043599.html"
 [[ptmcurve_gallery]]
 key = "PXD054441"
 path = "ptmcurve/docs/gallery/PXD054441.html"
+licence_source = "ptmcurve/benchmarks/reports/PXD054441.md"
 
 [[ptmcurve_gallery]]
 key = "PXD058852"

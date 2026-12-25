@@ -10,7 +10,8 @@ draws) and to compare curves by the similarity rules. Each item says what the at
 |---|---|
 | ChronosPTM studies have no citation field (authors, title, journal, year); there are only `doi` and `source` | shows the DOI and the source, and says that there is no citation; `CITATION.cff` lists the DOIs as identifiers |
 | ChronosForge's study record has no licence | a release is shown only when the gather configuration links it to a public ChronosPTM study, whose licence then holds |
-| ptmcurve's gallery states its studies' licences in prose only, with no machine-readable licence and no checksum of the licence statement | a gallery page is left out (and counted) until `atlas/sources.toml` names its licence and the sha256 of the file the licence is taken from |
+| ptmcurve's gallery pages state no licence; ptmcurve's benchmark reports state them in prose | `atlas/sources.toml` names a page's licence with the report it is taken from and that file's sha256, which the gather checks. PXD054441 is in (CC0 on PRIDE; deposited tables without normalisation or imputation). PXD000293 (no CC licence), PXD043370 (imputation unresolved), PXD043599 and PXD058852 (the authors' imputed fold changes) are left out, each with that reason |
+| a gallery page's site ids are its input's own (`Q13233_S292`), not ptmweave canonical ids | the page is shown on its own source page and listed as a join failure; turning such an id into a canonical one would mean assuming the modification and skipping ptmweave's check against the sequence |
 | a ptmcurve bundle has no manifest of its own files | the gather records the sha256 of every bundle file it reads; the configuration can pin them |
 | phoskintime-models 0.2.0 registers no public run | the runs section of a real snapshot is empty, with that sentence |
 | finished runs that are not registered (for example the small TGF-β sub-network runs, PhosKinTime 0.7.4, four mechanisms each) | not in the atlas. A run reaches it only when: its study is ingested into ChronosPTM with a licence that allows serving the values; it is registered as public in a released phoskintime-models version, with a licence record that allows the bundle (`pktmodels register` refuses a bundle that names a home folder, so it is fitted again from a neutral folder); and that version is pinned in `atlas/sources.toml`. The atlas never writes a licence record itself |
@@ -19,7 +20,7 @@ draws) and to compare curves by the similarity rules. Each item says what the at
 | a model state that is not a measured entity of its study (an unobserved TF, a state without a canonical id) cannot be linked | it is kept in `runs/trajectories.parquet` with a null `entity_id` and listed as a join failure |
 | measured values in ChronosPTM often have no `sigma` | their distances are *unscaled*, and marked so |
 | a study's measured data with a time unit the atlas does not convert (anything but seconds, minutes, hours, days) | the gather refuses the input instead of guessing |
-| TFOpt bundles: the atlas copies a run's `.tfopt.zip` but extracts no table from it | TF pages show the network's TF→gene edges; the TFOpt bundle is offered to download |
+| a KinOpt or TFOpt bundle may state no time unit (TFOpt 0.3.0's synthetic bundle does not) | its contributions keep their times with the unit null and are not converted to minutes; the join list says so |
 
 ## Not computed (it would be new science)
 

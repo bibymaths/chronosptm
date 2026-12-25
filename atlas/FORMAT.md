@@ -37,8 +37,13 @@ runs/                           registered public runs of phoskintime-models
   trajectories.parquet          kind "model": run_id, study_key, entity_id (null if it does not join), protein, psite,
                                 layer, condition, time_min, value_pred, unit, scenario, role. The bundle's own observed
                                 values are not copied here: the measured values are the export's.
-  kinopt_contributions.parquet  kind "model": run_id, study_key, bundle, bundle_id, entity_id, kinase_id, kinase_gene,
-                                time_min, contribution (KinOpt's contributions table of a run's .kinopt.zip)
+  kinopt_contributions.parquet  kind "model": run_id, study_key, bundle, bundle_id, site_id, entity_id (null if the
+                                study does not hold the site), kinase_id, kinase_gene, time, time_unit, time_min (null
+                                if the bundle states no unit), contribution (KinOpt's contributions table)
+  tfopt_weights.parquet         kind "model": run_id, study_key, bundle, bundle_id, tf_id, tf_gene, target_id,
+                                target_gene, entity_id (the study's transcript, or null), alpha (TFOpt's edge_weights)
+  tfopt_contributions.parquet   kind "model": run_id, study_key, bundle, bundle_id, tf_id, tf_gene, target_id,
+                                entity_id, time, time_unit, time_min, contribution (TFOpt's contributions table)
   <run_id>/                     RUN_CARD.json, run_spec.toml, the mechanism file, DATA_LICENSE.md, and the bundle
                                 (<bundle>.pkt.zip) and its .kinopt.zip/.tfopt.zip companions when each is at most the
                                 embed limit; otherwise runs.json links the registry's released file

@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
 PKT_BUNDLE = FIXTURES / "study_reference.pkt.zip"       # phoskintime-vis v0.6.0 tests/fixtures/upstream-1.7/
 KINOPT_BUNDLE = FIXTURES / "example.kinopt.zip"         # kinopt-vis v0.12.0 tests/fixtures/1.1/
+TFOPT_BUNDLE = FIXTURES / "synthetic-study.tfopt.zip"   # tfopt-vis v0.3.0 tests/fixtures/v1.1/
 
 OPEN = "Synthetic2026_atlas_open"
 SECOND = "Synthetic2026_atlas_second"
@@ -36,6 +37,8 @@ PROTEINS = {
     "P10001": ("GENEP1", {"S": 5, "T": 9}), "P10002": ("GENEP2", {"Y": 3}), "T10001": ("GENET1", {}),
     "Z9ZZK4": ("ZK", {"S": 1}), "Z9ZZS1": ("SUB1", {"S": 10}), "Z9ZZS2": ("SUB2", {"S": 20}),
     "Z9ZZK6": ("MK", {}), "Q9ZZC1": ("GENECLOSED", {"S": 7}), "Q9ZZU1": ("GENEUNSTATED", {"T": 4}),
+    # TFOpt's synthetic study (tfopt-vis v0.3.0): TFs Z9ZZT1-3, target mRNAs Z9ZZG1-4
+    "Z9ZZT1": ("TFA", {"S": 10, "T": 20}), "Z9ZZG1": ("G1", {}), "Z9ZZG2": ("G2", {}), "Z9ZZG3": ("G3", {}),
 }
 TIMES = (0, 5, 15, 30, 60, 120)
 BASE = {"disease_doid": "Unknown", "condition": "invented", "value_type": "intensity", "time_unit": "minutes",
@@ -90,7 +93,9 @@ STUDIES = {
             ("P10002", "GENEP2", "pY3", "fall"), ("Z9ZZK4", "ZK", "pS1", "pulse"), ("Z9ZZS1", "SUB1", "pS10", "rise"),
             ("Z9ZZS2", "SUB2", "pS20", "flat"), ("P10001", "GENEP1", "protein", "fall"),
             ("P10002", "GENEP2", "protein", "rise"), ("P10001", "GENEP1", "transcript", "pulse"),
-            ("P10002", "GENEP2", "transcript", "fall")], {}),
+            ("P10002", "GENEP2", "transcript", "fall"), ("Z9ZZG1", "G1", "transcript", "rise"),
+            ("Z9ZZG2", "G2", "transcript", "pulse"), ("Z9ZZG3", "G3", "transcript", "fall"),
+            ("Z9ZZT1", "TFA", "pS10", "pulse")], {}),
     SECOND: ([("P10001", "GENEP1", "pS5", "rise"), ("Z9ZZS1", "SUB1", "pS10", "pulse")],
              {"doi": "10.0000/invented-atlas-2", "license": "CC0-1.0"}),
     CLOSED: ([("Q9ZZC1", "GENECLOSED", "pS7", "rise"), ("P10001", "GENEP1", "pS5", "fall")],
@@ -243,6 +248,7 @@ def registry(work: Path) -> Path:
         shutil.copyfile(PKT_BUNDLE, dst / PKT_BUNDLE.name)
         if companion:
             shutil.copyfile(KINOPT_BUNDLE, dst / KINOPT_BUNDLE.name)
+            shutil.copyfile(TFOPT_BUNDLE, dst / TFOPT_BUNDLE.name)
         (dst / "run_spec.toml").write_text(f'# invented run spec for the atlas tests\n[run]\nid = "{run_id}"\n'
                                            f'study_key = "{key}"\nmechanism = "{mechanism}"\n')
         (dst / mechanism).write_text(f"# invented mechanism {mechanism} for the atlas tests\n[model]\n"
@@ -351,7 +357,9 @@ def make(out: Path, snapshot: str = "atlas-2026-01-01") -> Path:
                 f'licence = {{ license = "CC0", attribution = "Invented page for the atlas tests", '
                 f'source_sha256 = "{sha256(licence_file)}" }}\n\n'
                 f'[[ptmcurve.gallery]]\nkey = "INVENTED2"\npath = "docs/gallery/INVENTED1.html"\n'
-                f'sha256 = "{sha256(page)}"\n')
+                f'sha256 = "{sha256(page)}"\n\n'
+                f'[[ptmcurve.gallery]]\nkey = "INVENTED3"\npath = "docs/gallery/INVENTED1.html"\n'
+                f'sha256 = "{sha256(page)}"\nexclude = "an invented reason to leave it out"\n')
     rest = (Path(__file__).resolve().parents[1] / "sources.toml").read_text().split("[ptmweave]", 1)[1]
     (out / "sources.toml").write_text(sources + "\n[ptmweave]" + rest)
     (out / "secret_names.json").write_text(json.dumps(list(SECRET_NAMES)) + "\n")   # for the site's tests
@@ -378,6 +386,11 @@ licence_source = "{licence_file}"
 [[ptmcurve_gallery]]
 key = "INVENTED2"
 path = "{page}"
+
+[[ptmcurve_gallery]]
+key = "INVENTED3"
+path = "{page}"
+licence_source = "{licence_file}"
 
 [[network]]
 key = "network-open"

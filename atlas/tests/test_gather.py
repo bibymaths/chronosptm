@@ -79,6 +79,7 @@ def test_what_was_left_out_is_counted_with_its_reason(snapshot):
                          "(pktmodels.licence.may_publish_bundle)")] == 1
     assert left[("runs", "a run fitted to a study that ChronosPTM's public export does not hold")] == 1
     assert left[("derived", "a ptmcurve gallery page whose licence ptmcurve's release does not state")] == 1
+    assert left[("derived", "a ptmcurve gallery page: an invented reason to leave it out")] == 1
     assert left[("forge", "a ChronosForge release linked to no public study")] == 1
     assert sum(n for (section, _), n in left.items() if section == "export") == 2
     assert sum(n for (section, _), n in left.items() if section == "network") == 1
@@ -109,6 +110,9 @@ def test_the_three_kinds_stay_apart(snapshot):
 def test_times_are_in_minutes_and_missing_stays_null(snapshot):
     contributions = rows(snapshot / "runs" / "kinopt_contributions.parquet")
     assert {c["time_min"] for c in contributions} == {0.0, 1.0, 2.5, 5.0, 10.0, 20.0, 45.0, 90.0}
+    assert {c["time_unit"] for c in contributions} == {"min"}
+    unjoined = {c["site_id"] for c in contributions if c["entity_id"] is None}
+    assert unjoined == {"Z9ZZS3-T-30-phospho"}                          # kept, with a null id, and listed
     measurements = rows(snapshot / "export" / "measurements.parquet")
     assert {m["time_unit"] for m in measurements} == {"minutes"}
     assert all(m["sigma"] is None or m["sigma"] >= 0 for m in measurements)
@@ -239,3 +243,25 @@ def test_a_home_folder_never_reaches_a_sealed_snapshot(inputs, tmp_path):
     card.write_text(card.read_text().replace('"chronosptm"', '"/home/someone/chronosptm"', 1))
     with pytest.raises(GatherError, match="RUN_CARD.json"):
         seal(out)
+
+
+def test_tfopt_weights_and_contributions_are_model_values_of_the_run(snapshot):
+    weights = rows(snapshot / "runs" / "tfopt_weights.parquet")
+    assert {(w["tf_id"], w["target_id"]) for w in weights} >= {("Z9ZZT1", "Z9ZZG1"), ("Z9ZZT2", "Z9ZZG2")}
+    assert {w["target_id"] for w in weights if w["entity_id"] is None} == {"Z9ZZG4"}   # not a transcript of the study
+    assert {w["entity_id"] for w in weights if w["entity_id"]} == {"Z9ZZG1", "Z9ZZG2", "Z9ZZG3"}
+    contributions = rows(snapshot / "runs" / "tfopt_contributions.parquet")
+    assert contributions and all(c["time_unit"] is None and c["time_min"] is None for c in contributions)
+    joins = {(j["item"], j["reason"]) for j in atlas(snapshot)["joins"]}
+    assert any(item == "run-open-1: synthetic-study.tfopt.zip" and "no time unit" in why for item, why in joins)
+    assert any(item == "run-open-1: synthetic-study.tfopt.zip: Z9ZZG4" for item, _ in joins)
+    files = {f["path"]: f["kind"] for f in atlas(seal_copy(snapshot))["files"]}
+    assert files["runs/tfopt_weights.parquet"] == files["runs/tfopt_contributions.parquet"] == "model"
+
+
+def seal_copy(snapshot: Path) -> Path:
+    copy = snapshot.with_name(snapshot.name + "-sealed")
+    if not copy.exists():
+        shutil.copytree(snapshot, copy)
+        seal(copy)
+    return copy

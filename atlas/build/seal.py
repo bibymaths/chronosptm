@@ -14,7 +14,8 @@ EMBED_BYTES = 50 * 1024 * 1024
 TEXT = (".json", ".html", ".toml", ".md", ".cff", ".txt", ".csv", ".tsv", ".yaml", ".svg")
 KIND = {"export/measurements.parquet": "measured", "derived/curves.parquet": "derived",
         "derived/observations.parquet": "measured (as ptmcurve read it)", "runs/trajectories.parquet": "model",
-        "runs/kinopt_contributions.parquet": "model"}
+        "runs/kinopt_contributions.parquet": "model", "runs/tfopt_weights.parquet": "model",
+        "runs/tfopt_contributions.parquet": "model"}
 
 
 def kind_of(path: str) -> str:

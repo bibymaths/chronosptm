@@ -25,6 +25,7 @@ origin and the commit it was copied from.
 |---|---|---|---|
 | `atlas/tests/fixtures/study_reference.pkt.zip` | BioVisForge/phoskintime-vis, `tests/fixtures/upstream-1.7/study_reference.pkt.zip` (written by PhosKinTime on its synthetic study; invented values) | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge ([text](atlas/LICENSES/phoskintime-vis.txt)) |
 | `atlas/tests/fixtures/example.kinopt.zip` | BioVisForge/kinopt-vis, `tests/fixtures/1.1/example.kinopt.zip` (written by KinOpt on invented data) | v0.12.0, 3d99228b6a05a2cafe4905691efc8b2ab55c4e83 | BSD-3-Clause, © 2026 Abhinav Mishra ([text](atlas/LICENSES/kinopt-vis.txt)) |
+| `atlas/tests/fixtures/synthetic-study.tfopt.zip` | BioVisForge/tfopt-vis, `tests/fixtures/v1.1/synthetic-study.tfopt.zip` (written by TFOpt on invented data) | v0.3.0, ad20baaa6a244b830512a1838f59b5a20520c6af | BSD-3-Clause, © 2026 Abhinav Mishra ([text](atlas/LICENSES/tfopt-vis.txt)) |
 
 The atlas's Python environment ([atlas/pyproject.toml](atlas/pyproject.toml)) installs phoskintime-models 0.2.0
 (BSD-3-Clause), ptmcurve 0.6.0 (BSD-3-Clause), ptmweave 0.5.0 and PyYAML from their own distributions; nothing of
