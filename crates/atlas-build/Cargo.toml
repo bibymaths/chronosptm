@@ -1,0 +1,23 @@
+[package]
+name = "atlas-build"
+description = "Precompute of the ChronosPTM atlas similarity files (atlas/FORMAT.md, similarity/) and a kernel benchmark"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "atlas-build"
+path = "src/main.rs"
+
+[dependencies]
+atlas-core = { path = "../atlas-core" }
+rayon = "1.12"
+serde = { version = "1", features = ["derive"] }
+# Struct fields keep their order in index.json; f32 fields are written as the shortest float32 string.
+serde_json = "1"
+sha2 = "0.10"

@@ -1,0 +1,25 @@
+# The atlas kernels (atlas-core, also compiled to WebAssembly for the site) and
+# the precompute binary (atlas-build). See atlas/FORMAT.md, "similarity/".
+[workspace]
+resolver = "2"
+members = ["crates/atlas-core", "crates/atlas-build"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/bibymaths/chronosptm"
+authors = ["bibymaths"]
+rust-version = "1.86"
+
+# Whole-program LTO and one codegen unit: the kernels inline across crates.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+# The browser modules (scripts/build-atlas-wasm.sh). panic = "abort" keeps the
+# unwinding machinery out of the module.
+[profile.wasm]
+inherits = "release"
+opt-level = 3
+panic = "abort"

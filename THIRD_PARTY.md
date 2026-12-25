@@ -25,6 +25,9 @@ origin and the commit it was copied from.
 |---|---|---|---|
 | `atlas/tests/fixtures/study_reference.pkt.zip` | BioVisForge/phoskintime-vis, `tests/fixtures/upstream-1.7/study_reference.pkt.zip` (written by PhosKinTime on its synthetic study; invented values) | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge ([text](atlas/LICENSES/phoskintime-vis.txt)) |
 | `atlas/tests/fixtures/example.kinopt.zip` | BioVisForge/kinopt-vis, `tests/fixtures/1.1/example.kinopt.zip` (written by KinOpt on invented data) | v0.12.0, 3d99228b6a05a2cafe4905691efc8b2ab55c4e83 | BSD-3-Clause, © 2026 Abhinav Mishra ([text](atlas/LICENSES/kinopt-vis.txt)) |
+| `crates/atlas-core/tests/parity.rs` (the `Rng` SplitMix64 generator) | bibymaths/alignwave, `crates/alignwave-core/tests/kernel_simd.rs` | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra ([text](atlas/LICENSES/alignwave.txt)) |
+| `crates/atlas-core/src/lanes/{avx2,neon,wasm}.rs` (adapted: the ISA token and `#[target_feature]` entry pattern) | bibymaths/alignwave, `crates/alignwave-core/src/dp/kernel/{avx2,neon,simd128}.rs` | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra ([text](atlas/LICENSES/alignwave.txt)) |
+| `crates/atlas-core/src/wasm_abi.rs` (adapted: the alloc/free exports) | bibymaths/ptmcurve, `ptmcurve-wasm/src/lib.rs` | v0.6.0, fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e | BSD-3-Clause, © 2025 Abhinav Mishra ([text](atlas/LICENSES/ptmcurve.txt)) |
 | `atlas/tests/fixtures/synthetic-study.tfopt.zip` | BioVisForge/tfopt-vis, `tests/fixtures/v1.1/synthetic-study.tfopt.zip` (written by TFOpt on invented data) | v0.3.0, ad20baaa6a244b830512a1838f59b5a20520c6af | BSD-3-Clause, © 2026 Abhinav Mishra ([text](atlas/LICENSES/tfopt-vis.txt)) |
 
 The atlas's Python environment ([atlas/pyproject.toml](atlas/pyproject.toml)) installs phoskintime-models 0.2.0
