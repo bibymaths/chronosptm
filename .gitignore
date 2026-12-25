@@ -244,6 +244,8 @@ assets/*
 # sites hold study values: never commit them.
 !atlas/build/
 !atlas/web/src/lib/
+!atlas/web/src/vendor/pkv/lib/
+atlas/web/src/vendor/pkv/lib/contracts/generated/
 !atlas/tests/fixtures/*.zip
 atlas/web/public/data/
 atlas/web/public/wasm/
