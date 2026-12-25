@@ -1,0 +1,61 @@
+# The gather configuration of a real snapshot (docs/atlas/building.md). Copy it to a folder OUTSIDE the repository
+# (it names local paths), fill in the paths, and run
+#     uv run --project atlas --locked python -m atlas.build gather <that folder>/gather.toml
+# Relative paths are relative to the configuration file. A section that is left out is an empty section of the
+# snapshot, with a sentence; it is not an error.
+
+snapshot = "atlas-YYYY-MM-DD"          # the release name: atlas- and the date
+out = "atlas-YYYY-MM-DD"               # a new folder
+
+# python -m data_pipeline.export_public export   (CHRONOSPTM_API_MODE does not matter: the export is always public)
+[export]
+path = "export"
+# manifest_sha256 = "…"                # optional: pin the export you checked
+
+# git clone --branch v0.2.0 https://github.com/bibymaths/phoskintime-models
+# The licence gate is the installed pktmodels 0.2.0's own (atlas/pyproject.toml pins it).
+[models]
+root = "phoskintime-models"
+# embed_bytes = 52428800               # bundles over this are linked to the registry's release, not embedded
+
+# A ptmcurve bundle of a public study: python -m data_pipeline.export_ptmcurve --key KEY --out tables, then
+# ptmcurve smooth --input tables/KEY.ptm_site.csv … --out ptmcurve/KEY (ptmcurve 0.6.0)
+# [[ptmcurve]]
+# key = "KEY-ptmcurve"
+# study_key = "KEY"
+# path = "ptmcurve/KEY"
+# files = [{ path = "curves.csv", sha256 = "…" }]      # optional pins
+
+# ptmcurve's gallery (git clone --branch v0.6.0 https://github.com/bibymaths/ptmcurve). Each page is left out, and
+# counted, until atlas/sources.toml names its licence with the sha256 of the file the licence is taken from.
+[[ptmcurve_gallery]]
+key = "PXD000293"
+path = "ptmcurve/docs/gallery/PXD000293.html"
+
+[[ptmcurve_gallery]]
+key = "PXD043370"
+path = "ptmcurve/docs/gallery/PXD043370.html"
+
+[[ptmcurve_gallery]]
+key = "PXD043599"
+path = "ptmcurve/docs/gallery/PXD043599.html"
+
+[[ptmcurve_gallery]]
+key = "PXD054441"
+path = "ptmcurve/docs/gallery/PXD054441.html"
+
+[[ptmcurve_gallery]]
+key = "PXD058852"
+path = "ptmcurve/docs/gallery/PXD058852.html"
+
+# A ptmweave network folder (ptmweave 0.5.0: ptmweave network …). Left out if ptmweave's licence summary says its
+# data may not be redistributed.
+# [[network]]
+# key = "NAME"
+# path = "networks/NAME"
+
+# A ChronosForge release folder (provenance.yaml, run_manifest.json, checksums.sha256) of a public study.
+# [[forge]]
+# key = "NAME"
+# study_key = "KEY"
+# path = "forge/NAME"

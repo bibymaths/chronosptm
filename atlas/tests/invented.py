@@ -352,6 +352,7 @@ def make(out: Path, snapshot: str = "atlas-2026-01-01") -> Path:
                 f'[[ptmcurve.gallery]]\nkey = "INVENTED2"\npath = "{page}"\nsha256 = "{sha256(page)}"\n')
     rest = (Path(__file__).resolve().parents[1] / "sources.toml").read_text().split("[ptmweave]", 1)[1]
     (out / "sources.toml").write_text(sources + "\n[ptmweave]" + rest)
+    (out / "secret_names.json").write_text(json.dumps(list(SECRET_NAMES)) + "\n")   # for the site's tests
     config = out / "gather.toml"
     config.write_text(f'''# invented inputs for the atlas tests (atlas/tests/invented.py)
 snapshot = "{snapshot}"

@@ -614,6 +614,12 @@ def similarity_input(export: dict, derived: dict, runs: dict) -> list[dict]:
 def gather(config_path: Path) -> Path:
     with open(config_path, "rb") as handle:
         cfg = tomllib.load(handle)
+    from atlas.build.release import snapshot_date
+
+    try:
+        snapshot_date(cfg["snapshot"])
+    except ValueError as error:
+        raise GatherError(str(error)) from None
     sources = load_sources(Path(cfg["sources"]) if cfg.get("sources") else SOURCES)
     base = config_path.parent
     out = (base / cfg["out"]).resolve() if not Path(cfg["out"]).is_absolute() else Path(cfg["out"])

@@ -1,4 +1,5 @@
-"""``python -m atlas.build gather CONFIG`` and ``python -m atlas.build seal SNAPSHOT`` (docs/atlas/building.md)."""
+"""``python -m atlas.build gather CONFIG | seal SNAPSHOT | verify SNAPSHOT | pack SNAPSHOT OUT``
+(docs/atlas/building.md)."""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +16,11 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("config", type=Path)
     s = sub.add_parser("seal", help="list every file of a snapshot with its size and sha256, and check the limits")
     s.add_argument("snapshot", type=Path)
+    v = sub.add_parser("verify", help="check a sealed snapshot against its atlas.json (every size and sha256)")
+    v.add_argument("snapshot", type=Path)
+    p = sub.add_parser("pack", help="write the release assets of a sealed snapshot into a new folder")
+    p.add_argument("snapshot", type=Path)
+    p.add_argument("out", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "gather":
@@ -22,6 +28,15 @@ def main(argv: list[str] | None = None) -> int:
 
             out = gather(args.config)
             print(f"snapshot written to {out}", file=sys.stderr)
+        elif args.command == "verify":
+            from atlas.build.verify import main as verify_main
+
+            return verify_main([str(args.snapshot)])
+        elif args.command == "pack":
+            from atlas.build.release import pack
+
+            for path in pack(args.snapshot, args.out):
+                print(path)
         else:
             from atlas.build.seal import seal
 

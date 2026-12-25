@@ -12,7 +12,9 @@ import invented
 from atlas.build.__main__ import main
 from atlas.build.common import GatherError
 from atlas.build.gather import gather
+from atlas.build.release import pack
 from atlas.build.seal import seal
+from atlas.build.verify import verify
 
 
 @pytest.fixture(scope="session")
@@ -168,6 +170,7 @@ def test_seal_lists_every_file_and_checks_the_limits(inputs, tmp_path):
     report = seal(out)
     listed = {f["path"]: f for f in atlas(out)["files"]}
     on_disk = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()} - {"atlas.json", "SHA256SUMS"}
+    assert {"CITATION.cff", ".zenodo.json"} <= on_disk
     assert set(listed) == on_disk and report["files"] == len(on_disk)
     assert listed["export/measurements.parquet"]["kind"] == "measured"
     assert listed["runs/trajectories.parquet"]["kind"] == "model"
@@ -185,3 +188,43 @@ def test_the_command(inputs, tmp_path, capsys):
     assert main(["seal", str(tmp_path / "cli")]) == 0
     assert main(["gather", str(config_with(inputs, tmp_path, "cli"))]) == 2      # not empty: refused
     assert "refused" in capsys.readouterr().err
+
+
+def test_verify_finds_every_change_to_a_sealed_snapshot(inputs, tmp_path):
+    out = gather(config_with(inputs, tmp_path, "checked"))
+    assert verify(out) and "not sealed" in verify(out)[0]
+    seal(out)
+    assert verify(out) == []
+    table = out / "network" / "edges.parquet"
+    table.write_bytes(table.read_bytes()[:-1] + b"\0")
+    assert any("edges.parquet" in p for p in verify(out))
+    seal(out)
+    (out / "extra.txt").write_text("x")
+    assert verify(out) == ["extra.txt: on disk but not in atlas.json"]
+
+
+def test_the_release_assets_cite_without_inventing(inputs, tmp_path):
+    import yaml
+
+    out = gather(config_with(inputs, tmp_path, "released"))
+    seal(out)
+    assets = pack(out, tmp_path / "assets")
+    names = sorted(p.name for p in assets)
+    assert names == ["CITATION.cff", "NOTES.md", "SHA256SUMS", "atlas-2026-01-01.tar.gz", "atlas.json", "zenodo.json"]
+    cff = yaml.safe_load((tmp_path / "assets" / "CITATION.cff").read_text())
+    assert cff["version"] == "atlas-2026-01-01" and cff["date-released"] == "2026-01-01"
+    assert cff["authors"] == yaml.safe_load((Path(__file__).resolve().parents[2] / "CITATION.cff").read_text())[
+        "authors"]
+    assert "license" not in cff                         # several licences, not all SPDX ids: none is invented
+    assert {i["value"] for i in cff["identifiers"]} == {"10.0000/invented-atlas", "10.0000/invented-atlas-2"}
+    z = json.loads((tmp_path / "assets" / "zenodo.json").read_text())
+    assert "license" not in z and "must be chosen on Zenodo" in z["notes"]
+    again = pack(out, tmp_path / "again")
+    for a, b in zip(assets, again, strict=True):
+        assert a.read_bytes() == b.read_bytes(), a.name
+
+
+def test_a_snapshot_name_must_be_a_dated_atlas_release(inputs, tmp_path):
+    config = config_with(inputs, tmp_path, "badname", **{'snapshot = "atlas-2026-01-01"': 'snapshot = "latest"'})
+    with pytest.raises(GatherError, match="atlas-YYYY-MM-DD"):
+        gather(config)

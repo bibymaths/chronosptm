@@ -17,6 +17,8 @@ KIND = {"export/measurements.parquet": "measured", "derived/curves.parquet": "de
 
 
 def kind_of(path: str) -> str:
+    if path in ("CITATION.cff", ".zenodo.json"):
+        return "citation"
     if path in KIND:
         return KIND[path]
     if path.startswith("similarity/"):
@@ -33,6 +35,9 @@ def seal(snapshot: Path, warn_bytes: int = WARN_BYTES, max_bytes: int = MAX_BYTE
     if not atlas_path.is_file():
         raise GatherError(f"{snapshot} has no atlas.json; run gather first")
     atlas = json.loads(atlas_path.read_text())
+    from atlas.build.release import write_citation_files
+
+    write_citation_files(snapshot, atlas)
     paths = files_of(snapshot, skip=("atlas.json", "SHA256SUMS"))
     files = [{"path": p.relative_to(snapshot).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p),
               "kind": kind_of(p.relative_to(snapshot).as_posix())} for p in paths]
