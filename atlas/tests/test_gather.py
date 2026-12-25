@@ -228,3 +228,14 @@ def test_a_snapshot_name_must_be_a_dated_atlas_release(inputs, tmp_path):
     config = config_with(inputs, tmp_path, "badname", **{'snapshot = "atlas-2026-01-01"': 'snapshot = "latest"'})
     with pytest.raises(GatherError, match="atlas-YYYY-MM-DD"):
         gather(config)
+
+
+def test_a_home_folder_never_reaches_a_sealed_snapshot(inputs, tmp_path):
+    out = gather(config_with(inputs, tmp_path, "home"))
+    releases = json.loads((out / "forge" / "releases.json").read_text())["releases"]
+    assert "~/raw/samplesheet.tsv" in releases[0]["steps"][0]["commands"][0]      # the record's home path, shortened
+    seal(out)
+    card = out / "runs" / "run-open-1" / "RUN_CARD.json"
+    card.write_text(card.read_text().replace('"chronosptm"', '"/home/someone/chronosptm"', 1))
+    with pytest.raises(GatherError, match="RUN_CARD.json"):
+        seal(out)

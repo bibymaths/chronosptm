@@ -346,10 +346,12 @@ def make(out: Path, snapshot: str = "atlas-2026-01-01") -> Path:
     page = gallery_page(work)
     licence_file = work / "gallery" / "INVENTED1.licence.txt"
     sources = (Path(__file__).resolve().parents[1] / "sources.toml").read_text().split("[[ptmcurve.gallery]]")[0]
-    sources += (f'[[ptmcurve.gallery]]\nkey = "INVENTED1"\npath = "{page}"\nsha256 = "{sha256(page)}"\n'
+    sources += (f'[[ptmcurve.gallery]]\nkey = "INVENTED1"\npath = "docs/gallery/INVENTED1.html"\n'
+                f'sha256 = "{sha256(page)}"\n'
                 f'licence = {{ license = "CC0", attribution = "Invented page for the atlas tests", '
                 f'source_sha256 = "{sha256(licence_file)}" }}\n\n'
-                f'[[ptmcurve.gallery]]\nkey = "INVENTED2"\npath = "{page}"\nsha256 = "{sha256(page)}"\n')
+                f'[[ptmcurve.gallery]]\nkey = "INVENTED2"\npath = "docs/gallery/INVENTED1.html"\n'
+                f'sha256 = "{sha256(page)}"\n')
     rest = (Path(__file__).resolve().parents[1] / "sources.toml").read_text().split("[ptmweave]", 1)[1]
     (out / "sources.toml").write_text(sources + "\n[ptmweave]" + rest)
     (out / "secret_names.json").write_text(json.dumps(list(SECRET_NAMES)) + "\n")   # for the site's tests

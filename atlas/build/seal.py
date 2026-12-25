@@ -6,11 +6,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from atlas.build.common import GatherError, files_of, sha256_file, write_json
+from atlas.build.common import HOME, GatherError, files_of, sha256_file, write_json
 
 WARN_BYTES = 500 * 1024 * 1024
 MAX_BYTES = 900 * 1024 * 1024
 EMBED_BYTES = 50 * 1024 * 1024
+TEXT = (".json", ".html", ".toml", ".md", ".cff", ".txt", ".csv", ".tsv", ".yaml", ".svg")
 KIND = {"export/measurements.parquet": "measured", "derived/curves.parquet": "derived",
         "derived/observations.parquet": "measured (as ptmcurve read it)", "runs/trajectories.parquet": "model",
         "runs/kinopt_contributions.parquet": "model"}
@@ -39,6 +40,11 @@ def seal(snapshot: Path, warn_bytes: int = WARN_BYTES, max_bytes: int = MAX_BYTE
 
     write_citation_files(snapshot, atlas)
     paths = files_of(snapshot, skip=("atlas.json", "SHA256SUMS"))
+    named = [p.relative_to(snapshot).as_posix() for p in [atlas_path, *paths]
+             if p.suffix in TEXT and HOME.search(p.read_text(errors="replace"))]
+    if named:
+        raise GatherError("a snapshot publishes no user name or local path, but these files name a home folder: "
+                          + ", ".join(named))
     files = [{"path": p.relative_to(snapshot).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p),
               "kind": kind_of(p.relative_to(snapshot).as_posix())} for p in paths]
     total = sum(f["bytes"] for f in files)
