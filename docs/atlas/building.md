@@ -1,0 +1,114 @@
+# Building the atlas
+
+An atlas snapshot is built in five steps on your own machine and published as a GitHub release. The Pages workflow
+then builds the site from that release, after checking every sha256, and deploys it under `/atlas/`. Nothing in the
+repository holds study data: the export, the snapshot and the release stay outside it.
+
+```
+export ──► gather ──► precompute ──► seal ──► pack ──► gh release create ──► (Pages workflow) verify, build, deploy
+```
+
+Replace `atlas-YYYY-MM-DD` with the date of the snapshot, and `~/atlas-work` with any folder outside the
+repository.
+
+## What you need
+
+- this repository, with its own environment: `uv sync --locked --extra dev` (Python 3.12+) or `pixi install`;
+- the atlas's environment, Python 3.14 (phoskintime-models 0.2.0 needs it): `uv sync --project atlas --locked`;
+- Rust 1.86 or newer for `atlas-build` (`rustup target add wasm32-unknown-unknown` only to build the site locally);
+- Node.js 26 only to build or test the site locally.
+
+## 1. Export the database
+
+```bash
+mkdir -p ~/atlas-work
+pixi run export-public ~/atlas-work/export      # or: uv run python -m data_pipeline.export_public ~/atlas-work/export
+```
+
+This writes only the studies that ChronosPTM's public mode serves: the same licence check as the API, with "not
+stated" counting as no. It writes every replicate, with units, value types, conditions, time unit, DOI, source,
+licence and canonical ids. There is one Parquet file per table, sorted by canonical id, plus `manifest.json` (schema
+and API version, row counts, sha256) and `SHA256SUMS`. The same database always gives the same bytes. The folder must
+be new or empty.
+
+## 2. Gather the sources
+
+```bash
+git clone --branch v0.2.0 https://github.com/bibymaths/phoskintime-models ~/atlas-work/phoskintime-models
+git clone --branch v0.6.0 https://github.com/bibymaths/ptmcurve ~/atlas-work/ptmcurve
+cp atlas/gather.example.toml ~/atlas-work/gather.toml            # then fill it in: snapshot name, paths
+uv run --project atlas --locked python -m atlas.build gather ~/atlas-work/gather.toml
+```
+
+The gather reads only released sources, each pinned by version and commit in `atlas/sources.toml`, and checks every
+file against its sha256. It joins them by study key, canonical site and protein id, run id and sha256 into one
+snapshot (`atlas/FORMAT.md`):
+
+- the export, unchanged;
+- ptmcurve bundles of public studies, and gallery pages whose licence `atlas/sources.toml` names;
+- ptmweave networks whose licences allow redistribution;
+- public runs of phoskintime-models, through pktmodels' own `licence.load`, `licence.may_publish_bundle` and
+  `register.verify`, and only when the run's study is in the public export;
+- ChronosForge release records linked to a public study.
+
+Whatever a licence keeps out is counted in `atlas.json` (`left_out`), without its name. Whatever does not join is
+listed there (`joins`) with its reason. A source with nothing in it is an empty section with a sentence.
+
+## 3. Precompute the similarity
+
+```bash
+cargo run --release --locked -p atlas-build -- precompute ~/atlas-work/atlas-YYYY-MM-DD
+```
+
+`atlas-build` (native, AVX2 where the CPU has it, threads with rayon) resamples every public curve onto its own time
+range at a fixed resolution. It writes the matrix as 64-byte-aligned float32 chunks, computes each curve's nearest
+neighbours, and records the method, ranges, resolution and versions in `similarity/index.json`. The same snapshot
+always gives the same bytes, on every instruction set.
+
+## 4. Seal and check
+
+```bash
+uv run --project atlas --locked python -m atlas.build seal ~/atlas-work/atlas-YYYY-MM-DD
+python3 atlas/build/verify.py ~/atlas-work/atlas-YYYY-MM-DD
+```
+
+`seal` lists every file in `atlas.json` with its size, sha256 and kind. It writes the snapshot's `CITATION.cff` and
+`.zenodo.json` ([Citing a snapshot](citing.md)) and `SHA256SUMS`. It warns over 500 MB and refuses over 900 MB.
+Bundles larger than `models.embed_bytes` (50 MB) are linked, not embedded. `verify.py` needs only Python's standard
+library.
+
+## 5. Look at it locally (optional)
+
+```bash
+bash scripts/build-atlas-wasm.sh
+bash atlas/web/scripts/build-ptmcurve-wasm.sh ~/atlas-work/ptmcurve
+cd atlas/web && npm ci && npm run snapshot -- ~/atlas-work/atlas-YYYY-MM-DD && npm run build && npm run preview
+```
+
+## 6. Release
+
+```bash
+uv run --project atlas --locked python -m atlas.build pack ~/atlas-work/atlas-YYYY-MM-DD ~/atlas-work/release
+gh release create atlas-YYYY-MM-DD ~/atlas-work/release/* --repo bibymaths/chronosptm \
+  --title "Atlas snapshot atlas-YYYY-MM-DD" --notes-file ~/atlas-work/release/NOTES.md
+```
+
+`pack` writes the release assets: the snapshot as a deterministic `atlas-YYYY-MM-DD.tar.gz`, plus `atlas.json`,
+`CITATION.cff`, `zenodo.json`, `NOTES.md` and `SHA256SUMS`. Publishing the release starts the Pages workflow
+(`.github/workflows/docs-deploy.yml`). It downloads the release, checks `SHA256SUMS` and then every file against
+`atlas.json`, builds the WebAssembly modules (atlas-core, and ptmcurve's posterior from its v0.6.0 tag) and the site,
+and deploys the documentation with the atlas under `/atlas/`.
+
+To keep a snapshot on the site when the documentation is redeployed from `main`, name it in `atlas/RELEASE`, a
+one-line file. A manual run of the workflow takes a release name too.
+
+## Tests
+
+| what | command |
+|---|---|
+| export | `uv run pytest tests/test_export_public.py` |
+| gather, seal, verify, pack | `cd atlas && uv run --locked pytest` |
+| kernels and precompute | `cargo test --locked --workspace` |
+| site | `cd atlas/web && npm test && npm run test:e2e` |
+
+CI (`.github/workflows/atlas.yml`) runs them on invented inputs only (`atlas/tests/invented.py`).

@@ -27,6 +27,12 @@ nav = [
     { "Ingesting a study pack" = "ingesting_a_study_pack.md" },
     { "Data licensing" = "data-licensing.md" },
   ] },
+  { "Atlas" = [
+    { "The atlas" = "atlas/index.md" },
+    { "Citing a snapshot" = "atlas/citing.md" },
+    { "Building the atlas" = "atlas/building.md" },
+    { "Gaps" = "atlas/GAPS.md" },
+  ] },
   { "Operate" = [
     { "Running without Docker" = "running_without_docker.md" },
     { "Development" = "development.md" },

@@ -1,0 +1,40 @@
+# Gaps
+
+What the atlas would need but its sources do not provide, and what it does not compute because that would be new
+science. The atlas shows what the tools computed. It recomputes only to draw (interpolating between the points it
+draws) and to compare curves by the similarity rules. Each item says what the atlas does instead.
+
+## Missing in the sources
+
+| gap | what the atlas does instead |
+|---|---|
+| ChronosPTM studies have no citation field (authors, title, journal, year); there are only `doi` and `source` | shows the DOI and the source, and says that there is no citation; `CITATION.cff` lists the DOIs as identifiers |
+| ChronosForge's study record has no licence | a release is shown only when the gather configuration links it to a public ChronosPTM study, whose licence then holds |
+| ptmcurve's gallery states its studies' licences in prose only, with no machine-readable licence and no checksum of the licence statement | a gallery page is left out (and counted) until `atlas/sources.toml` names its licence and the sha256 of the file the licence is taken from |
+| a ptmcurve bundle has no manifest of its own files | the gather records the sha256 of every bundle file it reads; the configuration can pin them |
+| phoskintime-models 0.2.0 registers no public run | the runs section of a real snapshot is empty, with that sentence |
+| finished runs that are not registered (for example the small TGF-β sub-network runs, PhosKinTime 0.7.4, four mechanisms each) | not in the atlas. A run reaches it only when: its study is ingested into ChronosPTM with a licence that allows serving the values; it is registered as public in a released phoskintime-models version, with a licence record that allows the bundle (`pktmodels register` refuses a bundle that names a home folder, so it is fitted again from a neutral folder); and that version is pinned in `atlas/sources.toml`. The atlas never writes a licence record itself |
+| the viewers (phoskintime-vis, kinopt-vis, tfopt-vis) cannot open a bundle by URL | the run page offers the bundle to download and links the viewer's public demo page |
+| the viewers have no panels named "rival mechanisms", "in-silico experiments" or "what the model misses" | rival mechanisms: the other public runs on the same study with another mechanism, side by side (a join, not a comparison); in-silico experiments: the bundle's own knockouts and perturbations tables, if it has them; what the model misses: the viewers' residual panels |
+| a model state that is not a measured entity of its study (an unobserved TF, a state without a canonical id) cannot be linked | it is kept in `runs/trajectories.parquet` with a null `entity_id` and listed as a join failure |
+| measured values in ChronosPTM often have no `sigma` | their distances are *unscaled*, and marked so |
+| a study's measured data with a time unit the atlas does not convert (anything but seconds, minutes, hours, days) | the gather refuses the input instead of guessing |
+| TFOpt bundles: the atlas copies a run's `.tfopt.zip` but extracts no table from it | TF pages show the network's TF→gene edges; the TFOpt bundle is offered to download |
+
+## Not computed (it would be new science)
+
+| what | why not |
+|---|---|
+| ranking or comparing model runs (information criteria, Bayes factors, which mechanism is better) | not computed by the tools that wrote the runs; the atlas shows each run's own metrics side by side |
+| a default `time_scale` for the Fréchet distance with time | trajsearch 0.2.0 gives none ("a scientific choice"); the user must choose it |
+| a tolerance for "flat" curves | a curve is flat only if all its values are exactly equal; any tolerance would be a scientific choice |
+| a noise for model curves | models do not state one; model distances are unscaled |
+| averaging replicates, imputing missing values, smoothing measured values | never done; each replicate is its own curve, a missing value is a gap |
+| a single licence for a whole snapshot | a snapshot holds data under several licences; `.zenodo.json` then leaves `license` out, to be chosen on Zenodo |
+
+## How the similarity noise is summarised
+
+Where every value of a curve has a stated noise, the atlas summarises it as the root mean square of those noises:
+`sigma` for measured values, ptmcurve's `noise_sd` of the used observations for derived curves. That summary is part
+of the similarity rules ("distances in noise units where the noise is known"), not a new estimate. A curve with any
+value without a noise is unscaled.
