@@ -8,6 +8,13 @@
   import { wasmBytes } from '../lib/wasm/load'
   import { SIMD_PROBE } from '../lib/platform/caps'
   import type { AtlasProvenance } from '../vendor/pkv/lib/export/settings'
+  // A stored object (ptmcurve's warp, a licence record) as words: `key value, key value`; nothing stored is "not stated".
+  const words = (v: unknown): string =>
+    v === null || v === undefined
+      ? 'not stated'
+      : typeof v === 'object'
+        ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k} ${typeof x === 'object' && x !== null ? JSON.stringify(x) : String(x)}`).join(', ')
+        : String(v)
 
   let { atlas, key }: { atlas: Atlas; key: string } = $props()
   let ptm = $state.raw<Ptmcurve | null>(null)
@@ -56,10 +63,10 @@
       <dl class="kv">
         <dt>kernel</dt><dd>{s.kernel_label ?? s.kernel ?? 'not stated'}</dd>
         <dt>mean model</dt><dd>{s.mean_model ?? 'not stated'}</dd>
-        <dt>warp</dt><dd>{s.warp ? JSON.stringify(s.warp) : 'not stated'}</dd>
+        <dt>warp</dt><dd>{words(s.warp)}</dd>
         <dt>fitted hyperparameters</dt><dd>{s.hyper ? Object.entries(s.hyper).map(([a, b]) => `${a} ${b}`).join(', ') : 'not stated'}</dd>
         <dt>value type, time unit</dt><dd>{s.value_type ?? 'not stated'}, {s.time_unit ?? 'not stated'}</dd>
-        <dt>licence</dt><dd>{s.origin === 'gallery' ? atlas.licenceLine('ptmcurve gallery', s.key) : JSON.stringify(s.licence ?? 'not stated')}</dd>
+        <dt>licence</dt><dd>{s.origin === 'gallery' ? atlas.licenceLine('ptmcurve gallery', s.key) : words(s.licence)}</dd>
         {#if s.figure}<dt>ptmcurve’s own figure page</dt><dd><a href={atlas.snap.url(s.figure)} download>{s.figure}</a> (sha256 <code class="sha">{atlas.snap.entry(s.figure)?.sha256}</code>)</dd>{/if}
       </dl>
     </div>

@@ -13,7 +13,7 @@
       <p><b>Study</b> <a href={`#/study/${encodeURIComponent(s.key)}`}>{s.key}</a>:
         {#if s.citation}<span data-testid="citation">{s.citation}</span>; DOI {#if s.doi}<code>{s.doi}</code>{:else}not stated{/if};
         {:else}<span class="muted">no citation was given</span>; DOI {#if s.doi}<code>{s.doi}</code>{:else}not stated{/if}; source {s.source ?? 'not stated'};
-        {/if}licence {s.licence ?? 'not stated'}.</p>
+        {/if} licence {s.licence ?? 'not stated'}.</p>
     {/each}
     {#each prov.licences as l}<p>{l}</p>{/each}
     <ul>
