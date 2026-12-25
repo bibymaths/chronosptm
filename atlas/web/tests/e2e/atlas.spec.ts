@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect, settled, clean, oneScroller } from './fixtures'
+import { test, expect, settled, settledWithoutExpect, clean, oneScroller } from './fixtures'
 
 const QUERY = encodeURIComponent('measured|Synthetic2026_atlas_open|P10001-S-5-phospho|ptm_site||r1')
 export const ROUTES: Record<string, string> = {
@@ -154,35 +154,17 @@ test('works offline after the first load', async ({ page, go, context }, info) =
   void info
 })
 
-// Under the Playwright test runner, Firefox 159's content process sometimes exits on SIGSEGV while axe walks a page
-// ("process N exited on signal 11"; the call fails with "Page crashed"), on any of the larger pages, with or without
-// its sandbox, with or without the fixtures. The same pages and axe calls through playwright-core alone did not crash
-// in 64 runs. A crashed page is opened again in a new tab, at most twice; each crash is recorded as an annotation.
-const crashed = (e: unknown) => /Page crashed|Target crashed/.test(String((e as Error)?.message ?? e))
-
+// Firefox 159 under the test runner: once a Playwright `expect` assertion has run on a page, its content process often
+// exits on SIGSEGV during axe's evaluate ("process N exited on signal 11", "Page crashed"; 5 of 16 pages here). With
+// locator.waitFor and waitForFunction instead, 48 of 48 passed. So these tests open their page without `expect`.
 test.describe('accessibility (axe)', () => {
   for (const [name, route] of Object.entries(ROUTES)) {
-    test(`${name}`, async ({ page, context, go, pageErrors, browserName }, info) => {
-      await go(route)
-      let p = page
-      for (let attempt = 1; ; attempt++) {
-        try {
-          if (name === 'run') await expect(p.getByText('Run overview')).toBeVisible()
-          const r = await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-          expect(r.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)).toEqual([])
-          return
-        } catch (e) {
-          if (browserName !== 'firefox' || !crashed(e) || attempt === 3) throw e
-          info.annotations.push({ type: 'firefox page crashed', description: `attempt ${attempt}: ${String((e as Error).message).split('\n')[0]}` })
-          p = await context.newPage()
-          p.on('pageerror', (x) => pageErrors.push(`uncaught: ${x.message}`))
-          p.on('console', (m) => {
-            if (m.type() === 'error') pageErrors.push(`console.error: ${m.text()}`)
-          })
-          await p.goto(`/${String(info.project.metadata.query ?? '')}#${route}`)
-          await settled(p)
-        }
-      }
+    test(`${name}`, async ({ page }, info) => {
+      await page.goto(`/${String(info.project.metadata.query ?? '')}#${route}`)
+      await settledWithoutExpect(page)
+      if (name === 'run') await page.getByText('Run overview').waitFor()
+      const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      expect(r.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)).toEqual([])
     })
   }
 })

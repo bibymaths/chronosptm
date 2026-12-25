@@ -54,6 +54,12 @@ export async function settled(page: Page) {
   await expect(page.locator('main [role=status]').filter({ hasText: /^(Reading|Opening|Checking|Loading)/ })).toHaveCount(0)
 }
 
+/** As settled(), with locator.waitFor and waitForFunction only (no `expect`: see the axe tests in atlas.spec.ts). */
+export async function settledWithoutExpect(page: Page) {
+  await page.locator('main h1').first().waitFor()
+  await page.waitForFunction(() => !document.querySelector('[data-testid=loading]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^(Reading|Opening|Checking|Loading)/.test(e.textContent ?? '')), null, { timeout: 30_000 })
+}
+
 /** Exactly one vertical scroller: main#main. The document does not scroll, and nothing else that can scroll overflows. */
 export async function oneScroller(page: Page) {
   const r = await page.evaluate(() => {
