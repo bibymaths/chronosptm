@@ -7,7 +7,7 @@
 snapshot = "atlas-YYYY-MM-DD"          # the release name: atlas- and the date
 out = "atlas-YYYY-MM-DD"               # a new folder
 
-# python -m data_pipeline.export_public export   (CHRONOSPTM_API_MODE does not matter: the export is always public)
+# python -m data_pipeline.export_public export   (CHRONOSPTM_MODE does not matter: the export is always public)
 [export]
 path = "export"
 # manifest_sha256 = "…"                # optional: pin the export you checked

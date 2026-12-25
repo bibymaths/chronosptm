@@ -265,3 +265,10 @@ def seal_copy(snapshot: Path) -> Path:
         shutil.copytree(snapshot, copy)
         seal(copy)
     return copy
+
+
+def test_a_study_citation_is_its_attribution(snapshot):
+    studies = {s["study_key"]: s for s in rows(snapshot / "export" / "studies.parquet")}
+    assert studies[invented.OPEN]["citation"] is None
+    licences = {lic["key"]: lic for lic in atlas(snapshot)["licences"] if lic["scope"] == "study"}
+    assert licences[invented.SECOND]["attribution"] == studies[invented.SECOND]["citation"]

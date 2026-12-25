@@ -17,8 +17,10 @@ the logo, but a forced `git add` would still take it. The steps below read the p
 ## Strict input (API 1.2)
 
 An unknown key in `metadata.json` or an unknown column in `data.csv` is an error, and nothing is stored. Allowed keys:
-`study_name`, `disease_doid`, `condition`, `column_mapping`, `author_year`, `doi`, `license`, `redistribute`, `source`,
-`units`, `readout`, `data_origin`, `digitization_uncertainty_abs`, `baseline_note`, and the options below. Allowed
+`study_name`, `disease_doid`, `condition`, `column_mapping`, `author_year`, `doi`, `citation`, `license`,
+`redistribute`, `source`, `units`, `readout`, `data_origin`, `digitization_uncertainty_abs`, `baseline_note`, and the
+options below. `citation` (optional) is the reference of the source article as text, as its authors ask to be cited;
+the public export and the atlas show it, and the API's study `metadata` does not (API 1.3 is unchanged). Allowed
 columns: `UniProt`, `Gene`, `PTM`, `Condition`, `Entity`, and those that `column_mapping`, `error_mapping` and
 `n_mapping` name (every mapped column must be there).
 

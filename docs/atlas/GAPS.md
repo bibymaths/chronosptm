@@ -8,7 +8,7 @@ draws) and to compare curves by the similarity rules. Each item says what the at
 
 | gap | what the atlas does instead |
 |---|---|
-| ChronosPTM studies have no citation field (authors, title, journal, year); there are only `doi` and `source` | shows the DOI and the source, and says that there is no citation; `CITATION.cff` lists the DOIs as identifiers |
+| ChronosPTM studies had no citation field, only `doi` and `source` | `metadata.json` now takes an optional `citation`, which the public export and the site show; a study ingested without one shows its DOI and source and says that no citation was given (the API 1.3 response is unchanged) |
 | ChronosForge's study record has no licence | a release is shown only when the gather configuration links it to a public ChronosPTM study, whose licence then holds |
 | ptmcurve's gallery pages state no licence; ptmcurve's benchmark reports state them in prose | `atlas/sources.toml` names a page's licence with the report it is taken from and that file's sha256, which the gather checks. PXD054441 is in (CC0 on PRIDE; deposited tables without normalisation or imputation). PXD000293 (no CC licence), PXD043370 (imputation unresolved), PXD043599 and PXD058852 (the authors' imputed fold changes) are left out, each with that reason |
 | a gallery page's site ids are its input's own (`Q13233_S292`), not ptmweave canonical ids | the page is shown on its own source page and listed as a join failure; turning such an id into a canonical one would mean assuming the modification and skipping ptmweave's check against the sequence |

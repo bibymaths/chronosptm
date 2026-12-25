@@ -59,7 +59,7 @@ def gather_export(cfg: dict, out: Path, rec: Record) -> dict:
     tables = {t: _rows(dst / f"{t}.parquet") for t in EXPORT_TABLES}
     for study in tables["studies"]:
         rec.licences.append({"scope": "study", "key": study["study_key"], "license": study["license"],
-                             "doi": study["doi"], "attribution": study["source"]})
+                             "doi": study["doi"], "attribution": study.get("citation") or study["source"]})
     for reason, count in manifest.get("studies_left_out", {}).items():
         rec.leave_out("export", f"ChronosPTM's public export left it out: {reason}", count)
     return {"manifest": manifest, "tables": tables,

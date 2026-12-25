@@ -15,7 +15,7 @@ STORED_ELSEWHERE = {"study_name", "author_year", "disease_doid", "condition", "c
                     "error_mapping", "n_mapping", "error_type", "impute", "value_type", "replicate_mapping"}
 # Provenance keys that may be given; any other key is an error
 PROVENANCE = {"doi", "license", "redistribute", "source", "baseline_time", "time_unit", "units", "readout",
-              "data_origin", "digitization_uncertainty_abs", "baseline_note"}
+              "data_origin", "digitization_uncertainty_abs", "baseline_note", "citation"}
 TIME_UNITS = ("seconds", "minutes", "hours", "days")
 
 
@@ -30,6 +30,9 @@ def study_options(meta: dict) -> dict:
     value_type = meta.get("value_type", "intensity")
     if value_type not in VALUE_TYPES:
         raise ValueError(f"value_type {value_type!r} is not one of {VALUE_TYPES}")
+    citation = meta.get("citation")
+    if citation is not None and (not isinstance(citation, str) or not citation.strip()):
+        raise ValueError("citation must be the reference of the source article as text, or left out")
     impute = meta.get("impute", True)
     if not isinstance(impute, bool):
         raise ValueError(f"impute must be true or false, not {impute!r}")

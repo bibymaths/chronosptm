@@ -183,3 +183,25 @@ def test_a_protein_and_its_transcript_share_an_id_but_not_a_kind(ingest, tmp_pat
     assert kinds == {(A, "protein"), (A, "transcript")}
     by_kind = {(m["entity_kind"], m["time"]): m["value"] for m in table(out, "measurements")}
     assert round(by_kind[("protein", 2.0)], 12) == 2.0 and round(by_kind[("transcript", 2.0)], 12) == -1.0
+
+
+def test_a_citation_is_exported_as_given_and_the_api_is_unchanged(ingest, tmp_path, monkeypatch):
+    reference = "Invented, A. & Made-up, B. (2026). An invented article. J. Invented 1, 1."
+    ingest(HEAD + f"{A},GENEA,pS10,10,20,40\n", key=OPEN, citation=reference)
+    ingest(HEAD + f"{B},GENEB,pS10,10,20,40\n", key="Synthetic2026_nocitation")
+    out, _ = export(tmp_path)
+    assert {s["study_key"]: s["citation"] for s in table(out, "studies")} == {
+        OPEN: reference, "Synthetic2026_nocitation": None}
+    from backend.main import app
+
+    study = TestClient(app).get("/api/v1/studies", params={"key": OPEN}).json()
+    study = study[0] if isinstance(study, list) else study
+    assert "citation" not in study.get("metadata", {})
+
+
+def test_a_citation_that_is_not_text_is_refused(ingest):
+    from data_pipeline.ingest import study_options
+
+    meta = {"column_mapping": {"t0": 0.0}, "citation": ["not", "text"]}
+    with pytest.raises(ValueError, match="citation"):
+        study_options(meta)

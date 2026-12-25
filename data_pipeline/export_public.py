@@ -31,7 +31,7 @@ ROW_GROUP_SIZE = 4096
 LICENCE_RULE = ("a study is written only if the API's public mode serves it: backend.records.publicly_servable, "
                 "true only where the study's redistribute flag is true; null (not stated) is no")
 # provenance fields of studies.study_metadata, written as text (a value that is not text is written as compact JSON)
-PROVENANCE_TEXT = ("doi", "license", "source", "units", "readout", "data_origin", "baseline_note")
+PROVENANCE_TEXT = ("doi", "citation", "license", "source", "units", "readout", "data_origin", "baseline_note")
 
 
 def _schemas():
@@ -41,7 +41,8 @@ def _schemas():
     return {
         "studies": (pa.schema([
             ("study_key", text), ("name", text), ("disease_doid", text), ("condition", text),
-            ("doi", text), ("license", text), ("redistribute", flag), ("source", text), ("units", text),
+            ("doi", text), ("citation", text), ("license", text), ("redistribute", flag), ("source", text),
+            ("units", text),
             ("readout", text), ("data_origin", text), ("digitization_uncertainty_abs", real), ("baseline_note", text),
             ("time_unit", text), ("baseline_time", real), ("value_type", text), ("input_value_type", text),
             ("value_type_declared", flag), ("time_unit_declared", flag), ("replicates_kept", flag), ("impute", flag),
