@@ -60,10 +60,14 @@ listed there (`joins`) with its reason. A source with nothing in it is an empty 
 cargo run --release --locked -p atlas-build -- precompute ~/atlas-work/atlas-YYYY-MM-DD
 ```
 
-`atlas-build` (native, AVX2 where the CPU has it, threads with rayon) resamples every public curve onto its own time
-range at a fixed resolution. It writes the matrix as 64-byte-aligned float32 chunks, computes each curve's nearest
-neighbours, and records the method, ranges, resolution and versions in `similarity/index.json`. The same snapshot
-always gives the same bytes, on every instruction set.
+`atlas-build` (native: AVX2 on x86-64 where the CPU has it, NEON on aarch64, else scalar; one thread per CPU, or
+`--threads N`) reads `similarity/input.json`, resamples every curve onto its own time range at a fixed resolution
+(`--resolution 64`), and compares the curves of one pool (one kind and value type) on the range both share
+(`--grid 32`, `--min-overlap 0.5`). It writes the rows as 64-byte-aligned float32 files, each curve's `--k 20`
+nearest neighbours (`topk.i32`, `topk.f32`), and `similarity/index.json`: the method in words, the pools, the
+curves left out and why (flat, one time, times not increasing), the versions and the instruction set used. The same
+snapshot gives the same bytes with any thread count and on every instruction set; only the `isa` field of
+`index.json` names the one used. `atlas-build bench SNAPSHOT` times the kernels on one thread per instruction set.
 
 ## 4. Seal and check
 
@@ -108,7 +112,8 @@ one-line file. A manual run of the workflow takes a release name too.
 |---|---|
 | export | `uv run pytest tests/test_export_public.py` |
 | gather, seal, verify, pack | `cd atlas && uv run --locked pytest` |
-| kernels and precompute | `cargo test --locked --workspace` |
+| kernels and precompute (every instruction set the machine has, against scalar) | `cargo test --locked --workspace` |
+| kernels on wasm32 (no SIMD, simd128, relaxed SIMD) and the browser modules' bit parity | `bash scripts/test-atlas-wasm.sh` (needs `cargo install wasm-bindgen-cli --version 0.2.130 --locked`) |
 | site | `cd atlas/web && npm test && npm run test:e2e` |
 
 CI (`.github/workflows/atlas.yml`) runs them on invented inputs only (`atlas/tests/invented.py`).
