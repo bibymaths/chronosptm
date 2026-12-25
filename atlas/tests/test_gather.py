@@ -272,3 +272,14 @@ def test_a_study_citation_is_its_attribution(snapshot):
     assert studies[invented.OPEN]["citation"] is None
     licences = {lic["key"]: lic for lic in atlas(snapshot)["licences"] if lic["scope"] == "study"}
     assert licences[invented.SECOND]["attribution"] == studies[invented.SECOND]["citation"]
+
+
+def test_a_model_curve_has_one_prediction_per_time(snapshot):
+    trajectories = rows(snapshot / "runs" / "trajectories.parquet")
+    keys = [(t["run_id"], t["layer"], t["protein"], t["psite"], t["condition"], t["workflow"], t["scenario"],
+             t["sample_id"], t["time_min"]) for t in trajectories]
+    assert len(keys) == len(set(keys))
+    curves = json.loads((snapshot / "similarity" / "input.json").read_text())["curves"]
+    for c in curves:
+        assert all(a < b for a, b in zip(c["times_min"], c["times_min"][1:], strict=False)), c["id"]
+    assert sum(c["kind"] == "model" for c in curves) == 14

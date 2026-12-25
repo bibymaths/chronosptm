@@ -392,6 +392,7 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
                  for c in f.get("columns", [])}
         unmatched = set()
         entities = set()
+        seen: set[tuple] = set()
         if "tables/trajectories.parquet" in tables:
             import pyarrow.parquet as pq
 
@@ -406,11 +407,16 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
                     unmatched.add(f"{r['layer']} {r['protein']} {r['psite'] or ''}".strip())
                 else:
                     entities.add(entity)
-                trajectories.append({"run_id": run_id, "study_key": key, "entity_id": entity, "protein": r["protein"],
-                                     "psite": r["psite"], "layer": r["layer"], "condition": r.get("condition"),
-                                     "time_min": to_minutes(r["time"], time_unit), "value_pred": r["value_pred"],
-                                     "unit": units.get("value_pred"),
-                                     "scenario": r["scenario"], "role": r["role"]})
+                row = {"run_id": run_id, "study_key": key, "entity_id": entity, "protein": r["protein"],
+                       "psite": r["psite"], "layer": r["layer"], "condition": r.get("condition"),
+                       "time_min": to_minutes(r["time"], time_unit), "value_pred": r["value_pred"],
+                       "unit": units.get("value_pred"), "workflow": r["workflow"], "scenario": r["scenario"],
+                       "sample_id": r["sample_id"], "role": r["role"]}
+                # the bundle has one row per observation; without its observed value, a repeat is the same prediction
+                marker = tuple(row.values())
+                if marker not in seen:
+                    seen.add(marker)
+                    trajectories.append(row)
         for state in sorted(unmatched):
             rec.join_failed("runs", f"{run_id}: {state}", f"no single canonical entity of study {key} in the public "
                                                           "export has this accession, residue and position")
@@ -547,8 +553,9 @@ def _write_trajectories(out: Path, rows: list[dict]) -> None:
     t, f = pa.string(), pa.float64()
     write_parquet(out / "runs" / "trajectories.parquet", rows, pa.schema([
         ("run_id", t), ("study_key", t), ("entity_id", t), ("protein", t), ("psite", t), ("layer", t),
-        ("condition", t), ("time_min", f), ("value_pred", f), ("unit", t), ("scenario", t),
-        ("role", t)]), ["run_id", "layer", "protein", "psite", "condition", "scenario", "time_min"])
+        ("condition", t), ("time_min", f), ("value_pred", f), ("unit", t), ("workflow", t), ("scenario", t),
+        ("sample_id", t), ("role", t)]),
+        ["run_id", "layer", "protein", "psite", "condition", "workflow", "scenario", "sample_id", "time_min"])
 
 
 # ------------------------------------------------------------------ ChronosForge
@@ -646,7 +653,7 @@ def _rms(values: list) -> float | None:
     return (sum(float(v) * float(v) for v in values) / len(values)) ** 0.5
 
 
-def similarity_input(export: dict, derived: dict, runs: dict) -> list[dict]:
+def similarity_input(export: dict, derived: dict, runs: dict, rec: Record) -> list[dict]:
     """One curve per measured replicate series, per ptmcurve series and per model state and condition."""
     curves: list[dict] = []
     series = defaultdict(list)
@@ -678,11 +685,17 @@ def similarity_input(export: dict, derived: dict, runs: dict) -> list[dict]:
     mseries = defaultdict(list)
     for t in runs["trajectories"]:
         if t["value_pred"] is not None and t["entity_id"] is not None:
-            mseries[(t["run_id"], t["study_key"], t["entity_id"], t["layer"], t["condition"], t["scenario"],
-                     t["unit"])].append(t)
-    for (run, study, entity, layer, condition, scenario, unit), rows in mseries.items():
+            mseries[(t["run_id"], t["study_key"], t["entity_id"], t["layer"], t["condition"], t["workflow"],
+                     t["scenario"], t["sample_id"], t["unit"])].append(t)
+    for (run, study, entity, layer, condition, workflow, scenario, sample, unit), rows in mseries.items():
         rows.sort(key=lambda r: r["time_min"])
-        curves.append({"id": f"model|{run}|{entity}|{layer}|{condition or ''}|{scenario or ''}", "kind": "model",
+        times = [r["time_min"] for r in rows]
+        if len(set(times)) != len(times):
+            rec.join_failed("similarity", f"{run}: {entity} {layer}", "two predictions at one time in one state: "
+                                                                      "not compared")
+            continue
+        curves.append({"id": f"model|{run}|{entity}|{layer}|{condition or ''}|{workflow}|{scenario}|{sample}",
+                       "kind": "model",
                        "value_type": f"{unit or 'unit not stated'} ({layer})", "study_key": study,
                        "entity_id": entity, "condition": condition, "replicate": None, "source": run, "noise": None,
                        "times_min": [r["time_min"] for r in rows], "values": [r["value_pred"] for r in rows]})
@@ -724,7 +737,7 @@ def gather(config_path: Path) -> Path:
     forge = gather_forge([here(e) for e in cfg.get("forge", [])], export, partial, rec)
     write_json(partial / "search.json", {"entries": build_search(export, derived, network, runs)})
     write_json(partial / "similarity" / "input.json", {"format": "chronosptm-atlas-similarity-input/1",
-                                                       "curves": similarity_input(export, derived, runs)})
+                                                       "curves": similarity_input(export, derived, runs, rec)})
     import importlib.metadata as metadata
 
     used = {name: {k: v for k, v in s.items() if k in ("version", "tag", "commit", "repository", "what")}

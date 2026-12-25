@@ -35,8 +35,9 @@ network/                        ptmweave networks (ptmweave-network/1)
 runs/                           registered public runs of phoskintime-models
   runs.json                     one entry per run (below)
   trajectories.parquet          kind "model": run_id, study_key, entity_id (null if it does not join), protein, psite,
-                                layer, condition, time_min, value_pred, unit, scenario, role. The bundle's own observed
-                                values are not copied here: the measured values are the export's.
+                                layer, condition, time_min, value_pred, unit, workflow, scenario, sample_id, role. The
+                                bundle's own observed values are not copied here (the measured values are the
+                                export's); the rows that repeat a prediction once per observation are written once.
   kinopt_contributions.parquet  kind "model": run_id, study_key, bundle, bundle_id, site_id, entity_id (null if the
                                 study does not hold the site), kinase_id, kinase_gene, time, time_unit, time_min (null
                                 if the bundle states no unit), contribution (KinOpt's contributions table)
@@ -150,8 +151,8 @@ Written by `atlas-build precompute <snapshot>`, which reads `similarity/input.js
 measured values when every value has one (measured), of ptmcurve's `noise_sd` of its used observations (derived);
 null otherwise (and always for model curves). One curve per measured replicate series (nothing is averaged), per
 ptmcurve series, per model state, condition and scenario. Ids: `derived|<source key>|<entity_id>|<condition>`,
-`model|<run_id>|<entity_id>|<layer>|<condition>|<scenario>` (a model state that does not join a measured entity is not
-a curve). A measured value type is the export's; a model curve's is `<unit> (<layer>)`, so model curves never share a
+`model|<run_id>|<entity_id>|<layer>|<condition>|<workflow>|<scenario>|<sample_id>` (a model state that does not join
+a measured entity is not a curve; one with two predictions at one time is listed in `joins` and not compared). A measured value type is the export's; a model curve's is `<unit> (<layer>)`, so model curves never share a
 pool with measured or derived ones. Times are as given; atlas-build counts a curve whose times do not strictly increase
 in `left_out.not_increasing` instead of comparing it.
 
