@@ -98,6 +98,15 @@ jobs:
           npm run lint
           npm test
           npm run build
+      - name: The site builds to the same bytes twice
+        if: matrix.browser == 'chromium'
+        working-directory: atlas/web
+        run: |
+          (cd dist && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$RUNNER_TEMP/dist-a.sha256"
+          rm -rf dist && npm run build
+          (cd dist && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$RUNNER_TEMP/dist-b.sha256"
+          diff "$RUNNER_TEMP/dist-a.sha256" "$RUNNER_TEMP/dist-b.sha256"
+          echo "the site built to the same bytes twice ($(wc -l < "$RUNNER_TEMP/dist-a.sha256") files)"
       - name: Playwright, isolated and not
         working-directory: atlas/web
         env: { ATLAS_SECRET_NAMES: "${{ runner.temp }}/invented/secret_names.json" }
