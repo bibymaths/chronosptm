@@ -1,0 +1,148 @@
+# The atlas (docs/atlas/building.md), on invented inputs only (atlas/tests/invented.py): the gather, the kernels on
+# every instruction set CI offers, the precompute, the site in three browsers isolated and not, and reproducibility.
+name: atlas
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atlas-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gather:
+    name: gather (Python 3.14)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - run: uv sync --project atlas --locked --python 3.14
+      - working-directory: atlas
+        run: uv run --no-sync pytest -q -p no:cacheprovider
+
+  kernels:
+    name: kernels (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: "x86_64: AVX2 and scalar" }
+          - { os: ubuntu-24.04-arm, name: "aarch64 Linux: NEON" }
+          - { os: macos-15, name: "aarch64 macOS: NEON" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+        with: { toolchain: "1.100.1", components: "rustfmt, clippy" }
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # crates/atlas-core/tests/parity.rs compares every instruction set the machine has with the scalar kernels
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --release -p atlas-core
+      - run: uname -m; cargo run --locked --release -p atlas-build -- --version
+
+  wasm:
+    name: kernels (wasm32, simd128 and scalar)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+        with: { toolchain: "1.100.1", targets: wasm32-unknown-unknown }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: { node-version: "26" }
+      # the runner of wasm-bindgen-test, at the version crates/atlas-core pins
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: bash scripts/test-atlas-wasm.sh
+
+  site:
+    name: site (${{ matrix.browser }})
+    needs: [gather]
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+        with: { toolchain: "1.100.1", targets: wasm32-unknown-unknown }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: { node-version: "26", cache: npm, cache-dependency-path: atlas/web/package-lock.json }
+      - name: An invented snapshot
+        run: |
+          uv sync --project atlas --locked --python 3.14
+          uv run --project atlas --no-sync python atlas/tests/invented.py "$RUNNER_TEMP/invented"
+          uv run --project atlas --no-sync python -m atlas.build gather "$RUNNER_TEMP/invented/gather.toml"
+          cargo run --locked --release -p atlas-build -- precompute "$RUNNER_TEMP/invented/snapshot"
+          uv run --project atlas --no-sync python -m atlas.build seal "$RUNNER_TEMP/invented/snapshot"
+          python3 -I atlas/build/verify.py "$RUNNER_TEMP/invented/snapshot"
+      - name: The WebAssembly modules
+        run: |
+          bash scripts/build-atlas-wasm.sh
+          git clone --quiet --depth 1 --branch v0.6.0 https://github.com/bibymaths/ptmcurve "$RUNNER_TEMP/ptmcurve"
+          test "$(git -C "$RUNNER_TEMP/ptmcurve" rev-parse HEAD)" = "fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e"
+          PTMCURVE_REPO="$RUNNER_TEMP/ptmcurve" bash atlas/web/scripts/build-ptmcurve-wasm.sh
+      - name: Unit tests, checks and build
+        working-directory: atlas/web
+        env: { PTMCURVE_COMMITTED_WASM: "${{ runner.temp }}/ptmcurve/src/plot/posterior.wasm" }
+        run: |
+          npm ci
+          npm run snapshot -- "$RUNNER_TEMP/invented/snapshot"
+          npm run check
+          npm test
+          npm run build
+      - name: Playwright, isolated and not
+        working-directory: atlas/web
+        env: { ATLAS_SECRET_NAMES: "${{ runner.temp }}/invented/secret_names.json" }
+        run: |
+          npx playwright install --with-deps ${{ matrix.browser }}
+          npx playwright test --project="${{ matrix.browser }}-isolated" --project="${{ matrix.browser }}-plain"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: "playwright-${{ matrix.browser }}", path: atlas/web/playwright-report, retention-days: 7 }
+      # A preview to look at before merging (invented data only): download it from the run, unzip, and
+      # serve it with `node atlas/web/scripts/serve.mjs --dir <folder> --port 4173 --isolate`. Nothing is deployed.
+      - if: matrix.browser == 'chromium'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: atlas-preview-invented, path: atlas/web/dist, if-no-files-found: error, retention-days: 14 }
+
+  reproducible:
+    name: reproducible (export, gather, precompute, pack)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+        with: { toolchain: "1.100.1", targets: wasm32-unknown-unknown }
+      - name: The WebAssembly modules from two checkouts at different paths
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/second" HEAD
+          bash scripts/build-atlas-wasm.sh "$RUNNER_TEMP/wasm-a"
+          bash "$RUNNER_TEMP/second/scripts/build-atlas-wasm.sh" "$RUNNER_TEMP/wasm-b"
+          diff <(cd "$RUNNER_TEMP/wasm-a" && sha256sum *) <(cd "$RUNNER_TEMP/wasm-b" && sha256sum *)
+      - name: Twice from scratch at the same path, then compare every byte
+        run: |
+          uv sync --project atlas --locked --python 3.14
+          # ptmcurve records the path of its input in its metadata.json, so both runs use the same folder
+          work="$RUNNER_TEMP/work"
+          for run in a b; do
+            rm -rf "$work"
+            uv run --project atlas --no-sync python atlas/tests/invented.py "$work"
+            uv run --project atlas --no-sync python -m atlas.build gather "$work/gather.toml"
+            cargo run --locked --release -p atlas-build -- precompute "$work/snapshot"
+            uv run --project atlas --no-sync python -m atlas.build seal "$work/snapshot"
+            uv run --project atlas --no-sync python -m atlas.build pack "$work/snapshot" "$work/release"
+            (cd "$work/inputs/export" && sha256sum *) > "$RUNNER_TEMP/$run-export.sha256"
+            (cd "$work/snapshot" && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$RUNNER_TEMP/$run-snapshot.sha256"
+            (cd "$work/release" && sha256sum *) > "$RUNNER_TEMP/$run-release.sha256"
+          done
+          for what in export snapshot release; do diff "$RUNNER_TEMP/a-$what.sha256" "$RUNNER_TEMP/b-$what.sha256"; done
+          echo "the same inputs gave the same export, snapshot and release, byte for byte"
