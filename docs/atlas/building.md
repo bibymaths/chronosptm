@@ -85,7 +85,7 @@ library.
 
 ```bash
 bash scripts/build-atlas-wasm.sh
-bash atlas/web/scripts/build-ptmcurve-wasm.sh ~/atlas-work/ptmcurve
+PTMCURVE_REPO=~/atlas-work/ptmcurve bash atlas/web/scripts/build-ptmcurve-wasm.sh
 cd atlas/web && npm ci && npm run snapshot -- ~/atlas-work/atlas-YYYY-MM-DD && npm run build && npm run preview
 ```
 
