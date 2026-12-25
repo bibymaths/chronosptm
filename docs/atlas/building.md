@@ -117,3 +117,15 @@ one-line file. A manual run of the workflow takes a release name too.
 | site | `cd atlas/web && npm test && npm run test:e2e` |
 
 CI (`.github/workflows/atlas.yml`) runs them on invented inputs only (`atlas/tests/invented.py`).
+
+The browser tests run six Playwright projects, `<browser>-isolated` (the server sends COOP and COEP) and
+`<browser>-plain` (the service worker adds isolation), for Chromium, Firefox and WebKit:
+`ATLAS_SECRET_NAMES=<demo>/secret_names.json npx playwright test`. Nothing is retried. Two notes:
+
+- Firefox 159's content process can crash (SIGSEGV) during the accessibility check once a Playwright `expect` has run
+  on the page; the accessibility tests therefore open their page with `locator.waitFor` and `waitForFunction`.
+- WebKit needs libmanette, libbacktrace and libhidapi-hidraw. `npx playwright install --with-deps webkit` installs
+  them; without root, `PW_WEBKIT_EXECUTABLE` may name a launcher script that loads them from another folder.
+
+`node scripts/measure.mjs --curves 100000` (in `atlas/web`) measures first paint, one site page, the similarity over
+every curve and a posterior update on a scaled invented snapshot, in each browser, isolated and plain.

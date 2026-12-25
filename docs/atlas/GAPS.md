@@ -45,6 +45,23 @@ mixed with the others, and each such panel states its method, and any assumption
 | read Parquet inside DuckDB | this DuckDB-WASM build loads its Parquet reader from DuckDB's extension server, another origin the site never contacts. The SQL page gives DuckDB each table read by the site's own checked reader, in memory, as Arrow: whole numbers as DOUBLE (exact to 2^53), bytes as hex text, nested values as JSON text, dates as ISO text. A self-hosted, pinned extension would remove this copy |
 | refit a ptmcurve curve | the Source page recomputes ptmcurve's own posterior (its v0.6.0 module) at the length scale chosen, every other hyperparameter held as fitted. Without ptmcurve's likelihood profile the control spans the fitted value ÷ 32 to × 32, a range the atlas chose, and the page says so |
 | limit the offline caches | the service worker's cache and the OPFS cache keep checked files by sha256 until the browser evicts them; there is no size cap |
+| units of KinOpt and TFOpt values | the bundles state none, so contributions and estimates are labelled "unit not stated" |
+| residuals in the viewer's own panels | the copied phoskintime-vis panels draw from the bundle's own tables, so their residuals are against the bundle's observed values, which can differ from the public export; the atlas's residuals against the export are a separate, labelled section |
+
+## Licence notices the site cannot give in full
+
+The build writes `THIRD_PARTY-LICENSES.txt` into the site (linked from About and every page's footer): the licences of
+the repositories it copies from, the SIL OFL 1.1 of its font, every npm package it bundles with that package's licence
+text, and the Rust crates compiled into ptmcurve's module. A bundled npm package without a licence, or with one outside
+MIT, BSD, ISC, Apache-2.0, 0BSD, OFL-1.1, Unlicense and Zlib, fails the build. (Zlib is allowed for pako, which jspdf
+uses for PNG.) What remains:
+
+| gap | what the file says instead |
+|---|---|
+| DuckDB-WASM's npm package ships no licence file | the LICENSE of the duckdb-wasm and duckdb repositories, read from their main branches on 2026-12-25 and marked so, not from the commit the module was built from |
+| the third-party libraries compiled into DuckDB (its `third_party/`) | not reproduced; closing this needs DuckDB's notices at the commit the module was built from |
+| eleven Rust crates in ptmcurve's module ship no licence file (argmin, argmin-math, equator, faer-traits, six nano-gemm crates, pulp-wasm-simd-flag) | their licence as their Cargo.toml states it; there is no text or copyright line to reproduce |
+| faer contains code derived from Eigen under MPL-2.0 | the notice faer ships is reproduced; the source is faer's published crate. The crate list is regenerated with `node scripts/rust-licenses.mjs` when the ptmcurve tag changes |
 
 ## Not computed (it would be new science)
 
