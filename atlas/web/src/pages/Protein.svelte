@@ -32,7 +32,7 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a> › protein</nav>
   <header class="page-head">
     <h1>{d.gene ?? acc}</h1>
-    <span class="sub">UniProt <code>{acc}</code>{#if d.isKinase} · <a href={href('kinase', acc)}>as a kinase</a>{/if}{#if d.isTf} · <a href={href('tf', acc)}>as a TF</a>{/if}{#if d.inNetwork} · <a href={href('network', acc)}>network</a>{/if}</span>
+    <span class="sub">UniProt <code>{acc}</code> {#if d.isKinase}· <a href={href('kinase', acc)}>as a kinase</a>{/if} {#if d.isTf}· <a href={href('tf', acc)}>as a TF</a>{/if} {#if d.inNetwork}· <a href={href('network', acc)}>network</a>{/if}</span>
   </header>
   {#if !d.known}<p class="empty">{acc} is not in this snapshot.</p>{/if}
   {#if d.sites.length}

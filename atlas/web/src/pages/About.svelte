@@ -46,7 +46,7 @@
 </section>
 <section class="block">
   <h2>Viewers</h2>
-  <ul>{#each viewers as [k, v] (k)}<li><b>{k.replaceAll('_', '-')}</b> {v.version ?? ''} (commit <code>{v.commit ?? 'not stated'}</code>){#if v.demo} · demo <a href={v.demo} rel="noopener noreferrer" target="_blank">{v.demo}</a>{/if}{#if v.repository} · <a href={v.repository} rel="noopener noreferrer" target="_blank">source</a>{/if}</li>{/each}</ul>
+  <ul>{#each viewers as [k, v] (k)}<li><b>{k.replaceAll('_', '-')}</b> {v.version ?? ''} (commit <code>{v.commit ?? 'not stated'}</code>) {#if v.demo}· demo <a href={v.demo} rel="noopener noreferrer" target="_blank">{v.demo}</a>{/if} {#if v.repository}· <a href={v.repository} rel="noopener noreferrer" target="_blank">source</a>{/if}</li>{/each}</ul>
   <p class="lede">These links leave the atlas; the atlas itself loads nothing from them.</p>
 </section>
 <section class="block">

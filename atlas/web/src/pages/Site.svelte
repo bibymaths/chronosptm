@@ -25,7 +25,7 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a> › {#if d.ent?.protein}<a href={href('protein', d.ent.protein)}>{d.ent.gene ?? d.ent.protein}</a> › {/if}site</nav>
   <header class="page-head">
     <h1>{d.ent?.gene ? `${d.ent.gene} ` : ''}{parts ? `${parts.residue}${parts.position} ${parts.ptm}` : id}</h1>
-    <span class="sub"><code>{id}</code>{#if d.ent?.uniprot_id} · UniProt <a href={href('protein', d.ent.uniprot_id)}>{d.ent.uniprot_id}</a>{/if}{#if d.inNetwork} · <a href={href('network', id)}>network</a>{/if}</span>
+    <span class="sub"><code>{id}</code> {#if d.ent?.uniprot_id}· UniProt <a href={href('protein', d.ent.uniprot_id)}>{d.ent.uniprot_id}</a>{/if} {#if d.inNetwork}· <a href={href('network', id)}>network</a>{/if}</span>
   </header>
   {#if !d.ent}
     <p class="empty">{id} is not an entity of this snapshot’s public export.</p>

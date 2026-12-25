@@ -57,9 +57,9 @@
     <h1>Network around {id}</h1>
     <span class="sub">
       <a href={href('network', id, { hops: 1 })} aria-current={hops === 1 ? 'page' : undefined}>1 hop</a> · <a href={href('network', id, { hops: 2 })} aria-current={hops === 2 ? 'page' : undefined}>2 hops</a>
-      {#if d.measured.has(id)} · <a href={/-[A-Z]-\d+-/.test(id) ? href('site', id) : href('protein', id)}>its measured values</a>{/if}
-      {#if d.sub.some((e) => e.source_id === id && e.edge_type === 'enzyme->site')} · <a href={href('kinase', id)}>as a kinase</a>{/if}
-      {#if d.sub.some((e) => e.source_id === id && e.edge_type === 'tf->gene')} · <a href={href('tf', id)}>as a TF</a>{/if}
+      {#if d.measured.has(id)}· <a href={/-[A-Z]-\d+-/.test(id) ? href('site', id) : href('protein', id)}>its measured values</a>{/if}
+      {#if d.sub.some((e) => e.source_id === id && e.edge_type === 'enzyme->site')}· <a href={href('kinase', id)}>as a kinase</a>{/if}
+      {#if d.sub.some((e) => e.source_id === id && e.edge_type === 'tf->gene')}· <a href={href('tf', id)}>as a TF</a>{/if}
     </span>
   </header>
   {#if !d.known && !d.sub.length}

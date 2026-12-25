@@ -57,7 +57,7 @@
   {:else}
     {@const s = d.src}
     {@const Po = s.posterior}
-    <header class="page-head"><h1>{s.key}</h1><span class="sub">ptmcurve {s.ptmcurve_version ?? ''} · {s.origin === 'gallery' ? 'a ptmcurve gallery page' : 'from a ptmcurve bundle'}{#if s.study_key} · study <a href={href('study', s.study_key)}>{s.study_key}</a>{/if}</span></header>
+    <header class="page-head"><h1>{s.key}</h1><span class="sub">ptmcurve {s.ptmcurve_version ?? ''} · {s.origin === 'gallery' ? 'a ptmcurve gallery page' : 'from a ptmcurve bundle'} {#if s.study_key}· study <a href={href('study', s.study_key)}>{s.study_key}</a>{/if}</span></header>
     {#if d.standalone}<p class="warn">This source stands alone: its ids are not joined to this snapshot’s studies, so it links to no site page.</p>{/if}
     <div class="box">
       <dl class="kv">

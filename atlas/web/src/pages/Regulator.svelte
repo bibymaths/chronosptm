@@ -19,7 +19,7 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a> › {kind === 'kinase' ? 'kinase' : 'transcription factor'}</nav>
   <header class="page-head">
     <h1>{d.gene ?? id} <span class="sub">{kind === 'kinase' ? 'kinase' : 'transcription factor'}</span></h1>
-    <span class="sub"><code>{id}</code>{#if d.measured} · <a href={href('protein', id)}>its own measured values</a>{/if}{#if d.inNetwork} · <a href={href('network', id)}>network</a>{/if}</span>
+    <span class="sub"><code>{id}</code> {#if d.measured}· <a href={href('protein', id)}>its own measured values</a>{/if} {#if d.inNetwork}· <a href={href('network', id)}>network</a>{/if}</span>
   </header>
   <section class="block"><h2>{kind === 'kinase' ? 'Target sites' : 'Target genes'} (network)</h2><RegulatorsTable {atlas} ids={[id]} direction="out" /></section>
   {#if kind === 'kinase'}
