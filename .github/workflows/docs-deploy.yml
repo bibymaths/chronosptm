@@ -1,24 +1,112 @@
-# Builds and deploys the documentation to GitHub Pages. Both jobs skip themselves until Pages is enabled for the repository.
+# Builds and deploys the documentation to GitHub Pages, with the atlas under /atlas/ when an atlas release is named.
+# Every job skips itself until Pages is enabled for the repository.
+#
+# The atlas (docs/atlas/building.md) is built only from the files of a GitHub release named atlas-YYYY-MM-DD: the
+# release that was just published, the one given to a manual run, or the one named in atlas/RELEASE on main. Every
+# sha256 is checked (the release's SHA256SUMS, then every file against the snapshot's atlas.json) before anything is
+# built; a failed check stops the deploy. Without a named release only the documentation is deployed, as before.
 name: docs-deploy
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      atlas_release:
+        description: "atlas release to deploy (atlas-YYYY-MM-DD); empty: the one named in atlas/RELEASE, if any"
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  atlas-release:
+    name: atlas-release
+    if: github.event.repository.has_pages && (github.event_name != 'release' || startsWith(github.event.release.tag_name, 'atlas-'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.atlas_release }}
+        run: |
+          tag=""
+          if [ "$EVENT" = "release" ]; then tag="$RELEASE_TAG"
+          elif [ -n "$INPUT_TAG" ]; then tag="$INPUT_TAG"
+          elif [ -f atlas/RELEASE ]; then tag="$(tr -d '[:space:]' < atlas/RELEASE)"
+          fi
+          if [ -n "$tag" ] && ! printf '%s' "$tag" | grep -Eq '^atlas-[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            echo "::error::$tag is not an atlas release name (atlas-YYYY-MM-DD)"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "atlas release: ${tag:-none (documentation only)}"
+
+  atlas:
+    name: build-atlas
+    needs: atlas-release
+    if: needs.atlas-release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.atlas-release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - name: Download the release and check every sha256
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release" && sha256sum --strict -c SHA256SUMS
+          tar -xzf "$TAG.tar.gz"
+          python3 -I "$GITHUB_WORKSPACE/atlas/build/verify.py" "$TAG"
+          test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["snapshot"])' "$TAG/atlas.json")" = "$TAG"
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+        with: { toolchain: "1.100.1", targets: wasm32-unknown-unknown }
+      - name: Build the WebAssembly modules (atlas-core; ptmcurve's posterior from its v0.6.0 tag)
+        run: |
+          bash scripts/build-atlas-wasm.sh
+          git clone --quiet --depth 1 --branch v0.6.0 https://github.com/bibymaths/ptmcurve "$RUNNER_TEMP/ptmcurve"
+          test "$(git -C "$RUNNER_TEMP/ptmcurve" rev-parse HEAD)" = "fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e"
+          PTMCURVE_REPO="$RUNNER_TEMP/ptmcurve" bash atlas/web/scripts/build-ptmcurve-wasm.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: { node-version: "26", cache: npm, cache-dependency-path: atlas/web/package-lock.json }
+      - name: Build the site with the snapshot
+        working-directory: atlas/web
+        run: |
+          npm ci
+          npm run snapshot -- "$RUNNER_TEMP/release/$TAG"
+          npm run build
+      - name: Size (warning over 500 MB, refused over 900 MB)
+        run: |
+          bytes=$(du -sb atlas/web/dist | cut -f1)
+          echo "atlas site: $bytes bytes"
+          if [ "$bytes" -gt 943718400 ]; then echo "::error::the atlas site is over 900 MB"; exit 1; fi
+          if [ "$bytes" -gt 524288000 ]; then echo "::warning::the atlas site is over 500 MB"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: atlas-site, path: atlas/web/dist, if-no-files-found: error, retention-days: 1 }
+
   build:
     name: build-site
-    if: github.event.repository.has_pages
+    needs: [atlas-release, atlas]
+    if: >-
+      always() && github.event.repository.has_pages && needs.atlas-release.result == 'success' &&
+      (needs.atlas.result == 'success' || needs.atlas.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uv run --locked --only-group docs --python 3.14 zensical build --strict
+      - if: needs.atlas.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: atlas-site, path: site/atlas }
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with: { path: site }
   deploy:
