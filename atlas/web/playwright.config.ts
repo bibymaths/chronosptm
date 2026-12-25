@@ -32,6 +32,10 @@ export default defineConfig({
     modes.map(({ mode, port, query }) => ({
       name: `${name}-${mode}`,
       metadata: { mode, query },
+      // Firefox 159's content process now and then exits on SIGSEGV while axe walks a page ("process N exited on
+      // signal 11", the test then fails with "Page crashed"); also with its sandbox disabled. One retry, in a new
+      // context; Playwright reports such a test as flaky, never as passed.
+      ...(name === 'firefox' ? { retries: 1 } : {}),
       use: {
         ...device,
         viewport: { width: 1360, height: 900 },
