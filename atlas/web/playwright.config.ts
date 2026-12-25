@@ -25,7 +25,7 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,  // a flaky test fails: nothing is retried, in CI or locally
   reporter: process.env.CI ? [['list'], ['github']] : [['list']],
   use: { viewport: { width: 1360, height: 900 }, acceptDownloads: true, trace: 'retain-on-failure' },
   projects: browsers.flatMap(([name, device]) =>

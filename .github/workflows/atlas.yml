@@ -91,11 +91,11 @@ jobs:
           PTMCURVE_REPO="$RUNNER_TEMP/ptmcurve" bash atlas/web/scripts/build-ptmcurve-wasm.sh
       - name: Unit tests, checks and build
         working-directory: atlas/web
-        env: { PTMCURVE_COMMITTED_WASM: "${{ runner.temp }}/ptmcurve/src/plot/posterior.wasm" }
         run: |
           npm ci
           npm run snapshot -- "$RUNNER_TEMP/invented/snapshot"
           npm run check
+          npm run lint
           npm test
           npm run build
       - name: Playwright, isolated and not
