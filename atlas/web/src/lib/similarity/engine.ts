@@ -68,7 +68,7 @@ export async function loadEngine(data: SimilarityData, opts: { workers: boolean;
   if (opts.workers && size >= 2) {
     try {
       const pool = new WorkerPool(size, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }))
-      await pool.broadcast({ type: 'init', bytes, isa, isaCode: code })
+      await pool.broadcast({ type: 'init', module: core.module, isa, isaCode: code })
       distancer = new WorkerDistancer(pool, opts.shared, `${isa}${code !== core.isaCode ? ` (kernels ${code})` : ''}`)
     } catch (e) {
       notes.push(`Workers could not start (${(e as Error).message}); the search runs on this page’s thread.`)

@@ -120,7 +120,7 @@ CI (`.github/workflows/atlas.yml`) runs them on invented inputs only (`atlas/tes
 
 The browser tests run six Playwright projects, `<browser>-isolated` (the server sends COOP and COEP) and
 `<browser>-plain` (the service worker adds isolation), for Chromium, Firefox and WebKit:
-`ATLAS_SECRET_NAMES=<demo>/secret_names.json npx playwright test`. Nothing is retried. Two notes:
+`ATLAS_NON_PUBLIC_NAMES=<demo>/non_public_names.json npx playwright test`. Nothing is retried. Two notes:
 
 - Firefox 159's content process can crash (SIGSEGV) during the accessibility check once a Playwright `expect` has run
   on the page; the accessibility tests therefore open their page with `locator.waitFor` and `waitForFunction`.

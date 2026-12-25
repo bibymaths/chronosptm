@@ -76,3 +76,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
+        with:
+          # GHSA-rr9w-vmjp-9cg9: Pillow <= 13.0.0, ImageMath divide/modulo on crafted TIFFs; no patched release yet
+          # (2026-12-25). Pillow is in atlas/uv.lock only through matplotlib (phoskintime-models); the atlas never
+          # calls ImageMath or opens an image. Remove this line once Pillow ships a fix.
+          allow-ghsas: GHSA-rr9w-vmjp-9cg9

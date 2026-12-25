@@ -1,4 +1,4 @@
-// The built site over the demo snapshot (invented data): every page type, the link crawl, secrets, a tampered file,
+// The built site over the demo snapshot (invented data): every page type, the link crawl, non-public names, a tampered file,
 // offline use, accessibility, the posterior slider, similarity parity with the precomputed top-k, SQL and exports.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -63,7 +63,7 @@ test('internal links all resolve (crawl)', async ({ page, go }) => {
   test.setTimeout(600_000)
   const seen = new Set<string>()
   const queue = ['/']
-  const secrets = secretNames()
+  const withheld = nonPublicNames()
   while (queue.length && seen.size < 90) {
     const route = queue.shift()!
     if (seen.has(route)) continue
@@ -73,7 +73,7 @@ test('internal links all resolve (crawl)', async ({ page, go }) => {
     await clean(page)
     await oneScroller(page)
     const text = await page.locator('body').innerText()
-    for (const s of secrets) expect(text.includes(s), `secret name ${s} on ${route}`).toBe(false)
+    for (const s of withheld) expect(text.includes(s), `non-public name ${s} on ${route}`).toBe(false)
     const hrefs = await page.locator('a[href^="#/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.slice(1)))
     for (const h of hrefs) if (!seen.has(h) && !queue.includes(h)) queue.push(h)
   }
@@ -102,16 +102,16 @@ test('the third-party licences are served, and linked from About and from every 
   await expect(page.getByTestId('site-footer').getByRole('link', { name: 'Third-party licences' })).toHaveAttribute('href', './THIRD_PARTY-LICENSES.txt')
 })
 
-function secretNames(): string[] {
-  const p = process.env.ATLAS_SECRET_NAMES
-  if (!p || !existsSync(p)) throw new Error('set ATLAS_SECRET_NAMES to the demo snapshot’s secret_names.json (atlas/tests/invented.py writes it)')
+function nonPublicNames(): string[] {
+  const p = process.env.ATLAS_NON_PUBLIC_NAMES
+  if (!p || !existsSync(p)) throw new Error('set ATLAS_NON_PUBLIC_NAMES to the demo snapshot’s non_public_names.json (atlas/tests/invented.py writes it)')
   return JSON.parse(readFileSync(p, 'utf8')) as string[]
 }
 
-test('no secret name in dist/', async ({ browserName }, info) => {
+test('no non-public name in dist/', async ({ browserName }, info) => {
   void browserName
   test.skip(info.project.name !== 'chromium-isolated', 'a file scan: once is enough')
-  const names = secretNames().map((s) => Buffer.from(s))
+  const names = nonPublicNames().map((s) => Buffer.from(s))
   const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]))
   const hits: string[] = []
   for (const f of walk('dist')) {

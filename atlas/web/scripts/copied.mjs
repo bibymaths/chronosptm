@@ -83,7 +83,7 @@ const built = [
   ['public/wasm/ptmcurve/ptmcurve-scalar.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh)', 'ptmcurve:crates/ptmcurve-wasm (source tree of the tag)'],
   ['public/wasm/ptmcurve/ptmcurve-simd128.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh)', 'ptmcurve:crates/ptmcurve-wasm (source tree of the tag, +simd128)'],
 ]
-const esc = (s) => String(s).replace(/\|/g, '\\|')
+const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|')   // a Markdown table cell: backslash first, then the pipe
 const line = (r) => `| ${esc(r.here)} | ${esc(r.origin)} | ${esc(r.tag)} | ${esc(r.licence)} | ${esc(r.changed)} |`
 const out = `# Copied and adapted files
 

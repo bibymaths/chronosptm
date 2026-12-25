@@ -109,7 +109,7 @@ jobs:
           echo "the site built to the same bytes twice ($(wc -l < "$RUNNER_TEMP/dist-a.sha256") files)"
       - name: Playwright, isolated and not
         working-directory: atlas/web
-        env: { ATLAS_SECRET_NAMES: "${{ runner.temp }}/invented/secret_names.json" }
+        env: { ATLAS_NON_PUBLIC_NAMES: "${{ runner.temp }}/invented/non_public_names.json" }
         run: |
           npx playwright install --with-deps ${{ matrix.browser }}
           npx playwright test --project="${{ matrix.browser }}-isolated" --project="${{ matrix.browser }}-plain"

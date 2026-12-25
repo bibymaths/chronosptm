@@ -63,19 +63,20 @@ export class AtlasCore {
   private constructor(
     readonly x: Exports,
     readonly isa: Isa,
+    readonly module: WebAssembly.Module,
   ) {}
 
+  /** Compiles bytes that wasmBytes has already checked against wasm/manifest.json. Only the page compiles: a worker
+   *  is sent the compiled module (fromModule), never bytes. */
   static async create(bytes: Uint8Array, isa: Isa): Promise<AtlasCore> {
-    const mod = await WebAssembly.compile(bytes as BufferSource)
-    const inst = await WebAssembly.instantiate(mod, {})
-    const x = inst.exports as unknown as Exports
-    if (x.atlas_abi_version() !== 1) throw new Error(`atlas-core ABI ${x.atlas_abi_version()}, expected 1`)
-    return new AtlasCore(x, isa)
+    return AtlasCore.fromModule(await WebAssembly.compile(bytes as BufferSource), isa)
   }
 
   static fromModule(mod: WebAssembly.Module, isa: Isa): AtlasCore {
+    if (!(mod instanceof WebAssembly.Module)) throw new Error('atlas-core: not a compiled WebAssembly module')
     const x = new WebAssembly.Instance(mod, {}).exports as unknown as Exports
-    return new AtlasCore(x, isa)
+    if (x.atlas_abi_version() !== 1) throw new Error(`atlas-core ABI ${x.atlas_abi_version()}, expected 1`)
+    return new AtlasCore(x, isa, mod)
   }
 
   /** run the kernels of another instruction set of this module (0 scalar, 3 simd128, 4 relaxed) */

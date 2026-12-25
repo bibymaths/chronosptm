@@ -28,7 +28,7 @@ SECOND = "Synthetic2026_atlas_second"
 CLOSED = "Synthetic2026_atlas_closed"
 UNSTATED = "Synthetic2026_atlas_unstated"
 # names that must never appear in a snapshot or a built site: the tests search every byte for them
-SECRET_NAMES = (CLOSED, UNSTATED, "GENECLOSED", "GENEUNSTATED", "Q9ZZC1", "Q9ZZU1", "run-closed-1", "run-unstated-1",
+NON_PUBLIC_NAMES = (CLOSED, UNSTATED, "GENECLOSED", "GENEUNSTATED", "Q9ZZC1", "Q9ZZU1", "run-closed-1", "run-unstated-1",
                 "network-blocked", "forge-closed")
 
 # accessions of the two synthetic bundles (P10001, P10002, T10001 from PhosKinTime's synthetic study; Z9ZZ… from
@@ -363,7 +363,7 @@ def make(out: Path, snapshot: str = "atlas-2026-01-01") -> Path:
                 f'sha256 = "{sha256(page)}"\nexclude = "an invented reason to leave it out"\n')
     rest = (Path(__file__).resolve().parents[1] / "sources.toml").read_text().split("[ptmweave]", 1)[1]
     (out / "sources.toml").write_text(sources + "\n[ptmweave]" + rest)
-    (out / "secret_names.json").write_text(json.dumps(list(SECRET_NAMES)) + "\n")   # for the site's tests
+    (out / "non_public_names.json").write_text(json.dumps(list(NON_PUBLIC_NAMES)) + "\n")   # for the site's tests
     config = out / "gather.toml"
     config.write_text(f'''# invented inputs for the atlas tests (atlas/tests/invented.py)
 snapshot = "{snapshot}"

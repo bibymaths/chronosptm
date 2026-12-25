@@ -61,7 +61,7 @@ def test_nothing_that_is_not_public_reaches_the_snapshot(snapshot):
     for path in snapshot.rglob("*"):
         if path.is_file():
             data = path.read_bytes()
-            for name in invented.SECRET_NAMES:
+            for name in invented.NON_PUBLIC_NAMES:
                 assert name.encode() not in data, f"{name} in {path.relative_to(snapshot)}"
     assert {s["study_key"] for s in rows(snapshot / "export" / "studies.parquet")} == {invented.OPEN,
                                                                                       invented.SECOND}
@@ -159,7 +159,7 @@ def test_an_out_of_date_registry_index_keeps_its_runs_out_by_name(inputs, tmp_pa
     assert json.loads((out / "runs" / "runs.json").read_text())["runs"] == []
     failed = {j["item"]: j["reason"] for j in atlas(out)["joins"] if j["section"] == "runs"}
     assert "out of date" in failed["run-open-1"] and "out of date" in failed["run-open-2"]
-    assert all(name.encode() not in (out / "atlas.json").read_bytes() for name in invented.SECRET_NAMES)
+    assert all(name.encode() not in (out / "atlas.json").read_bytes() for name in invented.NON_PUBLIC_NAMES)
 
 
 def test_a_non_empty_output_folder_is_refused(inputs, tmp_path):
