@@ -1,0 +1,10 @@
+node_modules/
+dist/
+public/data/
+public/wasm/
+test-results/
+playwright-report/
+src/vendor/pkv/lib/contracts/generated/
+measurements/raw/
+*.log
+wasm-ref/

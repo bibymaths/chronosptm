@@ -1,0 +1,836 @@
+{
+ "comment": "Files copied verbatim from released tags (git show <commit>:<path>) by scripts/vendor.mjs, each with a header naming its origin. scripts/copied.mjs compares every listed file (header removed) with its origin and writes COPIED.md.",
+ "sources": [
+  {
+   "name": "phoskintime-vis",
+   "repo": "~/Documents/phoskintime-vis",
+   "url": "https://github.com/BioVisForge/phoskintime-vis",
+   "tag": "v0.6.0",
+   "commit": "e6263a3b8163899a9e857c7a75c7bf3b79773404",
+   "licence": "BSD-3-Clause",
+   "copyright": "\u00a9 2026 BioVisForge",
+   "files": [
+    {
+     "from": "src/app.css",
+     "to": "src/vendor/pkv/app.css"
+    },
+    {
+     "from": "src/assets/fonts/PKVSans-Bold.ttf",
+     "to": "src/vendor/pkv/assets/fonts/PKVSans-Bold.ttf"
+    },
+    {
+     "from": "src/assets/fonts/PKVSans-Regular.ttf",
+     "to": "src/vendor/pkv/assets/fonts/PKVSans-Regular.ttf"
+    },
+    {
+     "from": "src/lib/compare/Section.svelte",
+     "to": "src/vendor/pkv/lib/compare/Section.svelte"
+    },
+    {
+     "from": "src/lib/compare/report.ts",
+     "to": "src/vendor/pkv/lib/compare/report.ts"
+    },
+    {
+     "from": "src/lib/contracts/adapters/index.ts",
+     "to": "src/vendor/pkv/lib/contracts/adapters/index.ts"
+    },
+    {
+     "from": "src/lib/contracts/adapters/types.ts",
+     "to": "src/vendor/pkv/lib/contracts/adapters/types.ts"
+    },
+    {
+     "from": "src/lib/contracts/adapters/v1.ts",
+     "to": "src/vendor/pkv/lib/contracts/adapters/v1.ts"
+    },
+    {
+     "from": "src/lib/contracts/index.ts",
+     "to": "src/vendor/pkv/lib/contracts/index.ts"
+    },
+    {
+     "from": "src/lib/contracts/tables.ts",
+     "to": "src/vendor/pkv/lib/contracts/tables.ts"
+    },
+    {
+     "from": "src/lib/contracts/version.ts",
+     "to": "src/vendor/pkv/lib/contracts/version.ts"
+    },
+    {
+     "from": "src/lib/derive/bounds.ts",
+     "to": "src/vendor/pkv/lib/derive/bounds.ts"
+    },
+    {
+     "from": "src/lib/derive/compare.ts",
+     "to": "src/vendor/pkv/lib/derive/compare.ts"
+    },
+    {
+     "from": "src/lib/derive/contributions.ts",
+     "to": "src/vendor/pkv/lib/derive/contributions.ts"
+    },
+    {
+     "from": "src/lib/derive/identifiability.ts",
+     "to": "src/vendor/pkv/lib/derive/identifiability.ts"
+    },
+    {
+     "from": "src/lib/derive/kinase.ts",
+     "to": "src/vendor/pkv/lib/derive/kinase.ts"
+    },
+    {
+     "from": "src/lib/derive/network.ts",
+     "to": "src/vendor/pkv/lib/derive/network.ts"
+    },
+    {
+     "from": "src/lib/derive/raw.ts",
+     "to": "src/vendor/pkv/lib/derive/raw.ts"
+    },
+    {
+     "from": "src/lib/derive/roles.ts",
+     "to": "src/vendor/pkv/lib/derive/roles.ts"
+    },
+    {
+     "from": "src/lib/derive/sites.ts",
+     "to": "src/vendor/pkv/lib/derive/sites.ts"
+    },
+    {
+     "from": "src/lib/derive/starts.ts",
+     "to": "src/vendor/pkv/lib/derive/starts.ts"
+    },
+    {
+     "from": "src/lib/derive/trajectories.ts",
+     "to": "src/vendor/pkv/lib/derive/trajectories.ts"
+    },
+    {
+     "from": "src/lib/export/ExportDialog.svelte",
+     "to": "src/vendor/pkv/lib/export/ExportDialog.svelte"
+    },
+    {
+     "from": "src/lib/export/ExportHost.svelte",
+     "to": "src/vendor/pkv/lib/export/ExportHost.svelte"
+    },
+    {
+     "from": "src/lib/export/TikzPaper.svelte",
+     "to": "src/vendor/pkv/lib/export/TikzPaper.svelte"
+    },
+    {
+     "from": "src/lib/export/actions.ts",
+     "to": "src/vendor/pkv/lib/export/actions.ts"
+    },
+    {
+     "from": "src/lib/export/compose.ts",
+     "to": "src/vendor/pkv/lib/export/compose.ts"
+    },
+    {
+     "from": "src/lib/export/empty.ts",
+     "to": "src/vendor/pkv/lib/export/empty.ts"
+    },
+    {
+     "from": "src/lib/export/figure.ts",
+     "to": "src/vendor/pkv/lib/export/figure.ts"
+    },
+    {
+     "from": "src/lib/export/fonts.ts",
+     "to": "src/vendor/pkv/lib/export/fonts.ts"
+    },
+    {
+     "from": "src/lib/export/formats.ts",
+     "to": "src/vendor/pkv/lib/export/formats.ts"
+    },
+    {
+     "from": "src/lib/export/png.ts",
+     "to": "src/vendor/pkv/lib/export/png.ts"
+    },
+    {
+     "from": "src/lib/export/render.ts",
+     "to": "src/vendor/pkv/lib/export/render.ts"
+    },
+    {
+     "from": "src/lib/export/settings.ts",
+     "to": "src/vendor/pkv/lib/export/settings.ts"
+    },
+    {
+     "from": "src/lib/io/npy.ts",
+     "to": "src/vendor/pkv/lib/io/npy.ts"
+    },
+    {
+     "from": "src/lib/io/parquet.ts",
+     "to": "src/vendor/pkv/lib/io/parquet.ts"
+    },
+    {
+     "from": "src/lib/io/sha256.ts",
+     "to": "src/vendor/pkv/lib/io/sha256.ts"
+    },
+    {
+     "from": "src/lib/model/bundle.ts",
+     "to": "src/vendor/pkv/lib/model/bundle.ts"
+    },
+    {
+     "from": "src/lib/model/check.ts",
+     "to": "src/vendor/pkv/lib/model/check.ts"
+    },
+    {
+     "from": "src/lib/model/commit.ts",
+     "to": "src/vendor/pkv/lib/model/commit.ts"
+    },
+    {
+     "from": "src/lib/model/provenance.ts",
+     "to": "src/vendor/pkv/lib/model/provenance.ts"
+    },
+    {
+     "from": "src/lib/model/study.ts",
+     "to": "src/vendor/pkv/lib/model/study.ts"
+    },
+    {
+     "from": "src/lib/model/types.ts",
+     "to": "src/vendor/pkv/lib/model/types.ts"
+    },
+    {
+     "from": "src/lib/panels/Loading.svelte",
+     "to": "src/vendor/pkv/lib/panels/Loading.svelte"
+    },
+    {
+     "from": "src/lib/panels/PanelCard.svelte",
+     "to": "src/vendor/pkv/lib/panels/PanelCard.svelte"
+    },
+    {
+     "from": "src/lib/panels/availability.ts",
+     "to": "src/vendor/pkv/lib/panels/availability.ts"
+    },
+    {
+     "from": "src/lib/panels/common.ts",
+     "to": "src/vendor/pkv/lib/panels/common.ts"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/AllTrajectories.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/AllTrajectories.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Contributions.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Contributions.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Convergence.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Convergence.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Gof.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Gof.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Identifiability.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Identifiability.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Insights.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Insights.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Kinase.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Kinase.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Matrices.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Matrices.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Multistart.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Multistart.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/ParamCorr.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/ParamCorr.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/ParamDist.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/ParamDist.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/ParamParallel.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/ParamParallel.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Pareto.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Pareto.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/PosteriorCi.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/PosteriorCi.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/PosteriorDensity.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/PosteriorDensity.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/PosteriorPlot.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/PosteriorPlot.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/PosteriorPredictive.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/PosteriorPredictive.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/PosteriorRidge.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/PosteriorRidge.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/PosteriorTrace.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/PosteriorTrace.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Profile.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Profile.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Residuals.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Residuals.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Sensitivity.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Sensitivity.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/SiteNetwork.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/SiteNetwork.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/StartSpread.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/StartSpread.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Starts.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Starts.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/Steady.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/Steady.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/TimeSeries.svelte",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/TimeSeries.svelte"
+    },
+    {
+     "from": "src/lib/panels/networkmodel/posterior.ts",
+     "to": "src/vendor/pkv/lib/panels/networkmodel/posterior.ts"
+    },
+    {
+     "from": "src/lib/panels/protwise/Embedding.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Embedding.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Gof.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Gof.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Kl.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Kl.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Knockouts.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Knockouts.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/ModelFit.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/ModelFit.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Parallel.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Parallel.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/ParamPairs.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/ParamPairs.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Pca.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Pca.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Perturbations.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Perturbations.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/PhaseSpace.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/PhaseSpace.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Profiles.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Profiles.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/RegMse.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/RegMse.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Sensitivity.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Sensitivity.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/TimeStateGrid.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/TimeStateGrid.svelte"
+    },
+    {
+     "from": "src/lib/panels/protwise/Tsne.svelte",
+     "to": "src/vendor/pkv/lib/panels/protwise/Tsne.svelte"
+    },
+    {
+     "from": "src/lib/panels/registry.ts",
+     "to": "src/vendor/pkv/lib/panels/registry.ts"
+    },
+    {
+     "from": "src/lib/panels/shared/Coverage.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/Coverage.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/FastLines.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/FastLines.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/Gof.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/Gof.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/Heatmap.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/Heatmap.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/ResidualDiag.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/ResidualDiag.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/ResidualTime.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/ResidualTime.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/Ridgeline.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/Ridgeline.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/Selection.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/Selection.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/Sensitivity.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/Sensitivity.svelte"
+    },
+    {
+     "from": "src/lib/panels/shared/SiteFit.svelte",
+     "to": "src/vendor/pkv/lib/panels/shared/SiteFit.svelte"
+    },
+    {
+     "from": "src/lib/panels/types.ts",
+     "to": "src/vendor/pkv/lib/panels/types.ts"
+    },
+    {
+     "from": "src/lib/perf/spans.ts",
+     "to": "src/vendor/pkv/lib/perf/spans.ts"
+    },
+    {
+     "from": "src/lib/plot/AreaY.svelte",
+     "to": "src/vendor/pkv/lib/plot/AreaY.svelte"
+    },
+    {
+     "from": "src/lib/plot/BarX.svelte",
+     "to": "src/vendor/pkv/lib/plot/BarX.svelte"
+    },
+    {
+     "from": "src/lib/plot/BoxY.svelte",
+     "to": "src/vendor/pkv/lib/plot/BoxY.svelte"
+    },
+    {
+     "from": "src/lib/plot/Brush.svelte",
+     "to": "src/vendor/pkv/lib/plot/Brush.svelte"
+    },
+    {
+     "from": "src/lib/plot/Cell.svelte",
+     "to": "src/vendor/pkv/lib/plot/Cell.svelte"
+    },
+    {
+     "from": "src/lib/plot/CustomMark.svelte",
+     "to": "src/vendor/pkv/lib/plot/CustomMark.svelte"
+    },
+    {
+     "from": "src/lib/plot/DifferenceY.svelte",
+     "to": "src/vendor/pkv/lib/plot/DifferenceY.svelte"
+    },
+    {
+     "from": "src/lib/plot/Dot.svelte",
+     "to": "src/vendor/pkv/lib/plot/Dot.svelte"
+    },
+    {
+     "from": "src/lib/plot/Line.svelte",
+     "to": "src/vendor/pkv/lib/plot/Line.svelte"
+    },
+    {
+     "from": "src/lib/plot/PixelArrows.svelte",
+     "to": "src/vendor/pkv/lib/plot/PixelArrows.svelte"
+    },
+    {
+     "from": "src/lib/plot/Plot.svelte",
+     "to": "src/vendor/pkv/lib/plot/Plot.svelte"
+    },
+    {
+     "from": "src/lib/plot/Raster.svelte",
+     "to": "src/vendor/pkv/lib/plot/Raster.svelte"
+    },
+    {
+     "from": "src/lib/plot/Rect.svelte",
+     "to": "src/vendor/pkv/lib/plot/Rect.svelte"
+    },
+    {
+     "from": "src/lib/plot/RectY.svelte",
+     "to": "src/vendor/pkv/lib/plot/RectY.svelte"
+    },
+    {
+     "from": "src/lib/plot/RegressionY.svelte",
+     "to": "src/vendor/pkv/lib/plot/RegressionY.svelte"
+    },
+    {
+     "from": "src/lib/plot/RuleX.svelte",
+     "to": "src/vendor/pkv/lib/plot/RuleX.svelte"
+    },
+    {
+     "from": "src/lib/plot/RuleY.svelte",
+     "to": "src/vendor/pkv/lib/plot/RuleY.svelte"
+    },
+    {
+     "from": "src/lib/plot/ScaleProbe.svelte",
+     "to": "src/vendor/pkv/lib/plot/ScaleProbe.svelte"
+    },
+    {
+     "from": "src/lib/plot/Text.svelte",
+     "to": "src/vendor/pkv/lib/plot/Text.svelte"
+    },
+    {
+     "from": "src/lib/plot/Vector.svelte",
+     "to": "src/vendor/pkv/lib/plot/Vector.svelte"
+    },
+    {
+     "from": "src/lib/plot/arrows.ts",
+     "to": "src/vendor/pkv/lib/plot/arrows.ts"
+    },
+    {
+     "from": "src/lib/plot/context.ts",
+     "to": "src/vendor/pkv/lib/plot/context.ts"
+    },
+    {
+     "from": "src/lib/plot/fast/FastDots.svelte",
+     "to": "src/vendor/pkv/lib/plot/fast/FastDots.svelte"
+    },
+    {
+     "from": "src/lib/plot/fast/dots.ts",
+     "to": "src/vendor/pkv/lib/plot/fast/dots.ts"
+    },
+    {
+     "from": "src/lib/plot/fast/frames.ts",
+     "to": "src/vendor/pkv/lib/plot/fast/frames.ts"
+    },
+    {
+     "from": "src/lib/plot/fast/mode.ts",
+     "to": "src/vendor/pkv/lib/plot/fast/mode.ts"
+    },
+    {
+     "from": "src/lib/plot/index.ts",
+     "to": "src/vendor/pkv/lib/plot/index.ts"
+    },
+    {
+     "from": "src/lib/plot/spec.ts",
+     "to": "src/vendor/pkv/lib/plot/spec.ts"
+    },
+    {
+     "from": "src/lib/plot/zoom/PlotView.svelte",
+     "to": "src/vendor/pkv/lib/plot/zoom/PlotView.svelte"
+    },
+    {
+     "from": "src/lib/plot/zoom/ZoomGroup.svelte",
+     "to": "src/vendor/pkv/lib/plot/zoom/ZoomGroup.svelte"
+    },
+    {
+     "from": "src/lib/plot/zoom/ZoomLayer.svelte",
+     "to": "src/vendor/pkv/lib/plot/zoom/ZoomLayer.svelte"
+    },
+    {
+     "from": "src/lib/plot/zoom/ZoomPlot.svelte",
+     "to": "src/vendor/pkv/lib/plot/zoom/ZoomPlot.svelte"
+    },
+    {
+     "from": "src/lib/plot/zoom/ZoomToolbar.svelte",
+     "to": "src/vendor/pkv/lib/plot/zoom/ZoomToolbar.svelte"
+    },
+    {
+     "from": "src/lib/plot/zoom/preview.ts",
+     "to": "src/vendor/pkv/lib/plot/zoom/preview.ts"
+    },
+    {
+     "from": "src/lib/plot/zoom/views.ts",
+     "to": "src/vendor/pkv/lib/plot/zoom/views.ts"
+    },
+    {
+     "from": "src/lib/plot/zoom/zoom.svelte.ts",
+     "to": "src/vendor/pkv/lib/plot/zoom/zoom.svelte.ts"
+    },
+    {
+     "from": "src/lib/sources/types.ts",
+     "to": "src/vendor/pkv/lib/sources/types.ts"
+    },
+    {
+     "from": "src/lib/sources/zip.ts",
+     "to": "src/vendor/pkv/lib/sources/zip.ts"
+    },
+    {
+     "from": "src/lib/tikz/emit.ts",
+     "to": "src/vendor/pkv/lib/tikz/emit.ts"
+    },
+    {
+     "from": "src/lib/tikz/escape.ts",
+     "to": "src/vendor/pkv/lib/tikz/escape.ts"
+    },
+    {
+     "from": "src/lib/tikz/metrics.ts",
+     "to": "src/vendor/pkv/lib/tikz/metrics.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/build.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/build.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/colormaps.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/colormaps.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/emit.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/emit.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/labels.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/labels.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/layout.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/layout.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/model.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/model.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/preview.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/preview.ts"
+    },
+    {
+     "from": "src/lib/tikz/paper/settings.ts",
+     "to": "src/vendor/pkv/lib/tikz/paper/settings.ts"
+    },
+    {
+     "from": "src/lib/tikz/zip.ts",
+     "to": "src/vendor/pkv/lib/tikz/zip.ts"
+    },
+    {
+     "from": "src/lib/transforms/box.ts",
+     "to": "src/vendor/pkv/lib/transforms/box.ts"
+    },
+    {
+     "from": "src/lib/transforms/compare.ts",
+     "to": "src/vendor/pkv/lib/transforms/compare.ts"
+    },
+    {
+     "from": "src/lib/transforms/envelope.ts",
+     "to": "src/vendor/pkv/lib/transforms/envelope.ts"
+    },
+    {
+     "from": "src/lib/transforms/gof.ts",
+     "to": "src/vendor/pkv/lib/transforms/gof.ts"
+    },
+    {
+     "from": "src/lib/transforms/kde.ts",
+     "to": "src/vendor/pkv/lib/transforms/kde.ts"
+    },
+    {
+     "from": "src/lib/transforms/kl.ts",
+     "to": "src/vendor/pkv/lib/transforms/kl.ts"
+    },
+    {
+     "from": "src/lib/transforms/residuals.ts",
+     "to": "src/vendor/pkv/lib/transforms/residuals.ts"
+    },
+    {
+     "from": "src/lib/transforms/stats.ts",
+     "to": "src/vendor/pkv/lib/transforms/stats.ts"
+    },
+    {
+     "from": "src/lib/transforms/table.ts",
+     "to": "src/vendor/pkv/lib/transforms/table.ts"
+    },
+    {
+     "from": "src/lib/ui/CommandPalette.svelte",
+     "to": "src/vendor/pkv/lib/ui/CommandPalette.svelte"
+    },
+    {
+     "from": "src/lib/ui/Compare.svelte",
+     "to": "src/vendor/pkv/lib/ui/Compare.svelte"
+    },
+    {
+     "from": "src/lib/ui/ContextBar.svelte",
+     "to": "src/vendor/pkv/lib/ui/ContextBar.svelte"
+    },
+    {
+     "from": "src/lib/ui/Overview.svelte",
+     "to": "src/vendor/pkv/lib/ui/Overview.svelte"
+    },
+    {
+     "from": "src/lib/ui/RawRows.svelte",
+     "to": "src/vendor/pkv/lib/ui/RawRows.svelte"
+    },
+    {
+     "from": "src/lib/ui/RunHeader.svelte",
+     "to": "src/vendor/pkv/lib/ui/RunHeader.svelte"
+    },
+    {
+     "from": "src/lib/ui/RunProvenance.svelte",
+     "to": "src/vendor/pkv/lib/ui/RunProvenance.svelte"
+    },
+    {
+     "from": "src/lib/ui/palette.ts",
+     "to": "src/vendor/pkv/lib/ui/palette.ts"
+    },
+    {
+     "from": "src/lib/ui/panelState.ts",
+     "to": "src/vendor/pkv/lib/ui/panelState.ts"
+    },
+    {
+     "from": "src/lib/ui/renderQueue.ts",
+     "to": "src/vendor/pkv/lib/ui/renderQueue.ts"
+    },
+    {
+     "from": "src/lib/ui/state.svelte.ts",
+     "to": "src/vendor/pkv/lib/ui/state.svelte.ts"
+    },
+    {
+     "from": "src/lib/workers/client.ts",
+     "to": "src/vendor/pkv/lib/workers/client.ts"
+    },
+    {
+     "from": "src/lib/workers/decode.worker.ts",
+     "to": "src/vendor/pkv/lib/workers/decode.worker.ts"
+    },
+    {
+     "from": "src/svelteplot-helpers.d.ts",
+     "to": "src/vendor/pkv/svelteplot-helpers.d.ts"
+    },
+    {
+     "from": "contracts/phoskintime/1.0/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.0/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.0/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.0/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.0/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.0/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.0-draft/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.0-draft/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.0-draft/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.0-draft/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.0-draft/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.0-draft/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.1/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.1/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.1/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.1/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.1/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.1/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.2/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.2/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.2/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.2/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.2/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.2/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.3/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.3/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.3/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.3/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.3/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.3/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.4/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.4/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.4/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.4/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.4/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.4/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.5/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.5/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.5/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.5/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.5/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.5/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.6/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.6/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.6/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.6/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.6/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.6/SOURCE.md"
+    },
+    {
+     "from": "contracts/phoskintime/1.7/manifest.schema.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.7/manifest.schema.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.7/tables.json",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.7/tables.json"
+    },
+    {
+     "from": "contracts/phoskintime/1.7/SOURCE.md",
+     "to": "src/vendor/pkv/contracts/phoskintime/1.7/SOURCE.md"
+    },
+    {
+     "from": "THIRD_PARTY.md",
+     "to": "src/vendor/pkv/THIRD_PARTY.md"
+    }
+   ],
+   "licenceFile": {
+    "from": "LICENSE",
+    "to": "src/vendor/pkv/LICENSE"
+   }
+  }
+ ]
+}

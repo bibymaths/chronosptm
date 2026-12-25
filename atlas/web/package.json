@@ -1,0 +1,55 @@
+{
+  "name": "chronosptm-atlas-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The chronosptm atlas: a static, read-only site over a sealed atlas snapshot (atlas/FORMAT.md), run entirely in the browser.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "validators": "node scripts/build-validators.mjs",
+    "assets": "node scripts/copy-assets.mjs",
+    "snapshot": "node scripts/snapshot.mjs",
+    "dev": "npm run validators && npm run assets && vite",
+    "build": "npm run validators && npm run assets && vite build && node scripts/check-size.mjs",
+    "preview": "node scripts/serve.mjs --dir dist --port 4173 --isolate",
+    "check": "npm run validators && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "lint": "eslint .",
+    "test": "npm run validators && vitest run",
+    "test:e2e": "playwright test",
+    "measure": "node scripts/measure.mjs",
+    "copied": "node scripts/copied.mjs"
+  },
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
+    "apache-arrow": "17.0.0",
+    "fflate": "0.8.3",
+    "fzstd": "0.1.1",
+    "hyparquet": "1.33.2",
+    "jspdf": "4.2.1",
+    "svelte": "5.59.2",
+    "svelteplot": "0.14.2",
+    "svg2pdf.js": "2.9.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@types/node": "24.19.4",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "eslint": "10.15.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.14.0",
+    "hyparquet-writer": "0.18.12",
+    "playwright-core": "1.65.1",
+    "svelte-check": "4.7.8",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}
