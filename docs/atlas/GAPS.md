@@ -1,8 +1,22 @@
 # Gaps
 
-What the atlas would need but its sources do not provide, and what it does not compute because that would be new
-science. The atlas shows what the tools computed. It recomputes only to draw (interpolating between the points it
-draws) and to compare curves by the similarity rules. Each item says what the atlas does instead.
+What the atlas would need but its sources do not provide, what it computes itself where the tools wrote nothing,
+and what it does not compute. Each item says what the atlas does instead.
+
+Every value on the site is one of four kinds, named in words on every plot and table: **measured** (ChronosPTM's
+public export), **derived** (ptmcurve), **model** (a run's bundle) and **computed by the atlas**. The last is never
+mixed with the others, and each such panel states its method, and any assumption, next to its numbers.
+
+## Computed by the atlas
+
+| what | method (shown with the numbers) |
+|---|---|
+| residuals of a run | measured − model at each measured time where the run's fitted trajectory (scenario "fit", sample "best", role "observed") has a value at exactly that time. Neither side is interpolated; a null on either side is left out and counted |
+| the measured scale of a model value | the same quantity is compared as stored; a model fold change against a measured log2 fold change is compared as log2(value_pred), with the assumption that both are relative to the study's baseline time (the tools do not state this). Any other pair is not compared |
+| what the model misses | per entity and per layer: n, RSS, RMSE; the worst-fit entities; the sign of the mean residual at each measured time and the longest stretch with one sign |
+| rival mechanisms | the other public runs on the same study, overlaid and side by side, on the measured points all of them share: n, RSS, RMSE, and under the assumption of independent Gaussian residuals with one variance AIC = n·ln(RSS/n) + 2k and BIC = n·ln(RSS/n) + k·ln(n), with ΔAIC and ΔBIC. k is counted from the run's parameters table (fitted, not fixed, with bounds that differ). Shown with "a comparison under the stated assumption, computed by the atlas; the tools did not rank these runs" |
+| "remove kinase X" (KinOpt) and "remove TF X" (TFOpt) | offered only for a target whose estimate equals the sum of the tool's own contributions, within 1e-12·max(1, \|estimate\|) at every time; then "without X" = estimate − X's contribution, every other number held as fitted (no refit, no new model). TFOpt's own knockout table is shown beside it |
+| the similarity overlay | the query and its nearest curves resampled onto their shared range, labelled "resampled for comparison (atlas)" |
 
 ## Missing in the sources
 
@@ -16,7 +30,7 @@ draws) and to compare curves by the similarity rules. Each item says what the at
 | phoskintime-models 0.2.0 registers no public run | the runs section of a real snapshot is empty, with that sentence |
 | finished runs that are not registered (for example the small TGF-β sub-network runs, PhosKinTime 0.7.4, four mechanisms each) | not in the atlas. A run reaches it only when: its study is ingested into ChronosPTM with a licence that allows serving the values; it is registered as public in a released phoskintime-models version, with a licence record that allows the bundle (`pktmodels register` refuses a bundle that names a home folder, so it is fitted again from a neutral folder); and that version is pinned in `atlas/sources.toml`. The atlas never writes a licence record itself |
 | the viewers (phoskintime-vis, kinopt-vis, tfopt-vis) cannot open a bundle by URL | the run page offers the bundle to download and links the viewer's public demo page |
-| the viewers have no panels named "rival mechanisms", "in-silico experiments" or "what the model misses" | rival mechanisms: the other public runs on the same study with another mechanism, side by side (a join, not a comparison); in-silico experiments: the bundle's own knockouts and perturbations tables, if it has them; what the model misses: the viewers' residual panels |
+| the viewers have no panels named "rival mechanisms", "in-silico experiments" or "what the model misses" | built by the atlas (above), next to the viewers' own panels; in-silico experiments show the bundle's own knockouts and perturbations tables where it has them, and the additive removals |
 | a model state that is not a measured entity of its study (an unobserved TF, a state without a canonical id) cannot be linked | it is kept in `runs/trajectories.parquet` with a null `entity_id` and listed as a join failure |
 | measured values in ChronosPTM often have no `sigma` | their distances are *unscaled*, and marked so |
 | a study's measured data with a time unit the atlas does not convert (anything but seconds, minutes, hours, days) | the gather refuses the input instead of guessing |
@@ -26,7 +40,8 @@ draws) and to compare curves by the similarity rules. Each item says what the at
 
 | what | why not |
 |---|---|
-| ranking or comparing model runs (information criteria, Bayes factors, which mechanism is better) | not computed by the tools that wrote the runs; the atlas shows each run's own metrics side by side |
+| naming the better mechanism, Bayes factors, posterior model probabilities | AIC and BIC are shown under their stated assumption (above); the atlas does not declare a winner, and needs the runs' likelihoods, which the bundles do not hold, for anything more |
+| an in-silico experiment that needs the model simulated again (a knockout of a state in the ODE, a new dose) | needs PhosKinTime's own solver and the run's full model; the atlas shows only what the bundle holds and the additive removals |
 | a default `time_scale` for the Fréchet distance with time | trajsearch 0.2.0 gives none ("a scientific choice"); the user must choose it |
 | a tolerance for "flat" curves | a curve is flat only if all its values are exactly equal; any tolerance would be a scientific choice |
 | a noise for model curves | models do not state one; model distances are unscaled |
