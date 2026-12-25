@@ -87,6 +87,21 @@ test('every file link of the Files page downloads', async ({ page, go, request }
   for (const h of hrefs) expect((await request.get(h)).status(), h).toBe(200)
 })
 
+test('the third-party licences are served, and linked from About and from every page footer', async ({ page, go, request }) => {
+  await go('/about')
+  const about = await page.getByTestId('third-party-licences').evaluate((a) => (a as HTMLAnchorElement).href)
+  const foot = await page.getByTestId('site-footer').getByRole('link', { name: 'Third-party licences' }).evaluate((a) => (a as HTMLAnchorElement).href)
+  expect(foot).toBe(about)
+  expect(new URL(about).pathname).toMatch(/\/THIRD_PARTY-LICENSES\.txt$/)
+  const res = await request.get(about)
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toMatch(/^text\/plain/)
+  const text = await res.text()
+  for (const s of ['1. The chronosptm atlas site', 'phoskintime-vis v0.6.0', 'alignwave v0.1.0', 'ptmcurve v0.6.0', 'Copyright (c) 2021 Guido Zuidhof', 'SIL OPEN FONT LICENSE Version 1.1', '4. npm packages bundled into the site', 'svelte@5.59.2', 'svelteplot@0.14.2', 'hyparquet@1.33.2', 'fzstd@0.1.1', 'apache-arrow@17.0.0', '@duckdb/duckdb-wasm@1.33.1-dev57.0', 'Stichting DuckDB Foundation', '# Copied and adapted files']) expect(text, s).toContain(s)
+  await go('/files')
+  await expect(page.getByTestId('site-footer').getByRole('link', { name: 'Third-party licences' })).toHaveAttribute('href', './THIRD_PARTY-LICENSES.txt')
+})
+
 function secretNames(): string[] {
   const p = process.env.ATLAS_SECRET_NAMES
   if (!p || !existsSync(p)) throw new Error('set ATLAS_SECRET_NAMES to the demo snapshot’s secret_names.json (atlas/tests/invented.py writes it)')
@@ -180,7 +195,7 @@ test('SQL over the snapshot, read-only', async ({ page, go }, info) => {
   await go(ROUTES.sql)
   await page.getByTestId('sql-start').click()
   await expect(page.getByTestId('sql-status')).toContainText('DuckDB ready', { timeout: 90_000 })
-  if (info.project.metadata.mode === 'not-isolated') await expect(page.getByTestId('sql-status')).not.toContainText('coi bundle')
+  if (info.project.metadata.mode === 'plain') await expect(page.getByTestId('sql-status')).not.toContainText('coi bundle')
   await page.getByTestId('sql-run').click()
   await expect(page.getByRole('heading', { name: /^Result: 4 rows/ })).toBeVisible()
   await page.getByTestId('sql-input').fill("COPY (SELECT 1) TO 'x.csv'")

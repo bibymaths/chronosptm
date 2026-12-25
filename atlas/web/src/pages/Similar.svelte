@@ -14,6 +14,7 @@
   let { atlas, id }: { atlas: Atlas; id: string } = $props()
   let engine = $state.raw<Engine | null>(null)
   let busy = $state(false)
+  let runs = $state(0) // comparisons finished on this page (data-run, read by scripts/measure.mjs)
   let err = $state<string | null>(null)
   let result = $state.raw<(SearchResult & { label: string; equal: boolean | null; metric: string }) | null>(null)
   let both = $state(false)
@@ -51,6 +52,7 @@
       err = (e as Error).message
     } finally {
       busy = false
+      runs++
     }
   }
   const rowsOf = (data: SimilarityData, q: number, ns: Neighbour[]) =>
@@ -101,7 +103,7 @@
       {#if err}<div class="alert" role="alert">{err}</div>{/if}
       {#if engine}<p class="lede">Engine: atlas-core {engine.isa} module (kernels {engine.isaCode === 4 ? 'relaxed SIMD' : engine.isaCode === 3 ? 'simd128' : 'scalar'}); {engine.distancer.label}. {engine.notes.join(' ')}</p>{/if}
       {#if result}
-        <p class="lede" data-testid="compare-result">{result.metric}; {result.compared} curves compared in {result.ms.toFixed(1)} ms, {result.notComparable} not comparable (too little shared range); pools {result.pools.join(', ')}.{#if result.equal !== null} <b data-testid="equal-precomputed">{result.equal ? 'Equal to the precomputed list, bit for bit.' : 'NOT equal to the precomputed list.'}</b>{/if}</p>
+        <p class="lede" data-testid="compare-result" data-run={runs}>{result.metric}; {result.compared} curves compared in {result.ms.toFixed(1)} ms, {result.notComparable} not comparable (too little shared range); pools {result.pools.join(', ')}.{#if result.equal !== null} <b data-testid="equal-precomputed">{result.equal ? 'Equal to the precomputed list, bit for bit.' : 'NOT equal to the precomputed list.'}</b>{/if}</p>
         <AtlasPanel id={`sim-all-${q.id}`} title="Nearest curves, computed in this browser" kinds={['computed by the atlas']} description={`${result.metric}. Similar means this readout cannot tell the two apart; it does not mean the biology is the same.`} method={d.data.index.method} component={Table} props={{ rows: rowsOf(d.data, d.row, result.neighbours), cols, caption: 'Nearest curves computed in this browser' }} prov={d.prov} table />
       {/if}
     </section>

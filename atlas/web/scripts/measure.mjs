@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Measures the built site (dist/, `npm run build`) in Chromium, Firefox and WebKit, each cross-origin isolated
-// (COOP/COEP from the server) and not isolated (no headers, ?coi=0):
+// (COOP/COEP from the server) and plain (not isolated: no headers, ?coi=0):
 //   - first paint: first-contentful-paint (where the browser reports it) and the time until the home heading shows;
 //   - the site page: bytes fetched and time until its first measured plot shows (cold, a new browser context);
 //   - similarity over 100,000 invented curves: "compare with every curve" in the page (the engine's own timing),
@@ -122,13 +122,15 @@ async function similarity(browser, base, query, files) {
   let equal = null
   let engine = null
   for (let i = 0; i < 4; i++) {
-    const prev = await page.evaluate(() => document.querySelector('[data-testid=compare-result]')?.textContent ?? '')
     const w0 = Date.now()
     await page.getByTestId('compare-all').click()
-    await page.waitForFunction((p) => {
-      const t = document.querySelector('[data-testid=compare-result]')?.textContent ?? ''
-      return t !== p && /curves compared/.test(t) && document.querySelector('[data-testid=compare-all]')?.textContent === 'Compare with every curve'
-    }, prev, { timeout: 600000, polling: 50 })
+    await page.waitForFunction((n) => {
+      const r = document.querySelector('[data-testid=compare-result]')
+      if (document.querySelector('main [role=alert]')) return true
+      return Number(r?.getAttribute('data-run')) === n && document.querySelector('[data-testid=compare-all]')?.textContent === 'Compare with every curve'
+    }, i + 1, { timeout: 600000, polling: 20 })
+    const alert = await page.locator('main [role=alert]').first().textContent({ timeout: 100 }).catch(() => null)
+    if (alert) throw new Error(`similarity: ${alert}`)
     const text = await page.getByTestId('compare-result').innerText()
     const m = /(\d+) curves compared in ([\d.]+) ms/.exec(text)
     runs.push({ compared: Number(m?.[1]), engine_ms: Number(m?.[2]), wall_ms: Date.now() - w0 })
@@ -145,24 +147,24 @@ async function posterior(browser, base, query) {
   await page.goto(`${base}/${query}#/source/Synthetic2026_atlas_open-ptmcurve`)
   await page.getByText(/^Module: ptmcurve v0\.6\.0 posterior/).waitFor({ timeout: 60000 })
   const module = (await page.getByText(/^Module: ptmcurve/).innerText()).replace(/\.$/, '')
+  // time from the slider's input event to the first animation frame after the legend names the new ℓ (the frame that
+  // shows it has then been painted)
   const times = await page.evaluate(async () => {
     const input = document.querySelector('[data-testid=ell]')
+    const main = document.querySelector('main')
+    const frame = () => new Promise((r) => requestAnimationFrame(r))
     const out = []
     for (const v of [200, 300, 400, 600, 700, 800, 250, 350, 650, 750, 150, 850]) {
+      await frame()
       const t0 = performance.now()
-      const changed = new Promise((ok) => {
-        const mo = new MutationObserver(() => {
-          if ([...document.querySelectorAll('main svg text, main .legend, main figure')].some((e) => e.textContent?.includes('recomputed in the browser at ℓ'))) {
-            mo.disconnect()
-            ok()
-          }
-        })
-        mo.observe(document.querySelector('main'), { subtree: true, childList: true, characterData: true })
-      })
       input.value = String(v)
       input.dispatchEvent(new Event('input', { bubbles: true }))
-      await changed
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      for (let n = 0; n < 600; n++) {
+        const ell = /ℓ = (\S+)/.exec(document.querySelector('[data-testid=ell-value]')?.textContent ?? '')?.[1]
+        if (ell && main.textContent.includes(`recomputed in the browser at ℓ = ${ell}`)) break
+        await frame()
+      }
+      await frame()
       out.push(performance.now() - t0)
     }
     return out
@@ -184,8 +186,8 @@ big.set('atlas.json', Buffer.from(JSON.stringify({ ...atlasJson, files, similari
 const browsers = { chromium, firefox, webkit }
 const machine = { cpu: cpus()[0]?.model, threads: cpus().length, ram_gb: Math.round(totalmem() / 2 ** 30), node: process.version, os: execFileSync('uname', ['-sr']).toString().trim() }
 const results = []
-const ports = { isolated: 4410, 'not-isolated': 4411 }
-const servers = [await serve(ports.isolated, true), await serve(ports['not-isolated'], false)]
+const ports = { isolated: 4410, plain: 4411 }
+const servers = [await serve(ports.isolated, true), await serve(ports.plain, false)]
 try {
   for (const name of wanted) {
     const launch = name === 'webkit' && process.env.PW_WEBKIT_EXECUTABLE ? { executablePath: process.env.PW_WEBKIT_EXECUTABLE } : {}

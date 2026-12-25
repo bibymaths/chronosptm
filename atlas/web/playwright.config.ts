@@ -1,6 +1,6 @@
 // End-to-end tests of the built site (dist/, `npm run build`) over the demo snapshot (invented data only).
 // Every browser runs twice: "isolated" (the server sends COOP/COEP, so the page is cross-origin isolated from the
-// first load) and "not-isolated" (no such headers, and ?coi=0 keeps the service worker from adding them).
+// first load) and "plain" (not isolated: no such headers, and ?coi=0 keeps the service worker from adding them).
 // WebKit needs its system libraries (`npx playwright install --with-deps webkit`, as CI does); where they are missing,
 // PW_WEBKIT_EXECUTABLE may name a launcher script that provides them.
 import { defineConfig, devices } from '@playwright/test'
@@ -16,7 +16,7 @@ const browsers = [
 ] as const
 const modes = [
   { mode: 'isolated', port: ISOLATED, query: '' },
-  { mode: 'not-isolated', port: PLAIN, query: '?coi=0' },
+  { mode: 'plain', port: PLAIN, query: '?coi=0' },
 ] as const
 
 export default defineConfig({
