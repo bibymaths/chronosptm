@@ -1,0 +1,28 @@
+# The atlas's own environment (docs/atlas/building.md): the gather runs on the released packages of the ecosystem,
+# whose licence functions decide what may be published. phoskintime-models 0.2.0 needs Python 3.14; the API keeps 3.12.
+#     uv run --project atlas --locked python -m atlas.build gather CONFIG
+[project]
+name = "chronosptm-atlas"
+version = "0.1.0"
+description = "Build the chronosptm atlas: a static, read-only site of the public studies of the PhosKinTime ecosystem"
+requires-python = "==3.14.*"
+dependencies = [
+    "phoskintime-models==0.2.0",    # the licence gate of registered runs (pktmodels.licence, pktmodels.register.verify)
+    "ptmcurve==0.6.0",              # reads ptmcurve bundles (ptmcurve.Bundle)
+    "ptmweave==0.5.0",              # checks networks (ptmweave.network.check)
+    "pyarrow>=17",
+    "pyyaml>=6",                    # ChronosForge's provenance.yaml
+    "chronosptm",                   # this repository: the tests write an invented export through its own pipeline
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+chronosptm = { path = "..", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

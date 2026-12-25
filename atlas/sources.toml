@@ -1,0 +1,98 @@
+# The released sources the atlas is built from, each pinned by version and commit. The gather checks every file it reads
+# against the sha256 given here or in its configuration, and records all of them in the snapshot's atlas.json.
+# Nothing here is data: the inputs of a snapshot are named in its gather configuration (gather.example.toml).
+
+[chronosptm]
+what = "this repository's public export (python -m data_pipeline.export_public), format chronosptm-public-export/1"
+repository = "https://github.com/bibymaths/chronosptm"
+
+[phoskintime_models]
+what = "registered public runs; the licence gate is the installed package's own (pktmodels.licence, register.verify)"
+version = "0.2.0"
+tag = "v0.2.0"
+commit = "fffc58aee23c5810987ce717c47d413e0d0e7905"
+repository = "https://github.com/bibymaths/phoskintime-models"
+# where a bundle too large to embed is linked for download: the registry's own released file
+download = "https://github.com/bibymaths/phoskintime-models/raw/v0.2.0/{path}"
+
+[ptmcurve]
+what = "derived curves (ptmcurve bundles and figures) and the wasm posterior of the length-scale control"
+version = "0.6.0"
+tag = "v0.6.0"
+commit = "fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e"
+repository = "https://github.com/bibymaths/ptmcurve"
+posterior_wasm = { path = "src/plot/posterior.wasm", sha256 = "ef74d408adf82f339162e7e0289b701de50831e9b0660f2ae0674a84741faf61" }
+
+# ptmcurve's gallery: five public PRIDE studies, as figure pages in its release. The release states no licence for
+# the values in them, so the gather leaves each one out until a licence is named here, with the file it is taken from
+# and that file's sha256 (rule: never invent a licence). See docs/atlas/GAPS.md.
+[[ptmcurve.gallery]]
+key = "PXD000293"
+path = "docs/gallery/PXD000293.html"
+sha256 = "9c126141fc2767d191d2aec7db844912ede32136548074bc86f8cc18ec28ccb5"
+
+[[ptmcurve.gallery]]
+key = "PXD043370"
+path = "docs/gallery/PXD043370.html"
+sha256 = "03c9a1855dad93ae4c855e15ac5232c27f4e3ccacfd590cce01e83e833e54d74"
+
+[[ptmcurve.gallery]]
+key = "PXD043599"
+path = "docs/gallery/PXD043599.html"
+sha256 = "78b5e38164b2d8228c8a373b9963b495aeb419fd0e7adb7bf4dfbad3ea7e2c2e"
+
+[[ptmcurve.gallery]]
+key = "PXD054441"
+path = "docs/gallery/PXD054441.html"
+sha256 = "22b36002c4d7525d866d2c78130795b4680f4c9e2e7d0b25da21ac39c7366230"
+
+[[ptmcurve.gallery]]
+key = "PXD058852"
+path = "docs/gallery/PXD058852.html"
+sha256 = "d7a30f0dd12ea0629ed9a063c59c0294c76c0591664d91cdea8b392b797d91f2"
+
+[ptmweave]
+what = "networks (ptmweave-network/1) with their sources, evidence classes and licences"
+version = "0.5.0"
+tag = "v0.5.0"
+commit = "048d9c7b8b45280ee0f078a159eaf785c946b562"
+repository = "https://github.com/bibymaths/ptmweave"
+
+[chronos_forge]
+what = "release records of studies processed from raw files: engine, versions, commands, checksums"
+version = "0.2.0a1"
+tag = "v0.2.0a1"
+commit = "0bb1c9707480b3aeb60ffa49e646cb62b808dd9c"
+repository = "https://github.com/bibymaths/chronos-forge"
+
+[trajsearch]
+what = "the definition of the Fréchet distance with time used by the similarity search (atlas/FORMAT.md)"
+version = "0.2.0"
+tag = "v0.2.0"
+commit = "14cf988b66dc332a4b118e165c17a3e215b3b572"
+repository = "https://github.com/bibymaths/trajsearch"
+
+[viewers.phoskintime_vis]
+version = "0.6.0"
+commit = "e6263a3b8163899a9e857c7a75c7bf3b79773404"
+repository = "https://github.com/BioVisForge/phoskintime-vis"
+demo = "https://biovisforge.github.io/phoskintime-vis/demo/"
+
+[viewers.kinopt_vis]
+version = "0.12.0"
+commit = "3d99228b6a05a2cafe4905691efc8b2ab55c4e83"
+repository = "https://github.com/BioVisForge/kinopt-vis"
+demo = "https://biovisforge.github.io/kinopt-vis/"
+
+[viewers.tfopt_vis]
+version = "0.3.0"
+commit = "ad20baaa6a244b830512a1838f59b5a20520c6af"
+repository = "https://github.com/BioVisForge/tfopt-vis"
+demo = "https://biovisforge.github.io/tfopt-vis/"
+
+[alignwave]
+what = "browser speed: cross-origin isolation shim, worker pool, OPFS, kernel dispatch (code copied, THIRD_PARTY.md)"
+version = "0.1.0"
+tag = "v0.1.0"
+commit = "6efffdedec4e36e7e1b41f4ee7a652b83284ed32"
+repository = "https://github.com/bibymaths/alignwave"

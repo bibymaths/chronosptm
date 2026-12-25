@@ -238,3 +238,16 @@ site/
 # logo is tracked. Load studies as in docs/ingesting_a_study_pack.md.
 assets/*
 !assets/logo.svg
+
+# The atlas (docs/atlas/building.md): its Python package is atlas/build, its site source has src/lib, and the bundles
+# in atlas/tests/fixtures are synthetic (written by the tools on invented data, THIRD_PARTY.md). Snapshots and built
+# sites hold study values: never commit them.
+!atlas/build/
+!atlas/web/src/lib/
+!atlas/tests/fixtures/*.zip
+atlas/web/public/data/
+atlas/web/public/wasm/
+atlas/web/node_modules/
+atlas/web/test-results/
+atlas/web/playwright-report/
+atlas/out/
