@@ -1,0 +1,42 @@
+/* The atlas's own layout, on phoskintime-vis's tokens (src/vendor/pkv/app.css): the same family as the three viewers. */
+.page-head { display: flex; align-items: baseline; gap: var(--pkv-space-3); flex-wrap: wrap; margin: 0 0 var(--pkv-space-3); }
+.page-head h1 { font-size: 1.4rem; margin: 0; letter-spacing: -0.01em; }
+.page-head .sub { color: var(--pkv-ink-2); font-size: var(--pkv-text-sm); }
+.crumbs { font-size: var(--pkv-text-sm); color: var(--pkv-ink-2); margin: 0 0 var(--pkv-space-2); }
+.crumbs a { text-decoration: underline; text-underline-offset: 2px; }
+section.block { margin: 0 0 var(--pkv-space-5); }
+section.block > h2 { font-size: 1.1rem; margin: 0 0 var(--pkv-space-2); letter-spacing: -0.005em; }
+.lede { color: var(--pkv-ink-2); font-size: var(--pkv-text-sm); max-width: 110ch; margin: 0 0 var(--pkv-space-2); }
+.box { background: var(--pkv-surface); border: 1px solid var(--pkv-border); border-radius: var(--pkv-radius); padding: var(--pkv-space-3) var(--pkv-space-4); margin: 0 0 var(--pkv-space-3); }
+.box > h2 { font-size: 1.1rem; margin: 0 0 var(--pkv-space-2); }
+.box > h3 { font-size: 1rem; margin: var(--pkv-space-3) 0 var(--pkv-space-2); }
+.empty { background: var(--pkv-surface-2); border: 1px dashed var(--pkv-border-strong); padding: var(--pkv-space-3); border-radius: var(--pkv-radius-sm); font-size: var(--pkv-text-sm); color: var(--pkv-ink-2); margin: 0 0 var(--pkv-space-3); }
+.alert { background: var(--pkv-bad-bg); color: var(--pkv-bad-ink); border: 1px solid var(--pkv-bad-ink); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; font-size: var(--pkv-text-sm); }
+.warn { background: var(--pkv-warn-bg); color: var(--pkv-warn-ink); border: 1px solid var(--pkv-warn-border); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; font-size: var(--pkv-text-sm); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--pkv-space-4); align-items: start; }
+.grid2 > * { min-width: 0; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: var(--pkv-text-sm); }
+dl.kv dt { color: var(--pkv-ink-2); font-weight: 600; }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+table.data { border-collapse: collapse; width: 100%; font-size: var(--pkv-text-sm); }
+table.data th, table.data td { border-bottom: 1px solid var(--pkv-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+table.data th { background: var(--pkv-surface-2); font-weight: 600; position: sticky; top: 0; }
+table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.data td.null { color: var(--pkv-bad-ink); font-style: italic; }
+.scroll { position: relative; overflow-x: auto; border: 1px solid var(--pkv-border); border-radius: var(--pkv-radius-sm); }
+.sha { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 0.75rem; word-break: break-all; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { display: inline-block; font-size: var(--pkv-text-xs); padding: 1px 8px; border-radius: 999px; border: 1px solid var(--pkv-border); background: var(--pkv-surface-2); color: var(--pkv-ink-2); }
+.muted { color: var(--pkv-ink-3); }
+pre.text { background: var(--pkv-surface-2); border: 1px solid var(--pkv-border); border-radius: var(--pkv-radius-sm); padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+.side-by-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--pkv-space-3); }
+.side-by-side > * { min-width: 0; }
+
+@media print {
+  :root, [data-theme='dark'] { --pkv-bg: #fff; --pkv-surface: #fff; --pkv-surface-2: #f1f3f6; --pkv-ink: #1b1f27; --pkv-ink-2: #48505e; --pkv-ink-3: #5f6776; --pkv-border: #dde1e7; color-scheme: light; }
+  .shell { display: block !important; height: auto !important; }
+  .top, nav.side, .banners .dismiss, [data-testid='panel-menu'], .no-print { display: none !important; }
+  main { overflow: visible !important; padding: 0 !important; }
+  .card, .box { break-inside: avoid; box-shadow: none; }
+  a { color: inherit; }
+}

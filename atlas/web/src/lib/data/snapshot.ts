@@ -129,7 +129,7 @@ export class Snapshot {
       res = await this.fetcher(this.url(path))
     } catch (err) {
       this.onEvent({ path, kind: 'failed', bytes: 0, ms: performance.now() - t0, message: (err as Error).message })
-      throw new Error(`${path} could not be fetched: ${(err as Error).message}`)
+      throw new Error(`${path} could not be fetched: ${(err as Error).message}`, { cause: err })
     }
     if (!res.ok) {
       this.onEvent({ path, kind: 'failed', bytes: 0, ms: performance.now() - t0, message: `HTTP ${res.status}` })
