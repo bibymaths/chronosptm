@@ -12,10 +12,10 @@ mixed with the others, and each such panel states its method, and any assumption
 | what | method (shown with the numbers) |
 |---|---|
 | residuals of a run | measured − model at each measured time where the run's fitted trajectory (scenario "fit", sample "best", role "observed") has a value at exactly that time. Neither side is interpolated; a null on either side is left out and counted |
-| the measured scale of a model value | the same quantity is compared as stored; a model fold change against a measured log2 fold change is compared as log2(value_pred), with the assumption that both are relative to the study's baseline time (the tools do not state this). Any other pair is not compared |
+| the measured scale of a model value | the same quantity is compared as stored; a model fold change against a measured log2 fold change is compared as log2(value_pred) (a value ≤ 0 is left out). That assumes both are relative to the same baseline: where the run's `fold_change_baseline` and the study's `baseline_time` are both stated and differ, the point is not compared; where either is missing, the assumption is stated as such. Any other pair is not compared |
 | what the model misses | per entity and per layer: n, RSS, RMSE; the worst-fit entities; the sign of the mean residual at each measured time and the longest stretch with one sign |
-| rival mechanisms | the other public runs on the same study, overlaid and side by side, on the measured points all of them share: n, RSS, RMSE, and under the assumption of independent Gaussian residuals with one variance AIC = n·ln(RSS/n) + 2k and BIC = n·ln(RSS/n) + k·ln(n), with ΔAIC and ΔBIC. k is counted from the run's parameters table (fitted, not fixed, with bounds that differ). Shown with "a comparison under the stated assumption, computed by the atlas; the tools did not rank these runs" |
-| "remove kinase X" (KinOpt) and "remove TF X" (TFOpt) | offered only for a target whose estimate equals the sum of the tool's own contributions, within 1e-12·max(1, \|estimate\|) at every time; then "without X" = estimate − X's contribution, every other number held as fitted (no refit, no new model). TFOpt's own knockout table is shown beside it |
+| rival mechanisms | the other public runs on the same study, overlaid and side by side, on the measured points all of them share: n, RSS, RMSE, and under the assumption of independent Gaussian residuals with one variance (across entities, layers and replicates) AIC = n·ln(RSS/n) + 2k and BIC = n·ln(RSS/n) + k·ln(n), with ΔAIC and ΔBIC. k is counted from the run's parameters table (fitted, not fixed, with bounds that differ); an RSS of 0 or an unknown k gives no value, with a note. Shown with "a comparison under the stated assumption, computed by the atlas; the tools did not rank these runs". Not done: per-layer variances, correlated replicates, AICc |
+| "remove kinase X" (KinOpt) and "remove TF X" (TFOpt) | offered only for a target whose estimate equals the sum of the tool's own contributions, within 1e-12·max(1, \|estimate\|) at every time; then "without X" = estimate − X's contribution, every other number held as fitted (no refit, no new model). KinOpt's own knockouts renormalise the weights and the atlas's removal does not: both are shown, labelled, with the difference stated. For TFOpt the atlas's curve, integrated by the trapezoid rule, reproduces TFOpt's own knockout and baseline AUCs (tested to 1e-9) |
 | the similarity overlay | the query and its nearest curves resampled onto their shared range, labelled "resampled for comparison (atlas)" |
 
 ## Missing in the sources
@@ -35,6 +35,16 @@ mixed with the others, and each such panel states its method, and any assumption
 | measured values in ChronosPTM often have no `sigma` | their distances are *unscaled*, and marked so |
 | a study's measured data with a time unit the atlas does not convert (anything but seconds, minutes, hours, days) | the gather refuses the input instead of guessing |
 | a KinOpt or TFOpt bundle may state no time unit (TFOpt 0.3.0's synthetic bundle does not) | its contributions keep their times with the unit null and are not converted to minutes; the join list says so |
+
+## What the site does not do
+
+| what | why, and what would close it |
+|---|---|
+| embed the kinopt-vis and tfopt-vis viewers | the Run page lists a run's KinOpt and TFOpt bundles (sha256, version, tables, download, the viewer's demo link), and the site, kinase, TF and protein pages draw their values from the snapshot's tables and the bundles' own knockout tables. Embedding both viewers would mean copying two more panel registries |
+| read part of a file | `atlas.json` holds one sha256 per whole file and a byte range cannot be checked against it, so every file is read whole and checked before use (row groups are pruned on the checked bytes). A sha256 per row group or chunk would allow range reads |
+| read Parquet inside DuckDB | this DuckDB-WASM build loads its Parquet reader from DuckDB's extension server, another origin the site never contacts. The SQL page gives DuckDB each table read by the site's own checked reader, in memory, as Arrow: whole numbers as DOUBLE (exact to 2^53), bytes as hex text, nested values as JSON text, dates as ISO text. A self-hosted, pinned extension would remove this copy |
+| refit a ptmcurve curve | the Source page recomputes ptmcurve's own posterior (its v0.6.0 module) at the length scale chosen, every other hyperparameter held as fitted. Without ptmcurve's likelihood profile the control spans the fitted value ÷ 32 to × 32, a range the atlas chose, and the page says so |
+| limit the offline caches | the service worker's cache and the OPFS cache keep checked files by sha256 until the browser evicts them; there is no size cap |
 
 ## Not computed (it would be new science)
 
