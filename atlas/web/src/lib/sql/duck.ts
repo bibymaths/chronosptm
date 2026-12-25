@@ -92,7 +92,7 @@ function validity(values: unknown[]): { bitmap: Uint8Array; nulls: number } {
 /** An Arrow vector for one column, built from its buffers (apache-arrow's builders compile code with new Function,
  *  which the site's Content-Security-Policy forbids). INT64 values arrive as numbers (exact up to 2^53); nested values,
  *  bytes and dates as text. */
-function column(arrow: typeof import('apache-arrow'), values: unknown[], type: string) {
+export function column(arrow: typeof import('apache-arrow'), values: unknown[], type: string) {
   const nn = values.filter((x) => x !== null)
   const all = (f: (x: unknown) => boolean) => nn.length > 0 && nn.every(f)
   const { bitmap, nulls } = validity(values)
