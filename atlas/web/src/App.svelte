@@ -2,7 +2,7 @@
   import { setPlotDefaults } from 'svelteplot'
   import { app } from './vendor/pkv/lib/ui/state.svelte'
   import { okabeIto } from './vendor/pkv/lib/ui/palette'
-  import { router } from './lib/route.svelte'
+  import { router, href } from './lib/route.svelte'
   import { site } from './lib/state.svelte'
   import TopBar from './lib/ui/TopBar.svelte'
   import Nav from './lib/ui/Nav.svelte'
@@ -94,6 +94,7 @@
         {:else}<NotFound raw={r.raw} />{/if}
       {/key}
     {/if}
+    <footer class="site-foot" data-testid="site-footer">chronosptm atlas {__APP_VERSION__} · MIT · <a href="./THIRD_PARTY-LICENSES.txt">Third-party licences</a> · <a href={href('about')}>About this snapshot</a></footer>
   </main>
 </div>
 <Palette />
@@ -107,6 +108,8 @@
   main { grid-area: main; position: relative; overflow-y: auto; padding: var(--pkv-space-4) var(--pkv-space-5) 60px; min-width: 0; min-height: 0; }
   @media print { .shell { display: block; height: auto; overflow: visible; } main { overflow: visible; } }
   main:focus { outline: none; }
+  .site-foot { margin-top: var(--pkv-space-5); padding-top: var(--pkv-space-3); border-top: 1px solid var(--pkv-border); color: var(--pkv-ink-2); font-size: var(--pkv-text-sm); }
+  .site-foot a { text-decoration: underline; text-underline-offset: 2px; }
   .skip { position: absolute; left: -9999px; top: 0; z-index: 100; background: var(--pkv-accent); color: var(--pkv-accent-ink); padding: 6px 10px; }
   .skip:focus { left: 8px; top: 8px; }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--pkv-ink); color: var(--pkv-surface); padding: 8px 16px; border-radius: 8px; font-size: var(--pkv-text-sm); box-shadow: var(--pkv-shadow-pop); z-index: 60; max-width: 80vw; }

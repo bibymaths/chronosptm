@@ -41,6 +41,10 @@
 <section class="block"><h2>Joins that did not hold</h2><p class="lede">Items the snapshot keeps but could not join to a study entity (or another table), with the reason.</p><Table rows={a.joins} cols={joinCols} caption="Failed joins" /></section>
 <section class="block"><h2>Licences</h2><Table rows={a.licences} cols={licCols} caption="Licences" /></section>
 <section class="block">
+  <h2 id="h-software">Software licences</h2>
+  <p>The site is MIT-licensed. It contains code copied or adapted from phoskintime-vis, alignwave, ptmcurve and coi-serviceworker, the PKV Sans font (SIL Open Font License 1.1), the npm packages it bundles and three WebAssembly modules (atlas-core, ptmcurve's posterior, DuckDB-WASM). <a href="./THIRD_PARTY-LICENSES.txt" data-testid="third-party-licences">Third-party licences</a> holds every copyright notice and licence text, and the list of copied files (COPIED.md).</p>
+</section>
+<section class="block">
   <h2>Viewers</h2>
   <ul>{#each viewers as [k, v] (k)}<li><b>{k.replaceAll('_', '-')}</b> {v.version ?? ''} (commit <code>{v.commit ?? 'not stated'}</code>){#if v.demo} · demo <a href={v.demo} rel="noopener noreferrer" target="_blank">{v.demo}</a>{/if}{#if v.repository} · <a href={v.repository} rel="noopener noreferrer" target="_blank">source</a>{/if}</li>{/each}</ul>
   <p class="lede">These links leave the atlas; the atlas itself loads nothing from them.</p>

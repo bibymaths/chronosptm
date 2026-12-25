@@ -4,14 +4,23 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { thirdPartyLicences } from './scripts/licenses.ts'
 
 /** dist/shell.json: the files the service worker keeps for offline use (everything but the snapshot and DuckDB). */
 function shellList(): Plugin {
+  let outDir = ''
+  let write = true
   return {
     name: 'atlas-shell-list',
     apply: 'build',
+    configResolved(c) {
+      outDir = c.build.outDir.startsWith('/') ? c.build.outDir : join(c.root, c.build.outDir)
+      write = c.build.write !== false
+    },
     closeBundle() {
-      const dist = new URL('./dist/', import.meta.url).pathname
+      if (!write) return // an in-memory build (tests/unit/licenses.test.ts) writes nothing
+      const dist = outDir
       const files: string[] = []
       const walk = (d: string) => {
         for (const n of readdirSync(d)) {
@@ -36,14 +45,19 @@ function shellList(): Plugin {
 // ./data/ next to index.html (npm run snapshot -- <dir>), the wasm modules from ./wasm/ (scripts/copy-assets.mjs).
 const isolate = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' }
 
+const version = process.env.npm_package_version ?? JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+// dist/THIRD_PARTY-LICENSES.txt: the licences of everything the site ships (scripts/licenses.ts); fails the build on a
+// bundled package without an allowed licence
+const licences = thirdPartyLicences(fileURLToPath(new URL('.', import.meta.url)), version)
+
 export default defineConfig({
   base: './',
-  plugins: [svelte(), shellList()],
+  plugins: [svelte(), licences.main, shellList()],
   define: {
     __BUILD_MODE__: JSON.stringify('pages'),
-    __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0'),
+    __APP_VERSION__: JSON.stringify(version),
   },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [licences.worker()] },
   resolve: {
     // jsPDF's optional HTML renderers are never used (vector PDF goes through svg2pdf.js)
     alias: Object.fromEntries(['html2canvas', 'dompurify', 'canvg'].map((m) => [m, new URL('./src/vendor/pkv/lib/export/empty.ts', import.meta.url).pathname])),
