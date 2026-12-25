@@ -168,7 +168,7 @@ def protein_ptm(target: models.PTMTarget) -> str:
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
-    app = FastAPI(title="ChronosPTM API", version="0.1.3")
+    app = FastAPI(title="ChronosPTM API", version="0.1.4")
 
     # Configure CORS to allow the local frontend access during development
     app.add_middleware(

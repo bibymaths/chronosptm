@@ -8,7 +8,7 @@ authors:
     given-names: Abhinav
 repository-code: "https://github.com/bibymaths/chronosptm"
 license: MIT
-version: "0.1.3"
+version: "0.1.4"
 date-released: "2026-12-25"
 keywords:
   - post-translational modifications

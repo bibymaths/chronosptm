@@ -4,6 +4,28 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-25
+
+API version 1.3, unchanged.
+
+### Added
+
+- **The atlas** (`docs/atlas/`): a static, read-only site for GitHub Pages that joins every public study with its
+  measured values, ptmcurve curves, networks, KinOpt and TFOpt weights, model runs, files and plots, built from a
+  snapshot that is a GitHub release `atlas-YYYY-MM-DD` with a manifest, `CITATION.cff` and `.zenodo.json`.
+- `python -m data_pipeline.export_public OUT` (pixi task `export-public`): the studies that public mode serves, as
+  Parquet with a manifest of sha256, the same bytes for the same database.
+- `atlas/build` (`gather`, `seal`, `verify`, `pack`), the pinned sources in `atlas/sources.toml` and the snapshot
+  format in `atlas/FORMAT.md`. A study, run, network or page whose licence does not allow publication is left out and
+  counted, never named.
+- `crates/atlas-core` and `crates/atlas-build`: the similarity kernels (scalar, AVX2, NEON, wasm simd128 and relaxed
+  SIMD, bit for bit equal) and the precompute; `scripts/build-atlas-wasm.sh`, `scripts/test-atlas-wasm.sh`.
+- `atlas/web`: the site (Svelte 5): pages for studies, sites, proteins, kinases, TFs, runs, networks, ptmcurve
+  sources, similar curves, files and read-only SQL; exports with a provenance footer; works offline once loaded.
+- `metadata.json` takes an optional `citation` (the source article's reference as text); the public export and the
+  atlas show it. The API's study `metadata` keys are unchanged.
+- CI workflow `atlas`; the docs workflow builds the atlas from a release when one is named in `atlas/RELEASE`.
+
 ### Fixed
 
 - Moving from the Docker setup: the check that the PostgreSQL dump is complete. `tail -n 3` misses the line, because newer
@@ -159,7 +181,8 @@ First release. API version 1.1 (`/health`).
 - Compose no longer publishes the database port on the host. Use `docker compose exec db` (see `docs/running.md`).
 - Next.js 14.2.3 had critical advisories that no 14.x release fixes in full; it is replaced (see Changed).
 
-[Unreleased]: https://github.com/bibymaths/chronosptm/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/bibymaths/chronosptm/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/bibymaths/chronosptm/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/bibymaths/chronosptm/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/bibymaths/chronosptm/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/bibymaths/chronosptm/compare/v0.1.0...v0.1.1

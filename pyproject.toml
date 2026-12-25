@@ -4,7 +4,7 @@
 
 [project]
 name = "chronosptm"
-version = "0.1.3"
+version = "0.1.4"
 description = "ChronosPTM: A time-resolved PTM database and API"
 readme = "README.md"
 requires-python = ">=3.12"
