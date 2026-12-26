@@ -90,6 +90,8 @@ const PAGES = 'atlas-pages'; // the version of each page (by client id), and the
 const pageBase = new URL('__atlas/page/', scope).href;
 const latestUrl = new URL('__atlas/latest', scope).href;
 const navUrl = new URL('__atlas/nav', scope).href;
+const CLOSED_KEPT = 500; // the records of closed pages kept, the newest first, and for at most a day
+const DAY_MS = 24 * 3600 * 1000;
 const assetsBase = new URL('assets/', scope).href; // the build's modules, a hash in each name
 let listed = null; // { version, json, files: Set<url>, variants: Set<url> } of the latest shell.json the network sent
 // { version, listed }: the version of the latest index.html the network sent, and of the shell.json seen with it;
@@ -149,7 +151,7 @@ async function completeShell(name) {
 async function remember(id, version) {
     if (!id || !version) return;
     pages.set(id, version);
-    await (await caches.open(PAGES)).put(pageBase + encodeURIComponent(id), new Response(version));
+    await (await caches.open(PAGES)).put(pageBase + encodeURIComponent(id), new Response(version, { headers: { 'X-Atlas-At': String(Date.now()) } }));
 }
 
 async function versionOf(id) {
@@ -275,8 +277,9 @@ function fillShell(s) {
     return filling.get(name);
 }
 
-/** Once the network's version is complete: deletes every shell cache no open page (or its worker) uses, and the
- *  records of pages no longer open, but those of the network's version. */
+/** Once the network's version is complete: deletes every shell cache no open page (or its worker) uses. The records
+ *  of closed pages are kept a day, the newest CLOSED_KEPT of them: a page restored from the back/forward cache, which
+ *  clients.matchAll does not list, still has its version, and is told to reload if that version's cache is gone. */
 async function pruneShells() {
     const nv = await networkVersion();
     if (!nv || !(await completeShell(SHELL + nv))) return;
@@ -289,12 +292,20 @@ async function pruneShells() {
     for (const name of await caches.keys()) if (isShellCache(name) && !(name.startsWith(SHELL) && used.has(name.slice(SHELL.length)))) await caches.delete(name);
     const records = await openIfAny(PAGES);
     if (!records) return;
+    const closed = [];
     for (const r of await records.keys()) {
         if (!r.url.startsWith(pageBase)) continue;
         const id = decodeURIComponent(r.url.slice(pageBase.length));
-        if (open.has(id) || (await versionOf(id)) === nv) continue;
-        pages.delete(id);
-        await records.delete(r);
+        if (open.has(id)) continue;
+        const hit = await records.match(r);
+        closed.push({ r, id, at: Number(hit && hit.headers.get('X-Atlas-At')) || 0 });
+    }
+    closed.sort((a, b) => b.at - a.at);
+    const now = Date.now();
+    for (const [i, c] of closed.entries()) {
+        if (i < CLOSED_KEPT && now - c.at < DAY_MS) continue;
+        pages.delete(c.id);
+        await records.delete(c.r);
     }
 }
 

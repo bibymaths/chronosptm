@@ -523,6 +523,28 @@ describe('a deploy replaces the shell the service worker holds', () => {
     expect(held(caches, 'atlas-shell-v2')).toEqual(['assets/only-in-v2.js'])
   })
 
+  it('(i) a page restored from the back/forward cache after its version’s cache went is told to reload, never given v2', async () => {
+    const caches = new MemCaches()
+    const h = host()
+    const world: World = { open: ['A'], told: [] }
+    const sw = serviceWorker(caches, h.fetch, undefined, world)
+    await sw.install()
+    await sw.activate()
+    await sw.navigate(SCOPE, 'A')
+    await sw.message({ type: 'precache-shell', version: 'v1' }, 'A')
+    await sw.idle()
+    world.open = [] // A in the back/forward cache: clients.matchAll does not list it
+    h.live = deploy('v2')
+    world.open.push('B')
+    await sw.navigate(SCOPE, 'B')
+    await sw.message({ type: 'precache-shell', version: 'v2' }, 'B')
+    await sw.idle()
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v2'])
+    world.open.push('A') // A restored: its record kept, its version's cache gone
+    for (const f of ['wasm/manifest.json', 'assets/only-in-v1.js', LICENCE]) expect(await text(await sw.fetch(SCOPE + f, 'A')), f).toBe('HTTP 410')
+    expect(world.told).toEqual([0, 1, 2].map(() => ['A', { type: 'version-gone' }]))
+  })
+
   it('an install from before G5 (one cache, every wasm variant) is pruned once the new worker holds its version', async () => {
     const caches = new MemCaches()
     const old = (await caches.open('atlas-shell')) as unknown as MemCache
