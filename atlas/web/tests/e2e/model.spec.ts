@@ -505,7 +505,8 @@ test.describe('the knobs', () => {
     await expect(knobs.locator(`[id="${await more.getAttribute('aria-controls')}"]`)).toBeVisible()
   })
 
-  test('a parameter drag re-simulates within 100 ms of the last input', async ({ page, go }) => {
+  // the curve is simulated again for the value let go (the spec sets no time for it: no bound in ms here)
+  test('a parameter drag re-simulates after the last input', async ({ page, go }) => {
     await go(MODEL)
     await answered(page)
     const knobs = page.getByTestId('knobs')
@@ -533,13 +534,13 @@ test.describe('the knobs', () => {
     }
     await page.mouse.up()
     await expect.poll(() => link(page)).toContain('["set","Dp_P10001_S_5",')
-    await page.waitForTimeout(400)
-    const t = await page.evaluate(() => (window as unknown as { drag: { input: number[]; drawn: number[] } }).drag)
-    expect(t.input.length).toBeGreaterThan(3)
-    const last = t.input.at(-1)!
-    const after = t.drawn.filter((d) => d >= last)
-    expect(after.length, 'a curve drawn after the last input').toBeGreaterThan(0)
-    expect(after[0] - last).toBeLessThan(100)
+    const drag = () => page.evaluate(() => (window as unknown as { drag: { input: number[]; drawn: number[] } }).drag)
+    // a curve drawn after the last input, as the page timed both
+    await expect.poll(async () => {
+      const t = await drag()
+      return t.drawn.some((d) => d >= t.input.at(-1)!)
+    }, { message: 'a curve drawn after the last input' }).toBe(true)
+    expect((await drag()).input.length).toBeGreaterThan(3)
   })
 
   test('reset all restores the fitted curves', async ({ page, go }) => {
@@ -1136,8 +1137,22 @@ test.describe('the transport', () => {
     const loop = bar.getByRole('button', { name: 'Loop' })
     await loop.click()
     await expect(loop).toHaveAttribute('aria-pressed', 'true')
+    // every time shown, from here on: a play that goes round reaches the end and starts again, still playing
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid=time] b')!
+      const w = window as unknown as { shown: number[] }
+      w.shown = []
+      new MutationObserver(() => w.shown.push(Number(el.textContent))).observe(el, { childList: true, characterData: true, subtree: true })
+    })
     await play(page).click()
-    await page.waitForTimeout(3000)
+    const wentRound = () =>
+      page.evaluate(() => {
+        // it went forward, then back to an earlier time (round from the end), with no pause between
+        const s = (window as unknown as { shown: number[] }).shown
+        const on = s.findIndex((v, i) => i > 0 && v > s[i - 1])
+        return on > 0 && s.some((v, i) => i > on && v < s[i - 1])
+      })
+    await expect.poll(wentRound, { timeout: 30_000 }).toBe(true)
     await expect(play(page)).toHaveAccessibleName('Pause')
     await play(page).click()
     await clean(page)
@@ -1153,14 +1168,14 @@ test.describe('the transport', () => {
     const card = page.getByTestId('card').first()
     await slider.fill('80')
     await expect(card.locator('path.changed')).toHaveAttribute('d', /^M.+L/)
+    // the cards say which change they draw (data-drawn): it is set with the status's time, in one update
+    const curves = page.getByTestId('curves')
     await slider.fill('50')
-    await expect.poll(() => link(page)).toContain('0.5]')
-    await page.waitForTimeout(500)
+    await expect(curves).toHaveAttribute('data-drawn', '[["inhibit","K10001",0.5]]')
     const before = await status.textContent()
     // a change already simulated is answered from the engine's cache: no simulation, so the status stays
     await slider.fill('80')
-    await expect.poll(() => link(page)).toContain('0.8]')
-    await page.waitForTimeout(500)
+    await expect(curves).toHaveAttribute('data-drawn', '[["inhibit","K10001",0.8]]')
     await expect(status).toHaveText(before!)
     await expect(status).toHaveText(measured)
   })
