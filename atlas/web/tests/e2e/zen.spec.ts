@@ -82,12 +82,13 @@ test.describe('Zen mode', () => {
     expect(look).toMatchObject({ theme: 'midnight', scheme: 'dark' })
     expect(look.ink).toBeGreaterThan(200)
     expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid=zen]')!).getPropertyValue('--card').trim())).toBe('#0a0f15')
-    // the legend: the exact line, the groups and the link signs; only the Orbit view (Flow comes with σ)
+    // the legend: the exact line, the groups and the link signs; Zen opens in Orbit, with livegraph's own Orbit | Flow switch
     const legend = page.locator('.lg-left')
     await expect(legend.locator('.lg-key')).toContainText('ring: as fitted · fill: your change · dashed: measured')
     await expect(legend.locator('.lg-key')).toContainText('+ activates')
     await expect(legend.locator('.lg-groups button span')).toHaveText(['Kinases', 'Sites', 'TF activity', 'mRNA', 'Protein'])
-    await expect(page.getByRole('radio', { name: 'Flow' })).toBeHidden()
+    await expect(page.locator('[data-seg=mode] [data-v=orbit]')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('[data-seg=mode] [data-v=flow]')).toBeVisible()
     await expect(page.getByRole('radiogroup', { name: 'Theme' })).toHaveCount(0)
     // Space pauses (the page's own Space: not in a field or a slider), and plays again
     const clock = page.locator('.lg-clock')
@@ -238,6 +239,42 @@ test.describe('Zen mode', () => {
     await expect(page.locator('.lg-left .lg-sub')).toHaveText('no change: the model as fitted')
     const c = await card(page, 'P10001 S_5')
     await expect.poll(async () => (await layer(c, 'fill')).level).toBe((await layer(c, 'ring')).level)
+  })
+
+  test('flow shows the sigma readout with ≥ after a kinase knockout', async ({ page, go }) => {
+    await go(`${MODEL}?zen=flow&x=${x(['knockout', 'K10001'])}`)
+    await laidOut(page)
+    const pulse = page.locator('.lg-pulse')
+    await expect(pulse).toBeVisible()
+    // as fitted σ is exact at the start; with K10001 knocked out its sites' phosphorylation is at or below atol there,
+    // so their terms, and the total, are lower bounds
+    await pauseAt(page, 0)
+    await expect(pulse.locator('b')).toHaveText(/^σ ≥ [0-9.e+−]+ k_B\/min( \(\d+ terms? missing\))?$/)
+    await expect(pulse.locator('small')).toHaveText(/^over \d+ of \d+ pairs$/)
+    const key = page.locator('.lg-key')
+    await expect(key).toContainText('σ, opposite reactions paired (computed by the atlas)')
+    await expect(key).toContainText('phospho-decay left out')
+    await expect(key).toContainText('σ of your change, simulated here')
+    // livegraph's own switch: Orbit is zen=1, Flow zen=flow; Orbit draws nothing of σ
+    await page.locator('[data-seg=mode] [data-v=orbit]').click()
+    await expect.poll(() => hash(page)).toContain('zen=1')
+    await expect(pulse).toBeHidden()
+    await expect(key).not.toContainText('σ, opposite reactions paired')
+    await page.locator('[data-seg=mode] [data-v=flow]').click()
+    await expect.poll(() => hash(page)).toContain('zen=flow')
+    await expect(pulse.locator('b')).toHaveText(/^σ ≥ /)
+  })
+
+  test('a node card shows its sigma term', async ({ page, go }) => {
+    await go(`${MODEL}?zen=flow`)
+    await laidOut(page)
+    await pauseAt(page, 250)
+    const c = await card(page, 'P10001 S_5')
+    await expect(c.locator('[data-layer=sigma]')).toContainText('σ term')
+    await expect(c.locator('[data-layer=sigma] b')).toHaveText(/^(σ = [0-9.e+−]+ k_B\/min|σ ≥ [0-9.e+−]+ k_B\/min \(one-way, lower bound\)|missing)$/)
+    // Orbit's card has no σ row
+    await page.locator('[data-seg=mode] [data-v=orbit]').click()
+    await expect(c.locator('[data-layer=sigma]')).toHaveCount(0)
   })
 
   test('zen=1 on an unavailable model shows stored as-fitted values and no knobs', async ({ page, go }) => {
