@@ -1,6 +1,7 @@
 // The built site over the demo snapshot (invented data): its three pages (Home, a study, a model), the old links that
 // still land, the link crawl, non-public names, a tampered file, offline use, accessibility, a narrow window, the
-// sbmlsim-core engine in the Explorer and exports. The Explorer's own tests are in model.spec.ts.
+// sbmlsim-core engine in the Explorer. The Explorer's own tests are in model.spec.ts (its export among them), the
+// Study page's in study.spec.ts.
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -198,7 +199,8 @@ test('isolation matches the project, and Home’s Data sources says which', asyn
 })
 
 // From Home, each study and each model: every internal link lands on one of the three pages (an old link through its
-// redirect), the links reach every run's model, and no page shows a non-public name.
+// redirect), the links reach every study, every run's model and the Explorer at a study's entity, and no page shows a
+// non-public name.
 test('internal links all resolve (crawl)', async ({ page, go }) => {
   test.setTimeout(600_000)
   const seen = new Set<string>()
@@ -219,11 +221,14 @@ test('internal links all resolve (crawl)', async ({ page, go }) => {
     const hrefs = await page.locator('a[href^="#/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.slice(1)))
     for (const h of hrefs) if (!seen.has(h) && !queue.includes(h)) queue.push(h)
   }
-  // the three pages link to every study's entities, its ptmcurve sources and its runs (old links among them, until
-  // Home and Study link the new pages)
-  expect(seen.size).toBeGreaterThan(20)
+  // Home links every study; a study links each of its models ("Explore the model") and opens the Explorer at each
+  // entity it measured that a model of it fits
+  const studies = (JSON.parse(readFileSync('dist/data/atlas.json', 'utf8')) as { licences: { scope: string; key: string }[] }).licences.filter((l) => l.scope === 'study')
+  expect(studies.length).toBeGreaterThan(1)
+  for (const s of studies) expect([...landed], s.key).toContain(`#/study/${s.key}`)
   const runs = (JSON.parse(readFileSync('dist/data/runs/runs.json', 'utf8')) as { runs: { run_id: string }[] }).runs
   for (const r of runs) expect([...landed], r.run_id).toContain(`#/model/${r.run_id}`)
+  expect([...seen].filter((r) => /^\/model\/[^?]+\?entity=/.test(r)).length, 'the Explorer at a study’s entity').toBeGreaterThan(3)
 })
 
 // Every file atlas.json lists is served as listed: HTTP 200, its size and its sha256 (what the Files page's links once
@@ -410,21 +415,4 @@ test('the site serves sbmlsim-core’s worker and modules as wasm/manifest.json 
   // a point per output of the run's grid (241 from 0 to t_end, and its measured times)
   expect(((await card.locator('path.fitted').getAttribute('d')) ?? '').split(/[ML]/).filter(Boolean).length).toBeGreaterThanOrEqual(241)
   await clean(page)
-})
-
-test('a panel exports CSV and SVG with the provenance footer', async ({ page, go }) => {
-  await go(ROUTES.study)
-  const card = page.locator('section, article, div').filter({ has: page.getByRole('heading', { name: 'Residuals: measured − model (computed by the atlas)' }) }).last()
-  await card.getByTestId('panel-menu').click()
-  const [csv] = await Promise.all([page.waitForEvent('download'), card.getByTestId('export-csv').click()])
-  const text = readFileSync(await csv.path(), 'utf8')
-  expect(text).toContain('measured')
-  expect(text).toMatch(/sha256/)
-  expect(text.split('\n')[1]).toMatch(/^# INVENTED DATA: /)      // right under the title line
-  await card.getByTestId('panel-menu').click()
-  const [svg] = await Promise.all([page.waitForEvent('download'), card.getByTestId('export-svg').click()])
-  const s = readFileSync(await svg.path(), 'utf8')
-  expect(s).toContain('<svg')
-  expect(s).toContain('atlas-2026-01-01')
-  expect(s).toContain('INVENTED DATA')
 })
