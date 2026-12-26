@@ -520,10 +520,12 @@
   const notices = $derived([...parsed.dropped, ...decoded.dropped.map((d) => `x: ${d}`), ...(chosen.notice ? [chosen.notice] : [])])
   const status = $derived(engineStatus(phase, simMs))
   // ---------------------------------------------------------------- Zen mode
-  /** your change in words, as the Changes tab names it, or that there is none */
+  /** your change in words, as the Changes tab names it, or that there is none: at once as a knob moves (Zen gives the
+   *  viewer these words alone until the change's result comes, setMeta) */
   const zenSubtitle = $derived(knobs && changes ? changeItems(scenario, knobs, nameOf).map((c) => c.text).join('; ') : 'no change: the model as fitted')
-  /** why the fill is as fitted while there is a change: nothing runs here, or it is being simulated */
-  const zenSame = $derived(phase === 'unavailable' ? 'the model does not run here, so nothing is changed' : !changes ? null : simFailure ? 'your change could not be simulated: as fitted is drawn' : 'your change is being simulated: as fitted until then')
+  /** why the fill is as fitted while there is a change: nothing runs here, or it is being simulated; null while a
+   *  change is drawn */
+  const zenSame = $derived(phase === 'unavailable' ? 'the model does not run here, so nothing is changed' : changed || !changes ? null : simFailure ? 'your change could not be simulated: as fitted is drawn' : 'your change is being simulated: as fitted until then')
   /** Zen's own fold of its knobs panel, in the link (zknobs; the link's knobs is the Explorer's, kept for when Zen is
    *  left): a toggle, so the history entry is replaced */
   const zenFold = (open: boolean) => setState({ zknobs: open ? 'open' : 'closed' })

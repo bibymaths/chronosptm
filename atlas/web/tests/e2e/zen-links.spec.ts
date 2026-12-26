@@ -98,6 +98,86 @@ test.describe('the dose response in Zen', () => {
   })
 })
 
+test.describe("Zen's network", () => {
+  test('zen rebuilds its network once per result, never per slider move', async ({ page, go }) => {
+    // every document the page gives the viewer (its mount, then each setValues), when: your change's values, the words
+    // of why none is drawn (meta.value.same) and the subtitle; and the words it is given alone (setMeta)
+    await page.addInitScript(() => {
+      type Meta = { subtitle?: string; value?: { same?: string | null } }
+      type Doc = { series?: unknown; meta?: Meta }
+      type View = { setValues: (d: Doc) => void; setMeta: (m: Meta) => void }
+      const w = window as unknown as { docs: Seen[]; words: string[] }
+      type Seen = { at: number; series: string; same: string; subtitle: string }
+      w.docs = []
+      w.words = []
+      const seen = (d: Doc) => {
+        w.docs.push({ at: performance.now(), series: JSON.stringify(d.series), same: d.meta?.value?.same ?? '', subtitle: d.meta?.subtitle ?? '' })
+        w.words.push(d.meta?.subtitle ?? '')
+      }
+      let api: { mount: (el: unknown, d: Doc, o: unknown) => View } | undefined
+      Object.defineProperty(window, 'LiveGraph', {
+        configurable: true,
+        get: () => api,
+        set(a) {
+          const mount = a.mount
+          a.mount = (el: unknown, d: Doc, o: unknown) => {
+            const view = mount(el, d, o)
+            seen(d)
+            const set = view.setValues
+            view.setValues = (doc: Doc) => {
+              seen(doc)
+              set(doc)
+            }
+            const meta = view.setMeta
+            view.setMeta = (m: Meta) => {
+              w.words.push(m.subtitle ?? '')
+              meta(m)
+            }
+            return view
+          }
+          api = a
+        },
+      })
+    })
+    await go(`${MODEL}?zen=1&x=${x(['inhibit', 'K10001', 0.2])}`)
+    await laidOut(page)
+    const sub = page.locator('.lg-left .lg-sub')
+    await expect(sub).toHaveText('Inhibit K10001 · 20 %')
+    const knobs = page.getByTestId('knobs')
+    await knobs.getByTestId('knob-filter').fill('Inhibit K10001')
+    const slider = knobs.getByRole('slider', { name: 'Inhibit K10001' })
+    const b = (await slider.boundingBox())!
+    const y = b.y + b.height / 2
+    const docs = () => page.evaluate(() => (window as unknown as { docs: { at: number; series: string; same: string; subtitle: string }[] }).docs)
+    const before = (await docs()).length
+    await page.mouse.move(b.x + b.width * 0.2, y)
+    await page.mouse.down()
+    for (let i = 0; i < 2; i++) {
+      await page.mouse.move(b.x + b.width - 7, y, { steps: 20 })
+      await page.mouse.move(b.x + 7, y, { steps: 20 })
+    }
+    await page.mouse.move(b.x + b.width * 0.6, y, { steps: 10 })
+    const up = await page.evaluate(() => performance.now())
+    await page.mouse.up()
+    // let go: the subtitle names the change drawn, the one let go
+    const status = knobs.locator('[data-row="inhibit:K10001"]').getByTestId('knob-status')
+    await expect(status).toHaveText(/^\d+ %$/)
+    await expect(sub).toHaveText(`Inhibit K10001 · ${await status.textContent()}`)
+    await page.waitForTimeout(300)
+    // while the slider was held, each rebuild brought a new result, or new words of why none is drawn: never the same
+    // values and words twice in a row (the knob's own words go alone, setMeta)
+    const all = await docs()
+    const held = all.filter((d, i) => i >= before && d.at < up).length
+    expect(held).toBeGreaterThan(5)
+    for (let i = before; i < before + held; i++) {
+      const [a, b] = [all[i - 1], all[i]]
+      expect(a.series === b.series && a.same === b.same, `document ${i} (${b.subtitle}) has the values and words of the one before (${a.subtitle})`).toBe(false)
+    }
+    // the words the viewer was given last are the ones shown
+    expect((await page.evaluate(() => (window as unknown as { words: string[] }).words)).at(-1)).toBe(await sub.textContent())
+  })
+})
+
 // Where Zen cannot be shown, the page says why and keeps a way out. The files are answered by the test (no service
 // worker, so every request reaches page.route, as in atlas.spec.ts's tampered file).
 test.describe('where Zen cannot be shown', () => {
