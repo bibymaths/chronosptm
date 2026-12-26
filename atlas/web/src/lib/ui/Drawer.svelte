@@ -1,6 +1,6 @@
 <script lang="ts">
   // A drawer at the right edge of the window, over the page (a modal <dialog>: the page behind is inert, Escape or a
-  // click beside it closes it, and the focus goes back to what opened it). The Model card and Data sources are drawers;
+  // click beside it closes it, and the focus goes back to what opened it, also where the click moved no focus). The Model card and Data sources are drawers;
   // a page holds each once, and opens one at a time.
   import type { Snippet } from 'svelte'
 
@@ -16,13 +16,19 @@
   } = $props()
 
   let dlg: HTMLDialogElement | undefined = $state()
-  /** what had the focus when the drawer opened, to give it back */
+  /** the button clicked, or what had the focus, when the drawer opened, to give the focus back */
   let opener: HTMLElement | null = null
+  /** the control being clicked now: Safari does not focus a button it clicks, so the focus alone does not name it */
+  let clicked: HTMLElement | null = null
+  function note(e: MouseEvent) {
+    clicked = e.target instanceof Element ? e.target.closest<HTMLElement>('button, a[href]') : null
+    setTimeout(() => (clicked = null))
+  }
   const id = $props.id()
   $effect(() => {
     if (!dlg) return
     if (open && !dlg.open) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      opener = clicked ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
       dlg.showModal()
     } else if (!open && dlg.open) dlg.close()
   })
@@ -34,6 +40,8 @@
   // a click on the backdrop lands on the dialog itself (its content fills it)
   const beside = (e: MouseEvent) => e.target === dlg && (open = false)
 </script>
+
+<svelte:window onclickcapture={note} />
 
 <dialog bind:this={dlg} class="drawer" aria-labelledby="{id}-title" data-testid={testid} onclose={closed} onclick={beside}>
   {#if open}
