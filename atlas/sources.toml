@@ -86,18 +86,6 @@ commit = "e6263a3b8163899a9e857c7a75c7bf3b79773404"
 repository = "https://github.com/BioVisForge/phoskintime-vis"
 demo = "https://biovisforge.github.io/phoskintime-vis/demo/"
 
-[viewers.kinopt_vis]
-version = "0.12.0"
-commit = "3d99228b6a05a2cafe4905691efc8b2ab55c4e83"
-repository = "https://github.com/BioVisForge/kinopt-vis"
-demo = "https://biovisforge.github.io/kinopt-vis/"
-
-[viewers.tfopt_vis]
-version = "0.3.0"
-commit = "ad20baaa6a244b830512a1838f59b5a20520c6af"
-repository = "https://github.com/BioVisForge/tfopt-vis"
-demo = "https://biovisforge.github.io/tfopt-vis/"
-
 [alignwave]
 what = "browser speed: cross-origin isolation shim, worker pool, OPFS, kernel dispatch (code copied, THIRD_PARTY.md)"
 version = "0.1.0"

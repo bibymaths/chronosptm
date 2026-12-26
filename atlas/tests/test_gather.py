@@ -114,6 +114,8 @@ def test_times_are_in_minutes_and_missing_stays_null(snapshot):
     measurements = rows(snapshot / "export" / "measurements.parquet")
     assert {m["time_unit"] for m in measurements} == {"minutes"}
     assert all(m["sigma"] is None or m["sigma"] >= 0 for m in measurements)
+    trajectories = rows(snapshot / "runs" / "trajectories.parquet")
+    assert trajectories and all(t["time_min"] is not None and t["time_min"] >= 0 for t in trajectories)
 
 
 def test_the_same_inputs_give_the_same_bytes(inputs, tmp_path):
@@ -279,6 +281,11 @@ def test_gather_writes_no_companion_tables(inputs, snapshot):
     assert [j for j in atlas(snapshot)["joins"] if ".kinopt.zip" in j["item"] or ".tfopt.zip" in j["item"]] == []
     files = {f["path"] for f in atlas(seal_copy(snapshot))["files"]}
     assert not {f for f in files if "kinopt" in f or "tfopt" in f}
+
+
+def test_atlas_json_names_only_the_viewer_the_site_reads(snapshot):
+    # the Model card names phoskintime-vis (the run's bundle opens there); no other viewer is offered by the site
+    assert set(atlas(snapshot)["viewers"]) == {"phoskintime_vis"}
 
 
 def seal_copy(snapshot: Path) -> Path:
