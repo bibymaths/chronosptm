@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { AtlasCore, KernelError, type Isa } from '../../src/lib/wasm/atlas-core'
+import { AtlasCore, KernelError, selfCheck, type Isa } from '../../src/lib/wasm/atlas-core'
 import type { Knobs } from '../../src/lib/engine/types'
 import { SNAPSHOT, haveSnapshot } from './helpers'
 
@@ -143,6 +143,32 @@ describe.skipIf(!have)('the σ kernels in the browser (atlas-core sigma_terms, s
       // two finite terms whose sum is not: no total, no bound, nothing missing (the readout's "too large to add up")
       const big = c.sigmaTotal(Float64Array.from([Number.MAX_VALUE, Number.MAX_VALUE]), Uint8Array.from([1, 0]), 2, 1)
       expect([Number.isNaN(big.total[0]), big.bound[0], big.missing[0]], isa).toEqual([true, 0, 0])
+    }
+  })
+
+  it('are in the self-check: a σ kernel that differs from the scalar one under SIMD makes it fail', async () => {
+    for (const isa of ['simd128', 'relaxed'] as const) {
+      const code = isa === 'relaxed' ? 4 : 3
+      const c = await core(isa)
+      expect(selfCheck(c, code), isa).toBe(true)
+      // one bit of one term off, or one total's flag, only while a SIMD instruction set runs
+      const terms = c.sigmaTerms.bind(c)
+      c.sigmaTerms = (jf, jr, atol) => {
+        const t = terms(jf, jr, atol)
+        if (c.isaCode !== 0) new BigUint64Array(t.value.buffer)[t.value.length - 1] ^= 1n
+        return t
+      }
+      expect(selfCheck(c, code), `${isa}: terms`).toBe(false)
+      c.sigmaTerms = terms
+      const total = c.sigmaTotal.bind(c)
+      c.sigmaTotal = (v, b, p, n) => {
+        const t = total(v, b, p, n)
+        if (c.isaCode !== 0) t.bound[0] ^= 1
+        return t
+      }
+      expect(selfCheck(c, code), `${isa}: totals`).toBe(false)
+      c.sigmaTotal = total
+      expect(selfCheck(c, code), isa).toBe(true)
     }
   })
 

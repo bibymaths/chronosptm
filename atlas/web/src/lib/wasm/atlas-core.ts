@@ -2,7 +2,7 @@
 // time, top-k, change points, the distance to the measured data (rss_batch), the force layout of Zen mode
 // (force_layout) and its entropy production rate σ (sigma_terms, sigma_total). A thin wrapper over the C ABI: buffers are allocated in the module, filled, and freed after each call. atlasCore() is the page's one instance: the best module this engine validates (relaxed, simd128,
 // scalar), checked against wasm/manifest.json; relaxed SIMD and then simd128 are each kept only if their results equal
-// the scalar kernels' bit for bit on a self-check (seeded INVENTED rows).
+// the scalar kernels' bit for bit on a self-check of every kernel (seeded INVENTED rows, series, a graph and fluxes).
 import { atlasCoreModule } from '../platform/caps'
 import { wasmBytes, WasmRefused } from './load'
 
@@ -380,7 +380,8 @@ function rng(seed: number) {
 
 /** true when the module's current kernels give the same bits as its scalar kernels on seeded invented rows, the
  *  same change points on seeded invented series, the same residual sums of squares on seeded invented series with
- *  missing points, and the same force layout of a seeded invented graph */
+ *  missing points, the same force layout of a seeded invented graph, and the same σ terms, totals, flags and missing
+ *  counts of seeded invented fluxes (σ's relaxed build has its own lane select) */
 export function selfCheck(core: AtlasCore, code: number): boolean {
   const r = rng(7)
   const R = 64
@@ -411,12 +412,25 @@ export function selfCheck(core: AtlasCore, code: number): boolean {
     links: Uint32Array.from({ length: 2 * fn }, () => Math.floor(r() * fn)),
     spread: 1.8, alpha: 1, iters: 20,
   }
+  // σ: 9 pairs at 37 times (a tail of 1 after blocks of 4, for the terms and for the totals), rates near equilibrium
+  // and far from it, at and below atol, missing, and near the largest float64 (terms and sums that overflow)
+  const sp = 9
+  const st = 37
+  const flux = () => {
+    const w = r()
+    return w < 0.05 ? NaN : w < 0.1 ? 1e-9 * r() : w < 0.14 ? 1e306 * (1 + r()) : Math.exp(r() * 20 - 10)
+  }
+  const jf = Float64Array.from({ length: sp * st }, flux)
+  const jr = Float64Array.from(jf, (v) => (r() < 0.4 ? v * (1 + (r() - 0.5) * 1e-3) : flux()))
   const run = () => {
     const d = [core.distances(q, c, 32, 0.5, true), core.distances(q, c, 32, 0.5, false), core.distances(q, c, 32, 0.5, true, 7.5)]
     const cp = [0, 1].map((pen) => core.detectChanges(ys, nSeries, len, pen, 0.1))
     const rss = core.rssBatch(rm, rs, 9, 37)
     const f = core.forceLayout(force)
-    return [...d.map((x) => new Uint32Array(x.buffer)), ...cp.flatMap((x) => [x.counts, x.out]), new Uint32Array(rss.rss.buffer), rss.n, ...[f.x, f.y, f.z].map((a) => new Uint32Array(a.buffer))]
+    const sg = core.sigmaTerms(jf, jr, 1e-8)
+    const sum = core.sigmaTotal(sg.value, sg.bound, sp, st)
+    return [...d.map((x) => new Uint32Array(x.buffer)), ...cp.flatMap((x) => [x.counts, x.out]), new Uint32Array(rss.rss.buffer), rss.n, ...[f.x, f.y, f.z].map((a) => new Uint32Array(a.buffer)),
+      new Uint32Array(sg.value.buffer), sg.bound, new Uint32Array(sum.total.buffer), sum.bound, sum.missing]
   }
   core.setIsa(code)
   const a = run()
