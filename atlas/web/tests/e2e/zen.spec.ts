@@ -6,8 +6,9 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 import { PANEL } from '../../src/lib/explore/panels'
-import { test, expect, clean, settled } from './fixtures'
+import { test, expect, clean, settled, settledWithoutExpect } from './fixtures'
 
 const MODEL = '/model/run-open-1'
 const x = (...items: unknown[]) => encodeURIComponent(JSON.stringify(items))
@@ -392,4 +393,23 @@ test.describe('Zen mode', () => {
     expect(hash(page)).toContain('sim=5')
     await expect(page.getByTestId('sim')).toBeVisible()
   })
+})
+
+// axe in Zen, in both schemes (Zen is midnight in both: the tokens it maps are checked). As in atlas.spec.ts, the page is
+// opened with locator.waitFor and waitForFunction only: Firefox's content process often crashes in axe's evaluate once
+// an `expect` has run on the page.
+test.describe('accessibility (axe) in zen', () => {
+  for (const scheme of ['light', 'dark'] as const)
+    test(`zen mode (${scheme})`, async ({ page }, info) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}?zen=1`)
+      await settledWithoutExpect(page)
+      await page.locator(`html[data-theme=${scheme}]`).waitFor()
+      await page.locator('[data-testid=zen-net][data-laid=true]').waitFor()
+      // a knob changed, so the Changes tab's count and a changed row are on the page too
+      await page.getByRole('slider', { name: 'Inhibit K10001' }).fill('60')
+      await page.locator('[data-row="inhibit:K10001"] [data-testid=knob-status]', { hasText: '%' }).waitFor()
+      const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      expect(r.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)).toEqual([])
+    })
 })
