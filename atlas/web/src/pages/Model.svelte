@@ -489,6 +489,18 @@
   const zenSame = $derived(phase === 'unavailable' ? 'the model does not run here, so nothing is changed' : !changes ? null : simFailure ? 'your change could not be simulated: as fitted is drawn' : 'your change is being simulated: as fitted until then')
   /** Zen's own fold of its knobs panel (the link's knobs is the Explorer's, kept for when Zen is left) */
   let zenKnobs = $state(true)
+  /** the Explorer's Zen mode button, and whether it gets the focus back once the Explorer is shown again (Zen left) */
+  let zenButton = $state<HTMLButtonElement>()
+  let backToZenButton = false
+  function exitZen() {
+    backToZenButton = true
+    setState({ zen: false })
+  }
+  $effect(() => {
+    if (!zenButton || !backToZenButton) return
+    backToZenButton = false
+    zenButton.focus()
+  })
   const waiting = $derived(phase === 'opening' ? 'Opening the model and simulating its fitted curve…' : 'The run stores no trajectory the band can draw.')
 </script>
 
@@ -507,7 +519,7 @@
       title={id} {graph} {knobs} {fitted} {fittedFrom} {changed} subtitle={zenSubtitle} same={zenSame} {timeUnit}
       waiting={phase === 'opening' ? waiting : 'The run stores no trajectory the network can draw.'}
       measuredOf={{ parity: data.parity, units, entities: data.entities, studyKey: data.run.study_key, measured: data.measured }}
-      bind:open={zenKnobs} bind:knobsW onsizes={keepSizes} onexit={() => setState({ zen: false })} panel={knobsPanel} notes={headNotes}
+      bind:open={zenKnobs} bind:knobsW onsizes={keepSizes} onexit={exitZen} panel={knobsPanel} notes={headNotes}
     />
   {/await}
 {:else}
@@ -515,7 +527,7 @@
     <div class="hd">
       <ExploreHeader
         {atlas} run={data.run} siblings={data.siblings} {absolute} onshare={share} onexport={exportCsv} canExport={cards.length > 0}
-        {opensAt} {linkOf} onchoose={choose} oncard={() => (drawer = 'card')} cardOpen={drawer === 'card'} onzen={() => setState({ zen: true })}
+        {opensAt} {linkOf} onchoose={choose} oncard={() => (drawer = 'card')} cardOpen={drawer === 'card'} onzen={() => setState({ zen: true })} bind:zenButton
       />
       {@render headNotes()}
     </div>

@@ -6,7 +6,8 @@
   // the viewer has its own slim time bar. Always dark: livegraph's midnight, in Slate too (zen.css maps the atlas's
   // tokens to it, so the header and the knobs take its look). The layout runs in a worker (layout.ts); the network is
   // shown once it has landed, never as the seeded cloud snapping into place. Space plays and pauses, unless the focus
-  // is in a field, a button or a slider.
+  // is in a field, a button or a slider; Escape leaves Zen (but where the canvas takes it, a node's card is open or a
+  // field has the focus). Opened, Zen gives the focus to its heading.
   import { untrack, type Snippet } from 'svelte'
   import type { Measurement } from '../data/types'
   import type { Knobs, SimResult } from '../engine/types'
@@ -136,10 +137,28 @@
     if (d && view) untrack(() => view!.setValues(d))
   })
 
-  /** Space plays and pauses the network's time, but in a field, on a button or a slider (theirs) */
+  /** the heading, which has the focus when Zen opens (the button that opened it is gone with the Explorer) */
+  let heading = $state<HTMLHeadingElement>()
+  $effect(() => heading?.focus({ preventScroll: true }))
+
+  /** a field Escape has a meaning in (a search clears it, a list closes): not a slider, a box or a button */
+  const textField = (el: HTMLElement | null) =>
+    el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || !!el?.isContentEditable ||
+    (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image'].includes(el.type))
+
+  /** Space plays and pauses the network's time, but in a field, on a button or a slider (theirs). Escape leaves Zen,
+   *  but where something took it first (the canvas: its camera goes home), a node's card is open (the card is closed
+   *  first, with its own ×) or the focus is in a field (a search clears) */
   function onkeydown(e: KeyboardEvent) {
-    if (e.key !== ' ' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !view) return
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
     const at = e.target as HTMLElement | null
+    if (e.key === 'Escape') {
+      if ((view && view.state().picked !== null) || textField(at)) return
+      e.preventDefault()
+      onexit()
+      return
+    }
+    if (e.key !== ' ' || !view) return
     if (at?.closest?.('input, textarea, select, button, a, [contenteditable], [role=slider], [role=separator], [role=tab], [role=radio]')) return
     e.preventDefault()
     if (view.state().playing) view.pause()
@@ -151,7 +170,7 @@
 <div class="zen" data-testid="zen">
   {#if api || failed}
     <header class="zen-head lg-glass" data-testid="zen-head">
-      <h1 class="zen-title">{title}</h1>
+      <h1 class="zen-title" tabindex="-1" bind:this={heading}>{title}</h1>
       <span class="zen-mode">Zen mode</span>
       <span class="zen-gap"></span>
       <button type="button" class="zen-exit" data-testid="zen-exit" onclick={onexit}>Exit Zen</button>
@@ -184,6 +203,7 @@
   .zen { position: relative; flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
   .zen-head { display: flex; align-items: center; gap: 10px; margin: 12px 14px 0; padding: 4px 5px 4px 14px; }
   .zen-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .zen-title:focus { outline: none; }
   .zen-mode { color: var(--t2); font-size: 12px; }
   .zen-gap { flex: 1; }
   .zen-body { display: grid; min-height: 0; }

@@ -9,7 +9,7 @@
   import { viewerButtons } from '../run/viewers'
   import ModelSwitcher from './ModelSwitcher.svelte'
 
-  let { atlas, run, siblings, absolute, onshare, onexport, canExport, opensAt, linkOf, onchoose, oncard, cardOpen, onzen }: {
+  let { atlas, run, siblings, absolute, onshare, onexport, canExport, opensAt, linkOf, onchoose, oncard, cardOpen, onzen, zenButton = $bindable() }: {
     atlas: Atlas
     run: RunEntry
     /** the runs of the run's study */
@@ -29,6 +29,8 @@
     cardOpen: boolean
     /** to Zen mode */
     onzen: () => void
+    /** the Zen mode button, which has the focus again when Zen is left */
+    zenButton?: HTMLButtonElement
   } = $props()
 
   const buttons = $derived(viewerButtons(run, absolute))
@@ -50,7 +52,7 @@
     <h1>{run.run_id}</h1>
     <ModelSwitcher {atlas} {run} {siblings} {opensAt} {linkOf} {onchoose} />
     <span class="actions">
-      <button type="button" class="tonal" title="The model's network alone, as livegraph draws it, with the knobs" data-testid="zen-mode" onclick={onzen}>Zen mode</button>
+      <button type="button" class="tonal" title="The model's network alone, as livegraph draws it, with the knobs" data-testid="zen-mode" bind:this={zenButton} onclick={onzen}>Zen mode</button>
       <button type="button" class="tonal" class:primary={cardOpen} aria-haspopup="dialog" data-testid="model-card" onclick={oncard}>Model card</button>
       {#each buttons as b (b.id)}
         {#if b.url}

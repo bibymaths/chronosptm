@@ -338,6 +338,46 @@ test.describe('Zen mode', () => {
     await expect(knobs.locator('[data-row="inhibit:K10001"]').getByTestId('knob-status')).toHaveText(/%$/)
   })
 
+  test('entering zen gives the focus to its heading; Escape leaves it, unless the canvas, a card or a field takes it, and the focus goes back to the Zen mode button', async ({ page, go }) => {
+    await go(MODEL)
+    const button = page.getByTestId('zen-mode')
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await laidOut(page)
+    const heading = page.getByTestId('zen-head').locator('h1')
+    await expect(heading).toBeFocused()
+    // the canvas takes Escape for its camera (home): Zen stays
+    await page.locator('.lg-cv').focus()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('zen')).toBeVisible()
+    // in the search field, Escape is the field's: Zen stays
+    const search = page.getByRole('searchbox', { name: 'Find a node' })
+    await search.fill('P10001 S_5')
+    await expect(page.locator('.lg-card h3')).toHaveText('P10001 S_5')
+    await search.press('Escape')
+    await expect(page.getByTestId('zen')).toBeVisible()
+    // a node's card is open: Escape leaves it open and Zen stays; closed with its ×, Escape leaves Zen
+    await search.fill('P10001 S_5')
+    await expect(page.locator('.lg-card h3')).toHaveText('P10001 S_5')
+    await heading.focus()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('zen')).toBeVisible()
+    await expect(page.locator('.lg-card h3')).toHaveText('P10001 S_5')
+    await page.locator('.lg-card .x').click()
+    await heading.focus()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('zen')).toHaveCount(0)
+    expect(hash(page)).not.toContain('zen=1')
+    await expect(button).toBeFocused()
+    // Exit Zen, clicked: the focus goes back to the Zen mode button too
+    await button.click()
+    await laidOut(page)
+    await expect(heading).toBeFocused()
+    await page.getByTestId('zen-exit').click()
+    await expect(page.getByTestId('zen')).toHaveCount(0)
+    await expect(button).toBeFocused()
+  })
+
   test('similar and change points are absent in zen', async ({ page, go }) => {
     await go(`${MODEL}?zen=1&cp=1&sim=5`)
     await laidOut(page)
