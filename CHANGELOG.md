@@ -11,7 +11,22 @@ All notable changes to this project are documented here.
 - A gather configuration takes `invented = true`; `atlas.json` then has `"invented": true`, and the site says so on
   every page and in every export, and the release's notes, `CITATION.cff` and `zenodo.json` say so first.
 - `atlas/tests/invented.py OUT [atlas-YYYY-MM-DD]` takes the snapshot's name.
-- `docs/atlas/index.md` has a "Zen mode" heading, to be filled when Zen mode lands.
+- The atlas's Model Explorer (`#/model/<run_id>`): a run's fitted model simulated in the browser by sbmlsim-core
+  0.106.0, each value labelled so. It has:
+  - knobs: experiments (inhibit, knock out, knock down, remove an interaction, withdraw a stimulus), the run's
+    parameters, and Preset D5; Changes lists them, with resets;
+  - the dose response of an inhibition or a knockdown, and its Δ view (each dose as change from as fitted);
+  - fold change, with log2 fold change as an option, for the curves, the network band and the CSV;
+  - "Show where the dynamics change": change points of every curve, found by cpdust;
+  - Similar: off | top k, the curves nearest a card's, from the snapshot's similarity index;
+  - the distance to measured of each model (`runs/distances.json`), and of your change, computed in the browser;
+  - the Model card and Data sources drawers;
+  - the run's published `model.xml`, PEtab and engine files, with links that open them in sbml4humans and petab.de;
+  - a network band, curves and a knobs panel that each hide and resize.
+- The atlas's Slate (light) and Midnight (dark) themes.
+- The atlas's Home and Study pages, rebuilt: Home's one search over studies, models and entities, the snapshot's
+  studies and how to cite it; a study's design, its models with their distance to measured, and the entities it
+  measured.
 
 ### Changed
 
