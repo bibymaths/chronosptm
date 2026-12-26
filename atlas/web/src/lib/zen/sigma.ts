@@ -208,8 +208,9 @@ export function sigmaWith(core: AtlasCore, result: SimResult, k: Knobs, atol: nu
   const nodes = byNode(pairs, (p) => terms.value.subarray(p * n, (p + 1) * n), (p) => terms.bound.subarray(p * n, (p + 1) * n), n)
   return {
     t: result.times.slice(),
-    // with no pair at all there is no σ (sigma.json's null), never 0
-    total: pairs.length ? sum.total : new Float64Array(n).fill(NaN),
+    // with no pair at all there is no σ (sigma.json's null), never 0; a total that is not finite is missing, whatever
+    // module gave it (one of before the overflow rule, as a mix of two versions' files may give, can sum to ±Infinity)
+    total: pairs.length ? sum.total.map((v) => (Number.isFinite(v) ? v : NaN)) : new Float64Array(n).fill(NaN),
     ...nodes,
     bound: sum.bound,
     missing: Uint16Array.from(sum.missing),

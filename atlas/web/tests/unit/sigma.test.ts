@@ -268,7 +268,19 @@ describe.skipIf(!have)('σ, opposite reactions paired', () => {
     expect([0, 1, 2].map((i) => sigmaWords(stored, i))).toEqual([0, 1, 2].map((i) => sigmaWords(s, i)))
   })
 
-  it('makes the views of a pair once, not once per time', () => {
+  it('a non-finite total from a module of before the overflow fix is missing, never Infinity', () => {
+    // an ABI-5 atlas-core of before fix 7, as a mix of two versions' files may give: its sum can be ±Infinity
+    const { knobs, result, rates } = model([0, 1, 2], [['R_G1', [2, 2, 2], [1, 1, 1]]])
+    const old = {
+      sigmaTerms: (jf: Float64Array) => ({ value: Float64Array.from(jf, () => Infinity), bound: new Uint8Array(jf.length) }),
+      sigmaTotal: () => ({ total: Float64Array.of(Infinity, -Infinity, 0.5), bound: new Uint8Array(3), missing: new Uint32Array(3) }),
+    } as unknown as AtlasCore
+    const s = sigmaWith(old, result, knobs, ATOL, rates)
+    expect([...s.total]).toEqual([NaN, NaN, 0.5])
+    expect(sigmaWords(s, 0)).not.toMatch(/Infinity/)
+  })
+
+    it('makes the views of a pair once, not once per time', () => {
     const times = Array.from({ length: 200 }, (_, i) => i)
     const { knobs, result, rates } = model(times, [['R_G1', times.map((t) => 2 + t), times.map(() => 1)], ['R_G1', times.map(() => 3), times.map(() => 1)]])
     const f = vi.spyOn(Float64Array.prototype, 'subarray')
