@@ -162,17 +162,30 @@ Zen mode's Flow view shows the entropy production rate σ of a model, labelled "
 (computed by the atlas)". It is a model-based estimate from the reaction rates, not the true heat output of the cell
 (see [Gaps](GAPS.md)).
 
-**Definition** (Qian and Beard 2005):
+**Definition.**
 
   σ = Σ over pairs of (J⁺ − J⁻) · ln(J⁺ / J⁻),
 
-where J⁺ is the rate of a pair's forward reaction and J⁻ the rate of its reverse. Each term is at least 0. For one
-reaction with forward and backward fluxes J⁺ and J⁻, Δμ = RT ln(J⁻ / J⁺), and −(J⁺ − J⁻) · Δμ is its isothermal
-heat dissipation rate, which the second law keeps at or above 0 (Qian, Beard and Liang 2003). The same form is the
-entropy production of open chemical reaction networks of elementary reactions with mass-action kinetics, whose
-reactions come in forward and backward pairs (Rao and Esposito 2016). The unit is k_B times
-the reactions' rate unit, read from the run's `fluxes.json`: `k_B/min` when every paired reaction's rate is in 1/min.
-When the rate units disagree or are not stated, no unit is given and the readout says "in the model's units".
+where J⁺ is the rate of a pair's forward reaction and J⁻ the rate of its reverse. Each term is at least 0, because
+J⁺ − J⁻ and ln(J⁺ / J⁻) have the same sign. Where the form comes from:
+
+- Rao and Esposito (2016) treat open chemical reaction networks of elementary reactions with mass-action kinetics,
+  in which every reaction is reversible: each forward reaction has a backward one. They give the entropy production
+  rate in this form, summed over the forward and backward pairs: T Ṡᵢ = RT Σ (J⁺ − J⁻) ln(J⁺ / J⁻) ≥ 0 (their
+  eq. 55 in arXiv:1602.07257v3, per mole and per unit volume, R the gas constant). σ is that sum without the
+  constant.
+- Qian, Beard and Liang (2003) split the steady-state flux of each reaction into its forward and backward one-way
+  fluxes, J = J⁺ − J⁻, with the chemical potential difference Δμ = RT ln(J⁻ / J⁺). The product −J Δμ is then the
+  reaction's isothermal heat dissipation rate, which the second law keeps at or above 0. That product is
+  RT (J⁺ − J⁻) ln(J⁺ / J⁻): RT times one term of σ.
+- Qian and Beard (2005) introduce the heat dissipation rate and the entropy production rate of open, nonlinear
+  metabolic reaction networks, in time-dependent and time-independent nonequilibrium states. They write them in
+  terms of the stoichiometric matrix, the reaction fluxes and the species' chemical potentials.
+
+The models' pairs are not such forward and backward reactions (below), so σ applies this form to pairs that it was
+not derived for. The unit is k_B times the reactions' rate unit, read from the run's `fluxes.json`: `k_B/min` when
+every paired reaction's rate is in 1/min. When the rate units disagree or are not stated, no unit is given and the
+readout says "in the model's units".
 
 **Pairs.** Every reaction of the models is one-way (`reversible="false"`), so opposite reactions are paired as each
 other's reverse. Two reactions pair when the net stoichiometry of one (products minus reactants) is exactly the
@@ -187,9 +200,10 @@ The decay of a phosphorylated form has no opposite. It is left out of σ, and th
 `knobs.json` lists the pairs (`reaction_pairs`) and the reactions left out (`unpaired`).
 
 Paired this way, each pair is read as one reversible reaction. In the cell, a phosphorylation and its
-dephosphorylation are not each other's reverse: together they are a cycle that ATP hydrolysis drives (Qian 2007), and
-the models do not have its free energy. That is why σ here is an estimate from the model's rates and not the true
-heat output.
+dephosphorylation are not each other's reverse. Qian (2007) reviews open-system, nonequilibrium steady-state models
+of phosphorylation–dephosphorylation switches, and the chemical energy of ATP and GTP hydrolysis that establishes a
+cell's nonequilibrium steady state. The models have no free energy of ATP hydrolysis. That is why σ here is an
+estimate from the model's rates and not the true heat output.
 
 **Fluxes.** σ uses the engine's reaction rates from the "your change" simulation (equal to the model as fitted when
 nothing is changed), on the simulated grid. Where the browser cannot run the engine, Zen shows the stored σ of the
@@ -216,7 +230,9 @@ The terms and their sums are computed by atlas-core's kernels (`sigma_terms`, `s
 browser and the precompute that writes `engine/sigma.json` give the same bits for the same rates.
 
 **References.** Each one was checked against its DOI record (Crossref and doi.org, and PubMed where it is indexed) on
-2026-12-26.
+2026-12-26, and each sentence above against the paper itself. Rao and Esposito 2016 is open access and was read in
+full (arXiv:1602.07257v3, which names the published paper on its first page). The other three were read in their
+PubMed abstracts, and the sentences above say only what those abstracts state.
 
 - Qian H, Beard DA (2005). Thermodynamics of stoichiometric biochemical networks in living systems far from
   equilibrium. *Biophysical Chemistry* 114(2–3):213–220.
