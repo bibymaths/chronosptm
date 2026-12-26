@@ -1,10 +1,10 @@
 // The Study page's reading of a snapshot (src/lib/study.ts): its measured entities (measured values only, a null
-// counted as missing, never as a value of 0), each model's distance to measured in words (null is "not stated", never
+// counted as missing, never as a value of 0), each model's distance to measured in words (null is "no distance", never
 // 0), the files of the study, the ChronosForge releases linked to it and the model an entity of it opens.
 import { describe, expect, it } from 'vitest'
 import type { Entity, FileEntry, ForgeRelease, Measurement, RunDistances } from '../../src/lib/data/types'
 import type { ModelIndex } from '../../src/lib/search'
-import { distanceWords, entityLabel, entityModels, linkedReleases, measuredEntities, studyFiles } from '../../src/lib/study'
+import { distanceWords, entityLabel, entityModels, linkedReleases, measuredEntities, replicateWords, studyFiles, unitsApart } from '../../src/lib/study'
 
 const ent = (entity_id: string, entity_kind: string, more: Partial<Entity> = {}): Entity => ({
   entity_id, entity_kind, canonical: true, protein: null, gene: null, residue: null, position: null, ptm: null, uniprot_id: null, modification_type: null, id_status: 'ok', id_reason: null, ptmweave_version: null, ...more,
@@ -120,5 +120,19 @@ describe('the model an entity of a study opens', () => {
     expect(best.get('X00003')).toBe('inv-run-c')
     expect(best.has('X00009')).toBe(false)
     expect(entityModels(IDX, 'INV-S0').get('X00001')).toBe('inv-run-0')
+  })
+})
+
+describe('the design in words', () => {
+  it('replicates: a study with no measured value has none', () => {
+    expect(replicateWords(['r1', 'r2'])).toBe('r1, r2')
+    expect(replicateWords([])).toBe('none')
+  })
+  it('the measured values’ time units are said only where they differ from what the study states', () => {
+    expect(unitsApart('minutes', ['minutes'])).toBeNull()
+    expect(unitsApart('minutes', ['minutes', 'not stated'])).toBe('minutes, not stated')
+    // neither states one: "(time unit not stated)" says it once
+    expect(unitsApart(null, ['not stated'])).toBeNull()
+    expect(unitsApart(null, ['hours'])).toBe('hours')
   })
 })

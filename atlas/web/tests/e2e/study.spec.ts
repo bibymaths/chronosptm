@@ -16,7 +16,7 @@ const SECOND = 'Synthetic2026_atlas_second'
 const ROUTE = `/study/${STUDY}`
 const json = (path: string) => JSON.parse(readFileSync(`dist/data/${path}`, 'utf8'))
 const atlas = json('atlas.json') as { files: { path: string; sha256: string; bytes: number; kind: string }[]; licences: { scope: string; key: string; license: string | null }[] }
-const runs = (json('runs/runs.json') as { runs: { run_id: string; study_key: string; engine?: string | null }[] }).runs
+const runs = (json('runs/runs.json') as { runs: { run_id: string; study_key: string; engine?: string | null; entities?: string[] }[] }).runs
 const distances = json('runs/distances.json') as { runs: { run_id: string; total: { rss: number | null; n: number } }[] }
 const releases = (json('forge/releases.json') as { releases: Record<string, any>[] }).releases
 const ours = runs.filter((r) => r.study_key === STUDY)
@@ -24,6 +24,15 @@ const sha = (path: string) => atlas.files.find((f) => f.path === path)!.sha256
 const licenceOf = (scope: string, key: string) => atlas.licences.find((l) => l.scope === scope && l.key === key)!.license
 /** lib/study.ts distanceWords (3 significant digits, the points compared) */
 const fmt = (rss: number) => (rss !== 0 && Math.abs(rss) < 1e-3 ? rss.toExponential(2) : String(+rss.toPrecision(3)))
+/** --atlas-accent as this page computes it */
+const accentOf = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.color = 'var(--atlas-accent)'
+    const colour = getComputedStyle(probe).color
+    probe.remove()
+    return colour
+  })
 const hash = (page: Page) => decodeURIComponent(new URL(page.url()).hash)
 
 /** A parquet file of the snapshot as rows (zstd, as the export writes it). */
@@ -67,11 +76,13 @@ test.describe('the models of a study', () => {
       await expect(card.locator('h3')).toHaveText(r.run_id)
       const d = distances.runs.find((x) => x.run_id === r.run_id)!
       await expect(card.getByTestId('model-distance')).toHaveText(`distance to measured (model vs measured): ${fmt(d.total.rss!)} (${d.total.n} points)`)
+      // counted by entity id (the table above counts an id measured as protein and as mRNA twice): the unit is named
+      await expect(card).toContainText(`fits ${r.entities!.length} measured entity ids`)
       // the primary button: a link to the model's Explorer, filled with the accent (Slate)
       const explore = card.getByTestId('explore')
       await expect(explore).toHaveText(/^Explore the model/)
       await expect(explore).toHaveAttribute('href', `#/model/${r.run_id}`)
-      await expect(explore).toHaveCSS('background-color', 'rgb(15, 118, 110)')
+      await expect(explore).toHaveCSS('background-color', await accentOf(page))
       await expect(card.getByTestId('stored-only')).toHaveCount(0)
     }
     await cards.nth(1).getByTestId('explore').click()
@@ -102,6 +113,7 @@ test.describe('a model the atlas cannot run, a model without a distance', () => 
     await expect(cards.nth(0).getByTestId('explore')).toHaveAttribute('href', `#/model/${ours[0].run_id}`)
     await expect(cards.nth(1).getByTestId('explore')).toHaveCount(0)
     await expect(cards.nth(1).getByTestId('stored-only')).toContainText('stored curves only')
+    await expect(cards.nth(1).getByRole('link', { name: 'Its stored curves' })).toHaveAttribute('href', `#/model/${ours[1].run_id}`)
     await expect(cards.nth(1).getByTestId('model-distance')).toHaveText(/^distance to measured \(model vs measured\): \d/)
     await clean(page)
   })

@@ -60,6 +60,13 @@ export function distanceWords(d: RunDistances | null | undefined | Error, runId:
   return 'why' in x ? `no distance (${x.why})` : `${x.value} (${x.n} point${x.n === 1 ? '' : 's'})`
 }
 
+/** The replicates the measured values name, in words; "none" where the study has no measured value. */
+export const replicateWords = (replicates: string[]) => (replicates.length ? replicates.join(', ') : 'none')
+
+/** The measured values' time units, in words, where they are not just what the study's record states (null: it states
+ *  none); null where there is nothing more to say. */
+export const unitsApart = (stated: string | null, measured: string[]): string | null => (measured.some((u) => u !== (stated ?? 'not stated')) ? measured.join(', ') : null)
+
 export interface StudyFiles {
   /** the tables the study's values are in (they hold every public study's), its ptmcurve sources' figures and its
    *  ChronosForge record, in atlas.json's order */

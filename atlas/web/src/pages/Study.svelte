@@ -10,7 +10,7 @@
   import type { FileEntry, ForgeRelease, Row, RunEntry, Study } from '../lib/data/types'
   import { href } from '../lib/route.svelte'
   import { modelIndex } from '../lib/search'
-  import { distanceWords, entityModels, fmtSize, kindWords, linkedReleases, measuredEntities, studyFiles } from '../lib/study'
+  import { distanceWords, entityModels, fmtSize, kindWords, linkedReleases, measuredEntities, replicateWords, studyFiles, unitsApart } from '../lib/study'
   import { fitWords } from '../lib/data/words'
   import DataSources from '../lib/ui/DataSources.svelte'
 
@@ -178,7 +178,7 @@
       <p class="empty">No study {key} in this snapshot’s public export.</p>
     {:else}
       {@const s = d.study}
-      {@const dist = ok(d.distances)}
+      {@const apart = unitsApart(s?.time_unit ?? null, d.timeUnits)}
       <header class="head">
         <div class="title">
           <h1>{s.study_key}</h1>
@@ -204,9 +204,9 @@
             <dt>conditions</dt>
             <dd>{#if d.conditions.length}{d.conditions.map(rowWords).join(' · ')}{:else if d.named.length}{d.named.join(' · ')} (as the measured values name them){:else}one implicit condition (the conditions table has no row for this study){/if}</dd>
             <dt>time points</dt>
-            <dd>{#if d.times.length}{d.times.join(', ')} {s.time_unit ?? '(time unit not stated)'}{s.time_unit_declared === false ? ' (time unit not declared by the source)' : ''}{d.timeUnits.some((u) => u !== s.time_unit) ? ` (the measured values: ${d.timeUnits.join(', ')})` : ''}{:else}none: the export holds no measured value of this study{/if}</dd>
+            <dd>{#if d.times.length}{d.times.join(', ')} {s.time_unit ?? '(time unit not stated)'}{s.time_unit_declared === false ? ' (time unit not declared by the source)' : ''}{apart === null ? '' : ` (the measured values: ${apart})`}{:else}none: the export holds no measured value of this study{/if}</dd>
             <dt>layers</dt><dd>{layers(s)}</dd>
-            <dt>replicates</dt><dd>{d.replicates.join(', ')}{s.replicates_kept === true ? ' · kept apart, not averaged' : ''}</dd>
+            <dt>replicates</dt><dd>{replicateWords(d.replicates)}{s.replicates_kept === true ? ' · kept apart, not averaged' : ''}</dd>
             <dt>values</dt><dd>{valueWords(s)}</dd>
             <dt>imputation</dt><dd>{imputation(s)}</dd>
             <dt>disease (DOID)</dt><dd>{s.disease_doid ?? 'not stated'}</dd>
@@ -229,8 +229,8 @@
                 <h3 id="model-{i}">{r.run_id}</h3>
                 <p class="line">{described(r)}</p>
                 <p class="line soft">{fitted(r)}</p>
-                <p class="line" data-testid="model-distance">distance to measured (model vs measured): {distanceWords(dist, r.run_id)}</p>
-                {#if r.entities}<p class="line soft">fits {r.entities.length} measured {r.entities.length === 1 ? 'entity' : 'entities'}</p>{/if}
+                <p class="line" data-testid="model-distance">distance to measured (model vs measured): {distanceWords(d.distances, r.run_id)}</p>
+                {#if r.entities}<p class="line soft">fits {r.entities.length} measured entity {r.entities.length === 1 ? 'id' : 'ids'}</p>{/if}
                 <div class="act">
                   {#if r.engine}
                     <a class="button primary" href={href('model', r.run_id)} aria-describedby="model-{i}" data-testid="explore">Explore the model <span aria-hidden="true">→</span></a>
