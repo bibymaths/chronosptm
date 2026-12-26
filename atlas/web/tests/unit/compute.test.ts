@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { baselinesOf, residuals, sharedPoints, fitSummaries, entityFits, layerFits, signPatterns, comparisonScale } from '../../src/lib/compute/residuals'
 import { fittedParameterCount } from '../../src/lib/compute/params'
-import { checkAdditivity, removeRegulator } from '../../src/lib/compute/additivity'
 import { Snapshot } from '../../src/lib/data/snapshot'
 import { Atlas } from '../../src/lib/data/atlas'
 import type { Measurement, Trajectory } from '../../src/lib/data/types'
@@ -124,27 +123,6 @@ describe('k, the fitted parameters of a run (computed by the atlas)', () => {
       { scenario: 'knockout', sample_id: 'best', status: 'interior', lower: 0, upper: 1 },
     ]
     expect(fittedParameterCount(rows)).toEqual({ k: 2, total: 4, fixed: 2, sample: 'best' })
-  })
-})
-
-describe('remove a regulator (computed by the atlas)', () => {
-  const est = [{ target: 'g', time: 0, value: 3 }, { target: 'g', time: 1, value: 5 }, { target: 'h', time: 0, value: 1 }]
-  const con = [
-    { target: 'g', regulator: 'a', time: 0, contribution: 1 }, { target: 'g', regulator: 'b', time: 0, contribution: 2 },
-    { target: 'g', regulator: 'a', time: 1, contribution: 4 }, { target: 'g', regulator: 'b', time: 1, contribution: 1 },
-    { target: 'h', regulator: 'a', time: 0, contribution: 0.5 },
-  ]
-  it('offered only where estimate = Σ contributions', () => {
-    const c = checkAdditivity(est, con)
-    expect(c.get('g')!.ok).toBe(true)
-    expect(c.get('h')!.ok).toBe(false)
-    expect(removeRegulator(est, con, 'g', 'a')!.map((r) => r.without)).toEqual([2, 1])
-    expect(removeRegulator(est, con, 'g', 'zz')).toBeNull()
-  })
-  it('a null contribution makes the target not checkable', () => {
-    const c = checkAdditivity(est, [...con.slice(0, 4), { target: 'h', regulator: 'a', time: 0, contribution: null }])
-    expect(c.get('h')!.ok).toBe(false)
-    expect(c.get('h')!.reason).toMatch(/null/)
   })
 })
 

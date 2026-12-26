@@ -55,7 +55,7 @@ export function parseHash(hash: string): Route {
 }
 
 /** The link of a page: href('model', 'run-1', { entity: 'P04637' }) -> '#/model/run-1?entity=P04637'. An old page's
- *  link (still made by the pages that are not routed any more) lands through `moved`. */
+ *  link (still made by the study page's tables) lands through `moved`. */
 export function href(page: Page | OldPage, id = '', params: Record<string, string | number> = {}): string {
   if (page === 'home') return '#/'
   const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()
