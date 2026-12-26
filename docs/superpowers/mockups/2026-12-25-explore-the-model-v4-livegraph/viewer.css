@@ -1,0 +1,116 @@
+/* chronosptm: patched copy of livegraph 1.0.0 (MIT, © 2026 Aditya Mishra; zip sha256 c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51), made for mockup v4. */
+/* livegraph viewer. Everything is scoped under .lg, so it can sit inside any page.
+   MIT License, © 2026 Aditya Mishra. PATCHED COPY for the chronosptm atlas mockup v4: see the end of this file. */
+.lg,.lg[data-theme=midnight]{
+  --card:#0a0f15;--card2:#0d141c;--line:#16202b;--line2:#223040;--t1:#e6eef4;--t2:#a3b1be;--t3:#74838f;
+  --c0:#1aa3d6;--c1:#d84fc4;--c2:#d9851a;--c3:#1ea672;--c4:#8f7bff;--c5:#a3e635;--c6:#f0603f;--c7:#8094b4;--c8:#f5f7fa;--c9:#38bdf8;--c10:#fb7185;
+  --up:#ff8a4c;--down:#4aa8ff;--accent:#1aa3d6;--nodefill:#0b141c;
+  --bg:radial-gradient(ellipse at 50% 45%,#0a1723 0%,#05070b 72%);--glow:1;--blend:lighter;color-scheme:dark}
+.lg[data-theme=graphite]{
+  --card:#17181b;--card2:#1f2024;--line:#25272c;--line2:#31343a;--t1:#ececee;--t2:#b0b2b8;--t3:#85878e;
+  --c0:#338ced;--c1:#e24d8b;--c2:#d28e05;--c3:#00a888;--c4:#9d84ff;--c5:#9bd23c;--c6:#ff6a4d;--c7:#8a9ab3;--c8:#eef1f5;--c9:#4cc3ff;--c10:#ff8fa3;
+  --up:#ff8a4c;--down:#55aaff;--accent:#338ced;--nodefill:#17181b;
+  --bg:radial-gradient(ellipse at 50% 40%,#1c1e22 0%,#121315 75%);--glow:.6;--blend:lighter;color-scheme:dark}
+.lg[data-theme=daylight]{
+  --card:#ffffff;--card2:#f1f3f6;--line:#e4e7eb;--line2:#d5dae0;--t1:#15181d;--t2:#4d5663;--t3:#6b7480;
+  --c0:#1f6feb;--c1:#c2368f;--c2:#c26a00;--c3:#12805c;--c4:#6d4fd8;--c5:#4d7c0f;--c6:#cf4427;--c7:#5b6b86;--c8:#1f2937;--c9:#0e7490;--c10:#be123c;
+  --up:#c2410c;--down:#1d4ed8;--accent:#1f6feb;--nodefill:#ffffff;
+  --bg:radial-gradient(ellipse at 50% 40%,#ffffff 0%,#eef1f5 80%);--glow:.35;--blend:source-over;color-scheme:light}
+.lg{position:relative;width:100%;height:100%;min-height:320px;overflow:hidden;background:var(--bg);color:var(--t1);
+  font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.lg *{box-sizing:border-box}
+.lg [hidden]{display:none!important}
+.lg button,.lg select,.lg input{font:inherit;color:inherit}
+.lg button{cursor:pointer}
+.lg :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lg-cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px!important}
+.lg-cv.drag{cursor:grabbing}
+.lg-glass{background:color-mix(in srgb,var(--card) 80%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px}
+.lg-left{position:absolute;left:14px;top:14px;width:236px;padding:11px 12px;display:grid;gap:9px;font-size:12.5px;max-height:calc(100% - 120px);overflow:auto}
+.lg-title{font-size:15px;font-weight:600;line-height:1.3;margin:0}
+.lg-sub{color:var(--t2);font-size:12px;line-height:1.4}
+.lg-groups{display:grid;gap:1px;margin:0 -6px}
+.lg-groups button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:3px 6px;border-radius:7px;text-align:left;min-height:26px}
+.lg-groups button:hover,.lg-groups button[aria-pressed=true]{background:var(--card2)}
+.lg-groups canvas{width:14px;height:14px;flex:none}
+.lg-groups span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-groups small{color:var(--t3);font-size:12px}
+.lg-key{display:grid;gap:3px;color:var(--t2);font-size:12px;border-top:1px solid var(--line);padding-top:8px}
+.lg-key div{display:flex;gap:8px;align-items:center}
+.lg-key svg{flex:none;width:26px;height:12px;color:var(--t1)}
+.lg-opts{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:8px;font-size:12px}
+.lg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--t2)}
+.lg-seg{display:inline-flex;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line2);padding:2px}
+.lg-seg button{border:0;background:none;color:var(--t2);padding:0 9px;min-height:26px;border-radius:6px;font-size:12px}
+.lg-seg button[aria-checked=true]{background:var(--card2);color:var(--t1);box-shadow:0 0 0 1px var(--line2)}
+.lg-tools{position:absolute;right:14px;top:14px;display:flex;align-items:center;gap:3px;padding:4px}
+.lg-tools>button{min-width:34px;min-height:34px;border:0;background:none;border-radius:8px;color:var(--t2);font-size:15px;padding:0 8px}
+.lg-tools>button:hover{background:var(--card2);color:var(--t1)}
+.lg-tools>button[aria-pressed=true]{color:var(--accent)}
+.lg-tools .lg-seg button{min-height:30px}
+.lg-tools input{width:128px;min-height:32px;border:1px solid var(--line2);border-radius:8px;background:var(--card);padding:0 9px;font-size:13px;margin-right:3px}
+.lg-pulse{position:absolute;right:14px;top:66px;display:flex;align-items:center;gap:10px;padding:8px 11px;font-size:12px}
+.lg-pulse canvas{width:104px;height:28px}
+.lg-pulse b{display:block;font-size:14px;font-weight:600;line-height:1.2}
+.lg-pulse small{color:var(--t2);font-size:11.5px}
+.lg-card{position:absolute;right:14px;bottom:86px;width:330px;padding:12px 13px;font-size:13px;max-height:calc(100% - 210px);overflow:auto}
+.lg-card h3{margin:0 30px 0 0;font-size:15px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.lg-card .mut{color:var(--t2);font-size:12px}
+.lg-card p{margin:6px 0 0;line-height:1.45}
+.lg-card .val{margin-top:7px;font-size:13px}.lg-card .val b{font-size:18px;font-weight:600}
+.lg-card canvas{display:block;width:100%;height:104px;margin-top:6px}
+.lg-card .x{position:absolute;right:7px;top:7px;width:30px;height:30px;border:0;border-radius:8px;background:none;color:var(--t2);font-size:18px}
+.lg-card .nb{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.lg-card .nb button{border:1px solid var(--line2);background:var(--card2);border-radius:7px;font-size:12px;padding:2px 7px;min-height:26px}
+.lg-card .nbh{margin-top:8px;color:var(--t2);font-size:12px}
+.lg-tip{position:absolute;pointer-events:none;z-index:4;padding:6px 9px;font-size:12.5px;max-width:260px;background:var(--card);border:1px solid var(--line2);border-radius:8px}
+.lg-time{position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:4px 12px;padding:8px 12px}
+.lg-time .play{width:36px;height:36px;border:0;border-radius:50%;background:var(--accent);display:grid;place-items:center}
+.lg-time .play svg{width:14px;height:14px;fill:#fff}
+.lg-track{position:relative;height:36px;display:flex;align-items:center}
+.lg-track input{width:100%;margin:0;accent-color:var(--accent);height:24px;cursor:pointer;background:none}
+.lg-track i{position:absolute;top:0;width:2px;height:8px;background:var(--t2);border-radius:1px;pointer-events:none}
+.lg-clock{font-size:14px;font-weight:600;min-width:86px;text-align:right;white-space:nowrap}
+.lg-time select{background:var(--card2);border:1px solid var(--line2);border-radius:8px;min-height:32px;padding:0 6px;font-size:13px}
+.lg-time .live{border:1px solid var(--line2);background:var(--card2);border-radius:8px;min-height:32px;padding:0 10px;font-size:13px;color:var(--t2);white-space:nowrap}
+.lg-time .live[aria-pressed=true]{color:var(--t1);border-color:var(--accent)}
+.lg-event{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);padding:6px 13px;font-size:13.5px;font-weight:500;white-space:nowrap;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis;transition:opacity .5s;pointer-events:none}
+.lg-event.off{opacity:0}
+.lg-note{color:var(--t2);font-size:12px;line-height:1.4;border-top:1px solid var(--line);padding-top:8px}
+.lg.fs{position:fixed!important;inset:0;z-index:9999;height:100dvh}
+.lg.nolegend .lg-left{display:none}
+.lg.narrow .lg-left{top:56px;left:10px;width:min(250px,calc(100% - 20px));max-height:calc(100% - 150px)}
+.lg.narrow .lg-tools{left:10px;right:10px;top:10px;justify-content:space-between;gap:0}
+.lg.narrow .lg-tools input,.lg.narrow .lg-zoom{display:none}
+.lg.narrow .lg-tools>button{min-width:32px;padding:0 5px}
+.lg.narrow .lg-time{left:10px;right:10px;bottom:10px;padding:6px 9px;gap:2px 8px}
+.lg.narrow .lg-clock{min-width:70px;font-size:13px}
+.lg.narrow .lg-card{left:10px;right:10px;width:auto;bottom:74px;max-height:46%}
+.lg.narrow .lg-pulse{right:auto;left:10px;top:60px}
+.lg.narrow .lg-event{bottom:70px;font-size:12.5px}
+.lg.narrow.carded .lg-event{display:none}
+/* ---- patch for the chronosptm atlas mockup v4 ---- */
+.lg{--change:#ff9e57}
+.lg-time{padding:5px 10px;gap:4px 10px}
+.lg-time .play{width:30px;height:30px}
+.lg-time .play svg{width:12px;height:12px}
+.lg-track{height:28px}
+.lg-clock{font-size:13px;min-width:70px}
+.lg-time select{min-height:28px;font-size:12px}
+.lg-pulse.sigma{max-width:420px}
+.lg-pulse.sigma canvas{width:176px;height:50px}
+.lg-pulse.sigma b sub{font-size:.7em}
+.lg-card .lrow{display:flex;gap:8px;align-items:baseline;margin-top:3px;white-space:nowrap}
+.lg-card .lrow>span:first-child{width:76px;flex:none;color:var(--t2);font-size:12px}
+.lg-card .lrow b{font-size:14px;font-weight:600;min-width:34px}
+.lg-card .lsig{margin-top:8px;padding-top:7px;border-top:1px solid var(--line)}
+.lg-card .lsig b{font-size:14px;font-weight:600}
+.lg-card .lsig sub{font-size:.7em}
+.lg-card .lunit{margin-top:7px}
+.lg-card .lk{display:flex;gap:14px;color:var(--t2);font-size:11.5px;margin-top:3px}
+.lg-card .lk span{display:inline-flex;align-items:center;gap:5px}
+.lg-card .lk svg{width:16px;height:8px}
+.lg-card .lrow{gap:7px}.lg-card .lrow .mut{font-size:12px}
+/* Inter's tabular figures space out hyphens ("as-fitted"): keep them for numbers only */
+.lg{font-variant-numeric:normal}
+.lg-clock,.lg-groups small,.lg-card .lrow b,.lg-card .lsig b,.lg-pulse b{font-variant-numeric:tabular-nums}

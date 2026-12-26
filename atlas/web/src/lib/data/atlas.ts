@@ -5,7 +5,7 @@ import { readRows, type ReadStats } from './parquet'
 import type { Snapshot } from './snapshot'
 import type { AtlasProvenance } from '../../vendor/pkv/lib/export/settings'
 import type {
-  Contribution, TfoptContribution, TfoptWeight, CurveRow, DerivedSource, Edge, Entity, ForgeRelease, LicenceRecord, Measurement, NetNode, NetworkSource, Row, RunEntry, SearchEntry,
+  CurveRow, DerivedSource, Edge, Entity, ForgeRelease, LicenceRecord, Measurement, NetNode, NetworkSource, Row, RunDistances, RunEntry, SearchEntry,
   SimilarityIndex, Study, Trajectory,
 } from './types'
 
@@ -23,9 +23,7 @@ export const P = {
   edges: 'network/edges.parquet',
   runs: 'runs/runs.json',
   trajectories: 'runs/trajectories.parquet',
-  contributions: 'runs/kinopt_contributions.parquet',
-  tfoptWeights: 'runs/tfopt_weights.parquet',
-  tfoptContributions: 'runs/tfopt_contributions.parquet',
+  distances: 'runs/distances.json',
   forge: 'forge/releases.json',
   search: 'search.json',
   simIndex: 'similarity/index.json',
@@ -73,9 +71,7 @@ export class Atlas {
   // ------------------------------------------------------------------ derived (ptmcurve)
   derivedSources = () => this.once('dsrc', async () => (await this.snap.json<{ sources: DerivedSource[]; note: string | null }>(P.derivedSources)))
   curves = (entityId: string) => this.once(`c:${entityId}`, () => this.rows<CurveRow>(P.curves, { entity_id: entityId }))
-  curvesOfSource = (key: string) => this.once(`cs:${key}`, () => this.rows<CurveRow>(P.curves, { source_key: key }))
   observations = (entityId: string) => this.once(`o:${entityId}`, () => this.rows<Row>(P.observations, { entity_id: entityId }))
-  observationsOfSource = (key: string) => this.once(`os:${key}`, () => this.rows<Row>(P.observations, { source_key: key }))
 
   // ------------------------------------------------------------------ network (ptmweave)
   networkSources = () => this.once('nsrc', () => this.snap.json<{ networks: NetworkSource[]; note: string | null }>(P.networkSources))
@@ -90,17 +86,8 @@ export class Atlas {
   }
   trajectories = (entityId: string) => this.once(`t:${entityId}`, () => this.rows<Trajectory>(P.trajectories, { entity_id: entityId }))
   trajectoriesOfRun = (runId: string) => this.once(`tr:${runId}`, () => this.rows<Trajectory>(P.trajectories, { run_id: runId }))
-  contributions = (entityId: string) => this.once(`k:${entityId}`, () => this.rows<Contribution>(P.contributions, { entity_id: entityId }))
-  contributionsOfKinase = (kinaseId: string) => this.once(`kk:${kinaseId}`, () => this.rows<Contribution>(P.contributions, { kinase_id: kinaseId }))
-  contributionsOfRun = (runId: string) => this.once(`kr:${runId}`, () => this.rows<Contribution>(P.contributions, { run_id: runId }))
-  private optional<T>(path: string, where: Record<string, any>): Promise<T[]> {
-    return this.snap.has(path) ? this.rows<T>(path, where) : Promise.resolve([])
-  }
-  tfoptWeightsOfTf = (tf: string) => this.once(`tw:${tf}`, () => this.optional<TfoptWeight>(P.tfoptWeights, { tf_id: tf }))
-  tfoptWeightsOfEntity = (id: string) => this.once(`twe:${id}`, () => this.optional<TfoptWeight>(P.tfoptWeights, { entity_id: id }))
-  tfoptWeightsOfRun = (run: string) => this.once(`twr:${run}`, () => this.optional<TfoptWeight>(P.tfoptWeights, { run_id: run }))
-  tfoptContributionsOfEntity = (id: string) => this.once(`tce:${id}`, () => this.optional<TfoptContribution>(P.tfoptContributions, { entity_id: id }))
-  tfoptContributionsOfTf = (tf: string) => this.once(`tct:${tf}`, () => this.optional<TfoptContribution>(P.tfoptContributions, { tf_id: tf }))
+  /** runs/distances.json; null where the snapshot has none (precompute had no input: not an error, FORMAT.md) */
+  distances = () => this.once('dist', async () => (this.snap.has(P.distances) ? this.snap.json<RunDistances>(P.distances) : null))
 
   // ------------------------------------------------------------------ forge, search, similarity
   forge = () => this.once('forge', () => this.snap.json<{ releases: ForgeRelease[]; note: string | null }>(P.forge))
@@ -118,7 +105,9 @@ export class Atlas {
   /** "<scope> <key>: <licence>" for every licence record of a scope (networks, runs, gallery pages). */
   licenceLine(scope: string, key: string): string {
     const l = this.licence(scope, key)
-    return `${scope} ${key}: licence ${l?.license ?? 'not stated'}${l?.attribution ? `; attribution: ${l.attribution}` : ''}${l?.doi ? `; DOI ${l.doi}` : ''}`
+    // an attribution that ends a sentence gives up its full stop where "; DOI" follows, never ".;"
+    const who = l?.doi ? l.attribution?.replace(/\.\s*$/, '') : l?.attribution
+    return `${scope} ${key}: licence ${l?.license ?? 'not stated'}${who ? `; attribution: ${who}` : ''}${l?.doi ? `; DOI ${l.doi}` : ''}`
   }
 
   /** The provenance of a plot: the files its values come from (with their sha256 from atlas.json), studies, licences. */
@@ -145,7 +134,7 @@ export class Atlas {
     const studies = lic.filter((l) => l.scope === 'study')
     const per = (ls: LicenceRecord[]) => (ls.length ? ls.map((l) => `${l.key}: ${l.license ?? 'not stated'}`).join('; ') : 'no licence record')
     const run = /^runs\/([^/]+)\//.exec(path)
-    if (run && !['trajectories.parquet', 'kinopt_contributions.parquet', 'runs.json'].includes(run[1])) {
+    if (run && !['trajectories.parquet', 'runs.json'].includes(run[1])) {
       const l = this.licence('run', run[1])
       if (l) return `run ${run[1]}: ${l.license ?? 'not stated'}`
     }
@@ -168,7 +157,6 @@ export const KIND = {
   measured: (study: string) => `measured, ${study}`,
   derived: 'derived (ptmcurve)',
   model: (run: string) => `model (${run})`,
-  kinopt: 'model (KinOpt)',
 } as const
 
 /** A site's canonical id `ACC-RES-POS-ptm` in parts, or null for any other id. */

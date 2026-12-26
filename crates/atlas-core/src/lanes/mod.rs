@@ -1,12 +1,16 @@
 //! The SIMD kernels, written once over 8 float32 lanes ([`Lanes8`]) that `avx2.rs`, `neon.rs` and `wasm.rs`
 //! implement. A [`Lanes8`] value is a zero-sized token that only its ISA module creates, after checking that the
-//! CPU or the build has the instructions, so its methods are safe and this file has no `unsafe`.
+//! CPU or the build has the instructions, so its methods are safe and this file has no `unsafe`. The change-point
+//! kernels (`changepoint/lanes.rs`), the distance kernel (`rss.rs`), the repulsion of the force layout (`force.rs`),
+//! and the portable log and the σ kernels (`ln.rs`, `sigma.rs`) run on 4 float64 lanes ([`Lanes4d`]) of the same
+//! tokens, and have their entry points and dispatch here.
 //!
 //! Lane `l` of a block holds candidate `start + l` (the last block repeats its last candidate in the spare lanes,
 //! whose results are dropped). Every lane runs the scalar kernel's operations in the scalar kernel's order; the
 //! only per-lane scalar code is the gather of row values at a computed index and the knot search of `resample`.
 //! Lanes of candidates that are not comparable compute values that are replaced by NaN at the end.
 
+use crate::changepoint::lanes::{At, Cands, DustScratch};
 use crate::scalar;
 use crate::{Curve, CurveSet, Isa, Params};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -99,6 +103,55 @@ pub(crate) trait Lanes8: Copy {
     }
 }
 
+/// Operations on 4 float64 lanes, for the change-point kernels (`changepoint/lanes.rs`), the distance kernel
+/// (`rss.rs`), the repulsion of the force layout (`force.rs`), the portable log (`ln.rs`) and the σ kernels
+/// (`sigma.rs`). Masks are as for [`Lanes8`]: every lane all ones (true) or all zeros (false), as the comparisons
+/// return them (or as `force.rs` loads them). The bit operations (`and`, `or`, `splat_bits`, `add_bits`, `shr52`)
+/// read and write the lanes as 64-bit words and never round or quiet anything.
+pub(crate) trait Lanes4d: Copy {
+    /// 4 × f64.
+    type V: Copy;
+
+    fn splat(self, x: f64) -> Self::V;
+    fn load(self, a: &[f64; 4]) -> Self::V;
+    fn store(self, v: Self::V, out: &mut [f64; 4]);
+    /// The values as f64 (exact), for values below 2^31.
+    fn index(self, a: &[u32; 4]) -> Self::V;
+    fn add(self, a: Self::V, b: Self::V) -> Self::V;
+    fn sub(self, a: Self::V, b: Self::V) -> Self::V;
+    fn mul(self, a: Self::V, b: Self::V) -> Self::V;
+    fn div(self, a: Self::V, b: Self::V) -> Self::V;
+    fn sqrt(self, a: Self::V) -> Self::V;
+    /// The sign bit cleared, as `f64::abs`.
+    fn abs(self, a: Self::V) -> Self::V;
+    /// `a > b ? a : b` on every input.
+    fn max(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Ordered `a < b` (false on NaN).
+    fn lt(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Ordered `a > b` (false on NaN).
+    fn gt(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Ordered `a <= b` (false on NaN).
+    fn le(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Lanes where neither `a` nor `b` is NaN.
+    fn ord(self, a: Self::V, b: Self::V) -> Self::V;
+    /// `m ? a : b` per lane.
+    fn select(self, m: Self::V, a: Self::V, b: Self::V) -> Self::V;
+    /// Bit `l` set when lane `l` of `m` is true.
+    fn bitmask(self, m: Self::V) -> u32;
+    /// Ordered `a == b` (false on NaN).
+    fn eq(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Bitwise and, of masks or of any bits.
+    fn and(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Bitwise or, of masks or of any bits.
+    fn or(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Every lane these bits (the portable log's integer constants, never through a float64 operation).
+    fn splat_bits(self, bits: u64) -> Self::V;
+    /// The lanes as u64, added (wrapping): only moves bits.
+    fn add_bits(self, a: Self::V, b: Self::V) -> Self::V;
+    /// The lanes as u64, shifted right by 52 (logical): only moves bits.
+    fn shr52(self, a: Self::V) -> Self::V;
+}
+
 /// `rows[i..i + 2]` (panics if out of range).
 #[inline(always)]
 pub(crate) fn pair(rows: &[f32], i: usize) -> &[f32; 2] {
@@ -170,6 +223,88 @@ pub(crate) fn top_k<F: Fn(u32) -> bool>(
     excluded: &F,
 ) -> Vec<(u32, f32)> {
     dispatch!(isa, top_k(d, k, excluded))
+}
+
+pub(crate) fn cp_best(
+    isa: Isa,
+    c: &Cands,
+    m: usize,
+    at: &At,
+    beta: f64,
+    seg: &[f64],
+) -> (f64, u32) {
+    dispatch!(isa, cp_best(c, m, at, beta, seg))
+}
+
+pub(crate) fn cp_keep_pelt(
+    isa: Isa,
+    c: &mut Cands,
+    m: usize,
+    at: &At,
+    seg: &[f64],
+    k: f64,
+    ft: f64,
+) {
+    dispatch!(isa, cp_keep_pelt(c, m, at, seg, k, ft))
+}
+
+pub(crate) fn cp_dust_tests(isa: Isa, c: &Cands, at: &At, ft: f64, sc: &mut DustScratch) {
+    dispatch!(isa, cp_dust_tests(c, at, ft, sc))
+}
+
+pub(crate) fn rss_batch(
+    isa: Isa,
+    measured: &[f64],
+    simulated: &[f64],
+    n_points: usize,
+    out_rss: &mut [f64],
+    out_n: &mut [u32],
+) {
+    dispatch!(
+        isa,
+        rss_batch(measured, simulated, n_points, out_rss, out_n)
+    )
+}
+
+pub(crate) fn ln_batch(isa: Isa, x: &[f64], out: &mut [f64]) {
+    dispatch!(isa, ln_batch(x, out))
+}
+
+pub(crate) fn sigma_terms(
+    isa: Isa,
+    jf: &[f64],
+    jr: &[f64],
+    atol: f64,
+    out_value: &mut [f64],
+    out_bound: &mut [u8],
+) {
+    dispatch!(isa, sigma_terms(jf, jr, atol, out_value, out_bound))
+}
+
+pub(crate) fn sigma_total(
+    isa: Isa,
+    terms: &[f64],
+    n_pairs: usize,
+    n_times: usize,
+    out_total: &mut [f64],
+    out_missing: &mut [u32],
+) {
+    dispatch!(
+        isa,
+        sigma_total(terms, n_pairs, n_times, out_total, out_missing)
+    )
+}
+
+pub(crate) fn force_repel(
+    isa: Isa,
+    p: &crate::force::Repel,
+    held: &mut [f64],
+    alpha: f64,
+    vx: &mut [f64],
+    vy: &mut [f64],
+    vz: &mut [f64],
+) {
+    dispatch!(isa, force_repel(p, held, alpha, vx, vy, vz))
 }
 
 /// The entry points of one instruction set: safe functions taking the token that call the generic kernels through
@@ -247,6 +382,178 @@ macro_rules! entry_points {
             }
             // SAFETY: `tok` exists only if the instructions are available.
             unsafe { inner(tok, d, k, excluded) }
+        }
+
+        pub(crate) fn cp_best(
+            tok: $tok,
+            c: &$crate::changepoint::lanes::Cands,
+            m: usize,
+            at: &$crate::changepoint::lanes::At,
+            beta: f64,
+            seg: &[f64],
+        ) -> (f64, u32) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(
+                tok: $tok,
+                c: &$crate::changepoint::lanes::Cands,
+                m: usize,
+                at: &$crate::changepoint::lanes::At,
+                beta: f64,
+                seg: &[f64],
+            ) -> (f64, u32) {
+                $crate::changepoint::lanes::simd::best(tok, c, m, at, beta, seg)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, c, m, at, beta, seg) }
+        }
+
+        pub(crate) fn cp_keep_pelt(
+            tok: $tok,
+            c: &mut $crate::changepoint::lanes::Cands,
+            m: usize,
+            at: &$crate::changepoint::lanes::At,
+            seg: &[f64],
+            k: f64,
+            ft: f64,
+        ) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(
+                tok: $tok,
+                c: &mut $crate::changepoint::lanes::Cands,
+                m: usize,
+                at: &$crate::changepoint::lanes::At,
+                seg: &[f64],
+                k: f64,
+                ft: f64,
+            ) {
+                $crate::changepoint::lanes::simd::keep_pelt(tok, c, m, at, seg, k, ft)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, c, m, at, seg, k, ft) }
+        }
+
+        pub(crate) fn cp_dust_tests(
+            tok: $tok,
+            c: &$crate::changepoint::lanes::Cands,
+            at: &$crate::changepoint::lanes::At,
+            ft: f64,
+            sc: &mut $crate::changepoint::lanes::DustScratch,
+        ) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(
+                tok: $tok,
+                c: &$crate::changepoint::lanes::Cands,
+                at: &$crate::changepoint::lanes::At,
+                ft: f64,
+                sc: &mut $crate::changepoint::lanes::DustScratch,
+            ) {
+                $crate::changepoint::lanes::simd::dust_tests(tok, c, at, ft, sc)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, c, at, ft, sc) }
+        }
+
+        pub(crate) fn rss_batch(
+            tok: $tok,
+            measured: &[f64],
+            simulated: &[f64],
+            n_points: usize,
+            out_rss: &mut [f64],
+            out_n: &mut [u32],
+        ) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(
+                tok: $tok,
+                measured: &[f64],
+                simulated: &[f64],
+                n_points: usize,
+                out_rss: &mut [f64],
+                out_n: &mut [u32],
+            ) {
+                $crate::rss::simd::rss_batch(tok, measured, simulated, n_points, out_rss, out_n)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, measured, simulated, n_points, out_rss, out_n) }
+        }
+
+        pub(crate) fn force_repel(
+            tok: $tok,
+            p: &$crate::force::Repel,
+            held: &mut [f64],
+            alpha: f64,
+            vx: &mut [f64],
+            vy: &mut [f64],
+            vz: &mut [f64],
+        ) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(
+                tok: $tok,
+                p: &$crate::force::Repel,
+                held: &mut [f64],
+                alpha: f64,
+                vx: &mut [f64],
+                vy: &mut [f64],
+                vz: &mut [f64],
+            ) {
+                $crate::force::simd::repel(tok, p, held, alpha, vx, vy, vz)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, p, held, alpha, vx, vy, vz) }
+        }
+
+        pub(crate) fn ln_batch(tok: $tok, x: &[f64], out: &mut [f64]) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(tok: $tok, x: &[f64], out: &mut [f64]) {
+                $crate::ln::simd::ln_batch(tok, x, out)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, x, out) }
+        }
+
+        pub(crate) fn sigma_terms(
+            tok: $tok,
+            jf: &[f64],
+            jr: &[f64],
+            atol: f64,
+            out_value: &mut [f64],
+            out_bound: &mut [u8],
+        ) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(
+                tok: $tok,
+                jf: &[f64],
+                jr: &[f64],
+                atol: f64,
+                out_value: &mut [f64],
+                out_bound: &mut [u8],
+            ) {
+                $crate::sigma::simd::terms(tok, jf, jr, atol, out_value, out_bound)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, jf, jr, atol, out_value, out_bound) }
+        }
+
+        pub(crate) fn sigma_total(
+            tok: $tok,
+            terms: &[f64],
+            n_pairs: usize,
+            n_times: usize,
+            out_total: &mut [f64],
+            out_missing: &mut [u32],
+        ) {
+            $(#[target_feature(enable = $feature)])?
+            unsafe fn inner(
+                tok: $tok,
+                terms: &[f64],
+                n_pairs: usize,
+                n_times: usize,
+                out_total: &mut [f64],
+                out_missing: &mut [u32],
+            ) {
+                $crate::sigma::simd::totals(tok, terms, n_pairs, n_times, out_total, out_missing)
+            }
+            // SAFETY: `tok` exists only if the instructions are available.
+            unsafe { inner(tok, terms, n_pairs, n_times, out_total, out_missing) }
         }
     };
 }

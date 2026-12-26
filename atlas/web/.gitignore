@@ -7,4 +7,3 @@ playwright-report/
 src/vendor/pkv/lib/contracts/generated/
 measurements/raw/
 *.log
-wasm-ref/

@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup v4: Explorer, top k and Zen mode</title>
+<!-- livegraph (MIT, © 2026 Aditya Mishra): a patched copy, see 2026-12-25-explore-the-model-v4-livegraph/viewer.js -->
+<link rel="stylesheet" href="2026-12-25-explore-the-model-v4-livegraph/viewer.css">
+<script>/* a seeded Math.random, so livegraph's sparks and currents come out the same in every screenshot */
+(function () { let s = 20261225; Math.random = function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646 } })()</script>
+<script src="2026-12-25-explore-the-model-v4-livegraph/viewer.js"></script>
+<style>
+@font-face { font-family: 'PKV Sans'; src: url('../../../atlas/web/src/vendor/pkv/assets/fonts/PKVSans-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'PKV Sans'; src: url('../../../atlas/web/src/vendor/pkv/assets/fonts/PKVSans-Bold.ttf'); font-weight: 700; }
+
+/* ---------- the two schemes: Slate (light) and Midnight (dark) ---------- */
+.scheme-slate {
+  --bg: #eef1f5; --surface: #ffffff; --surface-2: #f3f5f8; --border: #dfe4ea; --border-strong: #c3cbd5;
+  --ink: #0f172a; --ink-2: #3d4a5c; --ink-3: #606f86; --accent: #0f766e; --accent-ink: #ffffff; --accent-soft: #dcf2ef;
+  --change: #be185d; --change-soft: #fbe2ee; --up: #b45309; --down: #1d4ed8;
+  --net-bg: #ffffff; --glyph: #1e293b; --glyph-fill: #ffffff; --lv1: #14b8a6; --lv2: #99e6dc; --ring: #0d9488;
+  --halo-up: #f2a541; --halo-down: #6ea8fe; --grid: #edf1f5; --meas: #0f172a; --fit: #0f172a; --der: #6d28d9;
+  --ok: #15803d; --ok-soft: #dcfce7; --warn: #92400e; --warn-soft: #fef3c7; --shadow: 0 12px 32px rgba(15,23,42,.16); --scrim: rgba(15,23,42,.30);
+}
+.scheme-midnight {
+  --bg: #0b0f1a; --surface: #121829; --surface-2: #182036; --border: #232c45; --border-strong: #33405f;
+  --ink: #e7eaf6; --ink-2: #b4bcd3; --ink-3: #8e97b2; --accent: #9d99ff; --accent-ink: #12113a; --accent-soft: #25264d;
+  --change: #ff9e57; --change-soft: #3d2a1c; --up: #ffb45c; --down: #6cc4ff;
+  --net-bg: #080b14; --glyph: #c9d1e8; --glyph-fill: #121829; --lv1: #7f7bff; --lv2: #5ad1ff; --ring: #5ad1ff;
+  --halo-up: #ff9a3c; --halo-down: #3cb4ff; --grid: #1a2236; --meas: #e7eaf6; --fit: #e7eaf6; --der: #5ad1ff;
+  --ok: #4ade80; --ok-soft: #13301f; --warn: #ffc979; --warn-soft: #3a2a12; --shadow: 0 14px 36px rgba(0,0,0,.55); --scrim: rgba(0,0,0,.5);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: 'PKV Sans', system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 13px; line-height: 1.35; }
+.mock { background: repeating-linear-gradient(-45deg, #fff4d6, #fff4d6 10px, #ffeab0 10px, #ffeab0 20px); color: #5c3d00;
+  font-size: 11px; font-weight: 700; text-align: center; padding: 2px 0; letter-spacing: .03em; }
+.spacer { flex: 1; }
+.muted { color: var(--ink-3); }
+.mono { font-family: ui-monospace, Menlo, monospace; }
+.chg { color: var(--change); }
+
+/* ---------- tonal controls ---------- */
+.btn { font: inherit; font-size: 12.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border: 0; border-radius: 10px; padding: 7px 12px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.ic { width: 14px; height: 14px; display: inline-block; flex: none; vertical-align: middle; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
+.btn.quiet { background: transparent; color: var(--ink-2); }
+.btn.sm { font-size: 11.5px; padding: 5px 9px; border-radius: 8px; }
+.seg { display: inline-flex; background: var(--surface-2); padding: 3px; border-radius: 10px; gap: 2px; }
+.seg span { padding: 4px 10px; font-size: 12px; color: var(--ink-2); border-radius: 8px; white-space: nowrap; }
+.seg span.on { background: var(--surface); color: var(--accent); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.tabs { display: flex; gap: 4px; padding: 8px 10px 4px; }
+.tabs > span { padding: 6px 11px; font-size: 13px; color: var(--ink-3); border-radius: 9px; white-space: nowrap; }
+.tabs > span.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.count { display: inline-block; min-width: 17px; text-align: center; background: var(--change); color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 5px; margin-left: 5px; font-weight: 700; }
+.scheme-midnight .count { color: #1b1206; }
+.tbtn { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink); flex: none; }
+.tbtn.play { width: 44px; height: 44px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); }
+.drop { border-radius: 9px; padding: 5px 10px; font-size: 12px; white-space: nowrap; background: var(--surface-2); color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.drop::after { content: '▾'; color: var(--ink-3); font-size: 10px; }
+.drop.acc { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.iconbtn { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--ink-2); flex: none; }
+.add { width: 24px; height: 24px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 15px; line-height: 1; flex: none; }
+.dis { opacity: .42; }
+
+/* ---------- explorer layout ---------- */
+.app { display: grid; grid-template-rows: auto auto 1fr auto; grid-template-columns: minmax(0, 1fr); height: 100vh; position: relative; overflow: hidden; }
+header.top { display: flex; align-items: center; gap: 10px; padding: 9px 18px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.title .crumbs { font-size: 11.5px; color: var(--ink-3); }
+.title .crumbs a { color: var(--ink-2); }
+.title .row1 { display: flex; align-items: center; gap: 10px; margin-top: 1px; }
+.title h1 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+.title .prov { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
+.title .prov b { color: var(--ink-2); font-weight: 400; }
+main.ex { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 330px; }
+.left { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--border); }
+.left > .curves { flex: 1; }
+
+.net { position: relative; background: var(--net-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.net.living .net-svg { background: #060810; }
+.net-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
+.net-head h2 { font-size: 14px; margin: 0; }
+.net-svg { flex: 1; min-height: 0; position: relative; }
+.net-svg svg { width: 100%; height: 100%; display: block; }
+.net-foot { display: flex; gap: 14px; padding: 7px 12px; font-size: 11px; color: var(--ink-3); align-items: center; }
+.key { display: inline-flex; gap: 5px; align-items: center; }
+.rail { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 12px; }
+.rail .vlabel { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 700; font-size: 12px; color: var(--ink-2); letter-spacing: .06em; }
+.rail .dotc { width: 18px; height: 18px; border-radius: 50%; background: var(--change); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
+
+.curves { background: var(--bg); padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.estrip { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px 6px 12px; }
+.estrip .ename { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.estrip .emeta { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctool { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--ink-3); padding: 0 2px; }
+.tick { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.tick .tbox { width: 15px; height: 15px; border-radius: 4px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--border-strong); display: grid; place-items: center; color: #fff; font-size: 11px; }
+.tick .tbox.on { background: var(--accent); box-shadow: none; color: var(--accent-ink); }
+.cplegend { display: flex; gap: 22px; font-size: 11.5px; color: var(--ink-2); padding: 0 2px; flex-wrap: wrap; }
+.cplegend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.note { display: flex; gap: 9px; align-items: flex-start; background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 8px 12px; font-size: 12.5px; }
+.grid { display: grid; gap: 10px; flex: 1; min-height: 0; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px 3px; display: flex; flex-direction: column; min-height: 0; gap: 5px; }
+.card.wide { grid-column: span 2; }
+.card h3 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.dchip { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
+.dchip.down { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.dchip.up { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.fit { font-size: 10.5px; font-weight: 400; color: var(--ink-3); background: var(--surface-2); border-radius: 999px; padding: 1px 7px; }
+.fit b { color: var(--change); font-weight: 700; }
+.chips { display: flex; gap: 3px; flex-wrap: wrap; }
+.lchip { font-size: 10.5px; padding: 1px 6px 1px 4px; border-radius: 999px; color: var(--ink-2); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.lchip.off { box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--ink-3); padding: 1px 7px 1px 5px; }
+.lchip.tog { box-shadow: inset 0 0 0 1px var(--der); background: color-mix(in srgb, var(--der) 10%, transparent); padding: 1px 7px 1px 5px; }
+.lchip.off svg { opacity: .45; }
+.card .plot { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.card .plot svg { display: block; }
+
+.knobs { background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.kbody { flex: 1; overflow: hidden; padding: 10px 14px; display: flex; flex-direction: column; gap: 9px; }
+.sect { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; text-transform: uppercase; margin-top: 3px; }
+.active { border: 1px solid var(--border); border-left: 3px solid var(--change); border-radius: 8px; padding: 9px 11px; background: var(--surface); }
+.active .row { display: flex; align-items: center; gap: 8px; }
+.active h4 { margin: 0; font-size: 13px; flex: 1; }
+.active .x { color: var(--ink-3); font-size: 14px; }
+.addrow { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.addrow:last-child { border-bottom: 0; }
+.addrow .gl { width: 22px; text-align: center; color: var(--ink-3); font-size: 13px; }
+.preset { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; background: var(--surface-2); font-size: 12.5px; }
+.preset .on { font-size: 11px; font-weight: 700; color: var(--accent); }
+.slider { position: relative; height: 22px; margin-top: 6px; }
+.slider .track { position: absolute; left: 0; right: 0; top: 10px; height: 3px; background: var(--border-strong); border-radius: 2px; }
+.slider .fill { position: absolute; top: 10px; height: 3px; background: var(--change); border-radius: 2px; }
+.slider .fitted { position: absolute; width: 8px; height: 8px; transform: translateX(-50%) rotate(45deg); background: var(--ink); top: 7.5px; }
+.slider .thumb { position: absolute; top: 4px; width: 15px; height: 15px; border-radius: 50%; background: var(--surface); border: 2px solid var(--change); transform: translateX(-50%); }
+.valrow { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+.valrow b { color: var(--change); }
+.dist { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dist th { text-align: right; font-weight: 400; color: var(--ink-3); font-size: 11px; padding: 0 0 4px 6px; }
+.dist th:first-child, .dist td:first-child { text-align: left; padding-left: 0; }
+.dist td { text-align: right; padding: 4px 0 4px 6px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dist tr.tot td { font-weight: 700; border-top: 1.5px solid var(--border-strong); }
+.dist .hl td:first-child { font-weight: 700; }
+
+footer.transport { display: flex; align-items: center; gap: 16px; padding: 9px 18px 11px; background: var(--surface); border-top: 1px solid var(--border); }
+.tnow { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tnow b { font-size: 22px; }
+.scrub { position: relative; height: 30px; flex: 1; }
+.scrub .track { position: absolute; left: 0; right: 0; top: 13px; height: 5px; background: var(--surface-2); border-radius: 3px; border: 1px solid var(--border); }
+.scrub .done { position: absolute; left: 0; top: 13px; height: 5px; background: var(--accent); border-radius: 3px; }
+.scrub .mt { position: absolute; top: 9px; width: 3px; height: 13px; border-radius: 2px; background: var(--ink-3); transform: translateX(-50%); }
+.scrub .cpm { position: absolute; top: 0; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--change); transform: translateX(-50%); }
+.scrub .head { position: absolute; top: 5px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); border: 3px solid var(--accent); transform: translateX(-50%); box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+.engine { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.engine i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2a9d5b; margin-right: 5px; }
+.engine i.off { background: var(--border-strong); }
+
+.tip { position: absolute; z-index: 6; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 9px 12px; font-size: 12px; }
+.tip h5 { margin: 0 0 6px; font-size: 13px; }
+.tip table { border-collapse: collapse; width: 100%; }
+.tip td { padding: 2px 0; vertical-align: top; }
+.tip td:first-child { color: var(--ink-3); padding-right: 12px; white-space: nowrap; }
+.tip .sub { font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; text-transform: uppercase; margin: 7px 0 2px; }
+.cptip { position: absolute; z-index: 4; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); padding: 5px 9px; font-size: 11.5px; white-space: nowrap; }
+
+/* drawers and menus */
+.scrim { position: absolute; left: 0; right: 0; bottom: 0; background: var(--scrim); z-index: 7; }
+.drawer { position: absolute; right: 0; bottom: 0; width: 486px; background: var(--surface); z-index: 8; box-shadow: var(--shadow); border-left: 1px solid var(--border); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.drawer h2 { margin: 0; font-size: 17px; }
+.drawer .desc { color: var(--ink-2); font-size: 12.5px; margin: -4px 0 0; }
+.kv { display: grid; grid-template-columns: 92px 1fr; gap: 6px 12px; font-size: 12.5px; margin: 0; }
+.kv dt { color: var(--ink-3); }
+.kv dd { margin: 0; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.no { background: var(--warn-soft); color: var(--warn); }
+.badge.acc { background: var(--accent-soft); color: var(--accent); }
+.files { width: 100%; border-collapse: collapse; font-size: 12px; }
+.files td { padding: 5px 0; border-top: 1px solid var(--border); white-space: nowrap; }
+.files td.k { color: var(--ink-3); padding-left: 10px; }
+.files td.n { text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; padding-left: 10px; }
+.files td.h { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--ink-3); padding-left: 12px; }
+.files td.d { text-align: right; color: var(--accent); width: 24px; }
+.cite { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: var(--ink-2); }
+.menu { position: absolute; z-index: 9; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); padding: 8px; width: 470px; }
+.menu .mh { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px 6px; }
+.menu .mi { display: grid; grid-template-columns: 16px 1fr auto; gap: 4px 8px; align-items: center; padding: 7px 8px; border-radius: 8px; font-size: 12.5px; }
+.menu .mi.cur { background: var(--accent-soft); }
+.menu .mi small { grid-column: 2 / 4; color: var(--ink-3); font-size: 11.5px; }
+
+/* ---------- site pages (Home, Study) ---------- */
+.sitebar { display: flex; align-items: center; gap: 16px; padding: 12px 28px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+.sbox { flex: 0 1 560px; display: flex; align-items: center; gap: 8px; background: var(--surface-2); border-radius: 11px; padding: 9px 13px; color: var(--ink-3); font-size: 13px; margin-left: 24px; }
+.sbox.typed { color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface); }
+.sbox kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--ink-3); background: var(--surface); border-radius: 5px; padding: 0 6px; box-shadow: inset 0 0 0 1px var(--border); }
+.page { max-width: 1240px; width: 100%; margin: 0 auto; padding: 20px 28px 24px; }
+.site { min-height: 100vh; display: flex; flex-direction: column; }
+.page h2 { font-size: 15px; margin: 0 0 10px; }
+.hero h1 { font-size: 26px; margin: 18px 0 6px; letter-spacing: -.01em; }
+.hero p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
+.tile b { font-size: 26px; font-variant-numeric: tabular-nums; display: block; letter-spacing: -.01em; }
+.tile span { color: var(--ink-2); font-size: 13px; }
+.tile small { display: block; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
+.scards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.scard { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 13px 16px; display: flex; flex-direction: column; gap: 6px; }
+.scard .k { font-size: 11.5px; color: var(--ink-3); }
+.scard h3 { margin: 0; font-size: 15px; }
+.scard .line { color: var(--ink-2); font-size: 12.5px; }
+.scard .foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.box h2 { margin-bottom: 8px; }
+.sitefoot { margin-top: auto; padding: 14px 28px; border-top: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--ink-3); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.sitefoot a { color: var(--accent); text-decoration: none; font-weight: 700; }
+.results { position: absolute; z-index: 9; width: 600px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); padding: 8px; }
+.results .mh { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; text-transform: uppercase; padding: 6px 8px 4px; }
+.results .r { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; font-size: 13px; }
+.results .r.cur { background: var(--accent-soft); }
+.results .r .kind { font-size: 11.5px; color: var(--ink-3); }
+.results .r .go { margin-left: auto; font-size: 11.5px; color: var(--accent); font-weight: 700; white-space: nowrap; }
+.mcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.mcard { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px; display: flex; flex-direction: column; gap: 7px; position: relative; }
+.mcard.hover { border-color: var(--accent); box-shadow: var(--shadow); transform: translateY(-2px); }
+.mcard h3 { margin: 0; font-size: 15px; }
+.mcard .line { color: var(--ink-2); font-size: 12.5px; }
+.mcard .act { display: flex; margin-top: 3px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tbl th { text-align: left; font-weight: 400; color: var(--ink-3); font-size: 11.5px; padding: 0 8px 5px 0; }
+.tbl td { padding: 5px 8px 5px 0; border-top: 1px solid var(--border); white-space: nowrap; }
+.tbl .n { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl a { color: var(--accent); text-decoration: none; }
+
+/* ---------- map sheet ---------- */
+.map { padding: 22px 28px; }
+.map h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
+.map .lead { margin: 4px 0 0; color: var(--ink-2); font-size: 14.5px; }
+.map .routes { display: flex; gap: 8px; margin-top: 10px; }
+.map .routes code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 2px 8px; color: var(--ink-2); }
+.cols { display: grid; grid-template-columns: 320px 1fr 360px; gap: 18px; margin-top: 18px; }
+.index { margin-top: 16px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.index div { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 13px; color: var(--ink-2); }
+.index b { display: block; color: var(--ink); font-size: 13.5px; margin-bottom: 1px; }
+.col { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+.col > h2 { margin: 0 0 2px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.col > .sub { color: var(--ink-3); font-size: 13px; margin-bottom: 12px; }
+.pcard { border-radius: 12px; background: var(--surface-2); padding: 14px 14px; display: grid; grid-template-columns: 126px 1fr; gap: 14px; align-items: center; }
+.pcard h3 { margin: 0; font-size: 16px; }
+.pcard code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--accent); }
+.pcard p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+.flow { text-align: center; color: var(--ink-3); font-size: 13px; padding: 12px 0; }
+.mv { display: grid; grid-template-columns: 1fr 18px 1.15fr; gap: 10px; align-items: center; padding: 10px 4px; border-top: 1px solid var(--border); font-size: 15px; }
+.mv:first-of-type { border-top: 0; }
+.mv .from { color: var(--ink); }
+.mv .arr { color: var(--ink-3); text-align: center; }
+.mv .to { color: var(--accent); font-weight: 700; }
+.mvh { font-size: 12px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; text-transform: uppercase; padding: 10px 4px 4px; display: flex; align-items: center; gap: 8px; }
+.gone { display: flex; gap: 10px; align-items: baseline; padding: 12px 2px; border-top: 1px solid var(--border); font-size: 15px; }
+.gone:first-of-type { border-top: 0; }
+.gone .x { color: var(--change); font-weight: 700; flex: none; width: 12px; }
+.tag { font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; white-space: nowrap; letter-spacing: .02em; }
+.tag.confirm { background: #fde68a; color: #7c2d12; }
+.tag.prop { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- v4: the network band on top of the curves ---------- */
+.band { background: var(--net-bg); border-bottom: 1px solid var(--border); display: flex; flex-direction: column; flex: none; }
+.band.open { height: 320px; }
+.band-head { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 8px; min-height: 38px; }
+.band-head h2 { font-size: 13.5px; margin: 0; }
+.band-head .dotsep { color: var(--ink-3); }
+.band-head .bcount { display: inline-flex; align-items: center; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.band-head .bcount .count { margin: 0 5px 0 0; }
+.band-head .bnote { font-size: 11.5px; color: var(--ink-3); display: inline-flex; gap: 14px; align-items: center; white-space: nowrap; }
+.band-head .bnote b { color: var(--ink-2); font-weight: 700; }
+.band-svg { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.band-svg svg { display: block; }
+
+/* ---------- v4: Similar, top k (curves header) ---------- */
+.simctl { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.simctl .seg span { padding: 3px 9px; font-size: 11.5px; }
+.kstep { display: inline-flex; align-items: center; gap: 4px; }
+.kstep .st { width: 20px; height: 20px; border-radius: 6px; background: var(--surface-2); display: grid; place-items: center; font-size: 8.5px; color: var(--ink-2); }
+.kstep b { min-width: 16px; text-align: center; font-size: 13px; color: var(--ink); }
+.vsep { width: 1px; height: 18px; background: var(--border-strong); flex: none; }
+.simtip { position: absolute; z-index: 5; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 9px; box-shadow: var(--shadow); padding: 6px 10px; font-size: 11.5px; line-height: 1.45; white-space: nowrap; color: var(--ink-2); }
+.simtip b { color: var(--ink); }
+.lchip.sim { margin-left: auto; color: var(--ink-2); }
+
+/* ---------- v4: knobs as rows (Experiments = Parameters layout) ---------- */
+.kbody.rows { gap: 6px; padding-top: 6px; }
+.kfilter { display: flex; align-items: center; gap: 8px; background: var(--surface-2); border-radius: 9px; padding: 7px 10px; color: var(--ink-3); font-size: 12.5px; flex: none; }
+.khint { font-size: 11px; color: var(--ink-3); display: flex; gap: 6px; align-items: center; padding: 0 2px 2px; flex: none; }
+.khint i { width: 7px; height: 7px; background: var(--ink); transform: rotate(45deg); display: inline-block; }
+.grp { border-top: 1px solid var(--border); flex: none; }
+.grp-h { display: flex; align-items: center; gap: 7px; padding: 7px 0 4px; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.grp-h .chev { width: 12px; color: var(--ink-3); font-size: 10px; text-align: center; }
+.grp-h .n { font-size: 10.5px; color: var(--ink-3); background: var(--surface-2); border-radius: 999px; padding: 0 7px; font-weight: 700; }
+.grp-h .chgn { font-size: 11px; color: var(--change); font-weight: 700; margin-left: auto; }
+.grp.folded .grp-h { padding-bottom: 7px; }
+.krow { display: grid; grid-template-columns: var(--namew, 56px) minmax(0, 1fr) 58px 20px; align-items: center; gap: 8px; height: 29px; font-size: 12.5px; }
+.krow .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.krow .nm.sub { color: var(--ink-3); font-size: 11.5px; padding-left: 10px; }
+.krow .st { text-align: right; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.krow .st.on { color: var(--change); font-weight: 700; }
+.krow .more { color: var(--ink-3); text-align: center; border-radius: 6px; height: 20px; line-height: 18px; font-size: 13px; }
+.krow .more.open { background: var(--accent-soft); color: var(--accent); }
+.ms { position: relative; height: 18px; }
+.ms .track { position: absolute; left: 0; right: 0; top: 8px; height: 2.5px; background: var(--border-strong); border-radius: 2px; }
+.ms .fill { position: absolute; top: 8px; height: 2.5px; background: var(--change); border-radius: 2px; }
+.ms .dia { position: absolute; top: 4px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); background: var(--ink); border-radius: 1.5px; }
+.ms .dia.small { top: 6px; width: 7px; height: 7px; }
+.ms .thumb { position: absolute; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 2px solid var(--change); transform: translateX(-50%); }
+.ms.dim { opacity: .45; }
+.tog { width: 30px; height: 17px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--border-strong); position: relative; flex: none; }
+.tog::after { content: ''; position: absolute; left: 4px; top: 4px; width: 9px; height: 9px; background: var(--ink); transform: rotate(45deg); border-radius: 1.5px; }
+.tog.on { background: var(--change); box-shadow: none; }
+.tog.on::after { left: auto; right: 3px; top: 3px; width: 11px; height: 11px; border-radius: 50%; transform: none; background: #fff; }
+.kopt { margin: 1px 0 6px 10px; background: var(--surface-2); border-radius: 9px; padding: 8px 10px; font-size: 12px; display: grid; gap: 7px; color: var(--ink-2); }
+.kopt .orow { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.kopt .num { background: var(--surface); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--border-strong); padding: 1px 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.kopt .fan { color: var(--ink-3); font-size: 11.5px; }
+.kpre { display: flex; align-items: center; gap: 10px; padding: 3px 0 8px; font-size: 12px; color: var(--ink-2); }
+.kpre b { color: var(--ink); font-size: 12.5px; }
+
+/* ---------- v4: Zen mode, in livegraph's own look (the same in both site themes) ---------- */
+.zen {
+  /* livegraph midnight variables (from livegraph/viewer.css), mapped onto the atlas tokens so the shared knob rows restyle */
+  --card: #0a0f15; --card2: #0d141c; --line: #16202b; --line2: #223040; --t1: #e6eef4; --t2: #a3b1be; --t3: #74838f;
+  --surface: var(--card); --surface-2: var(--card2); --border: var(--line); --border-strong: #2c3d50;
+  --ink: var(--t1); --ink-2: var(--t2); --ink-3: var(--t3); --accent: #1aa3d6; --accent-ink: #ffffff;
+  --accent-soft: color-mix(in srgb, #1aa3d6 16%, transparent); --change: #ff9e57; --change-soft: color-mix(in srgb, #ff9e57 14%, transparent);
+  color-scheme: dark; display: grid; grid-template-rows: auto auto 1fr; height: 100vh; overflow: hidden;
+  background: radial-gradient(ellipse at 40% 52%, #0a1723 0%, #05070b 72%); color: var(--t1);
+  font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased;
+}
+.zglass { background: color-mix(in srgb, var(--card) 80%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 12px; }
+header.zenh { margin: 10px 14px 0; display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 11px; }
+header.zenh h1 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: 0; }
+header.zenh .ztag { font-size: 12px; color: var(--t2); padding-left: 10px; border-left: 1px solid var(--line2); line-height: 18px; }
+.lgbtn { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line2); background: var(--card2); border-radius: 8px; min-height: 32px; padding: 0 11px; font-size: 13px; color: var(--t1); white-space: nowrap; }
+.lgbtn .ic { color: var(--t2); }
+main.zm { display: grid; grid-template-columns: minmax(0, 1fr) 350px; min-height: 0; }
+.lghost { position: relative; min-height: 0; }
+.lghost .lg { background: transparent; }
+/* the knobs panel as a livegraph glass panel */
+.zen .knobs { margin: 14px 14px 14px 0; border-left: 0; overflow: hidden; font-size: 12.5px; }
+.zen .ztabs { display: flex; align-items: center; gap: 6px; padding: 10px 10px 4px 12px; }
+.lgseg { display: inline-flex; flex: 1; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line2); padding: 2px; }
+.lgseg > span { flex: 1; text-align: center; color: var(--t2); padding: 0 8px; line-height: 28px; border-radius: 6px; font-size: 12.5px; white-space: nowrap; }
+.lgseg > span.on { background: var(--card2); color: var(--t1); box-shadow: 0 0 0 1px var(--line2); }
+.zen .ztabs .iconbtn { width: 30px; height: 30px; color: var(--t2); }
+.zen .count { color: #1b1206; line-height: 16px; vertical-align: 1px; font-weight: 600; }
+.zen .krow .st, .zen .kopt .num { font-variant-numeric: tabular-nums; }
+.zen .kbody { padding: 8px 12px 10px; }
+.zen .kfilter { background: var(--card); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 9px; font-size: 13px; color: var(--t3); }
+.zen .khint { font-size: 12px; color: var(--t2); }
+.zen .grp-h { font-weight: 600; font-size: 13px; }
+.zen .grp-h .n { background: none; padding: 0; font-weight: 400; font-size: 12px; color: var(--t3); }
+.zen .grp-h .chgn { font-weight: 500; font-size: 12px; }
+.zen .krow { grid-template-columns: calc(var(--namew, 56px) + 12px) minmax(0, 1fr) 68px 18px; gap: 7px; }
+.zen .krow .st { font-size: 12px; color: var(--t2); }
+.zen .krow .st.on { color: var(--change); font-weight: 600; }
+.zen .krow .more { color: var(--t2); }
+.zen .ms .track { background: #2c3d50; }
+.zen .ms .thumb { background: var(--card); }
+.zen .tog { background: var(--card2); box-shadow: inset 0 0 0 1px #2c3d50; }
+.zen .kopt { background: var(--card2); border: 1px solid var(--line); color: var(--t2); }
+.zen .kopt .num { background: var(--card); box-shadow: inset 0 0 0 1px var(--line2); }
+.zen .kpre { color: var(--t2); font-size: 12.5px; }
+.zen .btn { background: var(--card2); border: 1px solid var(--line2); color: var(--t1); font-weight: 500; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search)
+const S = {
+  s: Q.get('s') || 'explorer',            // explorer | zen
+  scheme: Q.get('scheme') || 'slate',
+  tab: Q.get('tab') || 'experiments',
+  entity: Q.get('entity') || 'GENEC',
+  derived: Q.get('derived') === '1',
+  band: Q.get('band') || 'closed',         // the network band: closed | open
+  cp: Q.get('cp') === '1',
+  drawer: Q.get('drawer') || '',
+  switcher: Q.get('switcher') === '1',
+  model: +(Q.get('model') || 1),
+  sim: Q.get('sim') || 'off',              // Similar: off | topk
+  k: +(Q.get('k') || 5),                   // 1..20, default 5
+  pool: Q.get('pool') || 'both',           // measured | model | both
+  opt: Q.get('opt') || '',                 // a row whose ⋯ options are open
+  mode: Q.get('mode') || 'orbit',          // Zen: orbit | flow
+  pick: Q.get('pick') || '',               // Zen: node card open
+}
+const unavailable = S.model === 3
+const tNow = 47
+document.documentElement.className = 'scheme-' + S.scheme
+const MOCK = '<div class="mock">MOCKUP — invented data</div>'
+
+// ---------- an invented model (mockup only; names are invented) ----------
+const T = 240
+const kinases = ['KINA', 'KINB', 'KINC']
+const kinDrive = {
+  KINA: t => 1 + 2.2 * (1 - Math.exp(-t / 6)) * Math.exp(-t / 90),
+  KINB: t => 1 + 1.6 * (1 - Math.exp(-t / 12)) * Math.exp(-t / 260),
+  KINC: t => 1 + 0.8 * (1 - Math.exp(-t / 40)),
+}
+const genes = ['GENEA', 'GENEB', 'GENEC', 'GENED', 'TFA', 'TFB']
+const sites = [
+  { id: 'GENEA_S5', gene: 'GENEA', label: 'S5', res: 'serine 5', k: [['KINA', 0.7]] },
+  { id: 'GENEA_T9', gene: 'GENEA', label: 'T9', res: 'threonine 9', k: [['KINB', 0.9], ['KINA', 0.35]] },
+  { id: 'GENEB_Y3', gene: 'GENEB', label: 'Y3', res: 'tyrosine 3', k: [['KINA', 0.5]] },
+  { id: 'GENEC_S12', gene: 'GENEC', label: 'S12', res: 'serine 12', k: [['KINB', 0.6]] },
+  { id: 'GENEC_S40', gene: 'GENEC', label: 'S40', res: 'serine 40', k: [['KINC', 0.8]] },
+  { id: 'GENED_T7', gene: 'GENED', label: 'T7', res: 'threonine 7', k: [['KINC', 0.6]] },
+  { id: 'TFA_S2', gene: 'TFA', label: 'S2', res: 'serine 2', k: [['KINB', 0.8]] },
+]
+const SITE = Object.fromEntries(sites.map(s => [s.id, s]))
+const tfEdges = [['TFB', 'GENEA', -0.5], ['TFB', 'GENEB', 0.7], ['TFA', 'GENEC', 0.9], ['TFA', 'GENED', 0.7]]
+const fitted = { inhibit: {}, dp: {}, removed: new Set(), knockdown: {} }
+const changed = unavailable ? fitted : { inhibit: { KINB: 0.8 }, dp: {}, removed: new Set(), knockdown: {} }
+function simulate(sc) {
+  const dt = 0.25, out = { kin: {}, site: {}, m: {}, p: {}, tf: {} }
+  for (const k of kinases) out.kin[k] = []
+  for (const s of sites) out.site[s.id] = []
+  for (const g of genes) { out.m[g] = []; out.p[g] = [] }
+  out.tf.TFA = []; out.tf.TFB = []
+  const y = {}, m = {}, p = {}
+  for (const s of sites) y[s.id] = 1
+  for (const g of genes) { m[g] = 1; p[g] = 1 }
+  const kEff = (k, t) => 1 + (kinDrive[k](t) - 1) * (1 - (sc.inhibit[k] || 0))
+  const tfb = t => 1 + 0.45 * (1 - Math.exp(-t / 60))
+  for (let i = 0; i <= T / dt; i++) {
+    const t = i * dt
+    if (Math.abs(t - Math.round(t)) < 1e-9) {
+      const r = Math.round(t)
+      for (const k of kinases) out.kin[k][r] = kEff(k, t)
+      for (const s of sites) out.site[s.id][r] = y[s.id]
+      for (const g of genes) { out.m[g][r] = m[g]; out.p[g][r] = p[g] }
+      out.tf.TFA[r] = y.TFA_S2; out.tf.TFB[r] = tfb(t)
+    }
+    const tfAct = { TFA: y.TFA_S2, TFB: tfb(t) }
+    for (const s of sites) {
+      const W = s.k.reduce((a, [, w]) => a + w, 0)
+      const u = s.k.reduce((a, [k, w]) => a + w * kEff(k, t), 0) / W
+      const dp = sc.dp[s.id] || 1
+      y[s.id] += dt * ((u - dp * y[s.id]) / 8 + (dp - 1) / 8)
+    }
+    for (const g of genes) {
+      let drive = 1
+      for (const [tf, tg, w] of tfEdges) if (tg === g && !sc.removed.has(tf + '>' + tg)) drive += w * (tfAct[tf] - 1)
+      const a = 1 - (sc.knockdown[g] || 0)
+      m[g] += dt * (a * drive - m[g]) / 35
+      p[g] += dt * (m[g] - p[g]) / 70
+    }
+  }
+  return out
+}
+const F = simulate(fitted), C = simulate(changed)
+const mtimes = [0, 5, 15, 30, 60, 120, 240]
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) } return ((h >>> 0) % 10000) / 10000 }
+const val = (run, kind, id, t) => kind === 'kin' ? run.kin[id][t] : kind === 'site' ? run.site[id][t] : kind === 'm' ? run.m[id][t] : run.p[id][t]
+const delta = (kind, id, t) => val(C, kind, id, t) / val(F, kind, id, t) - 1
+const pct = d => (d >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(d * 100)) + ' %'
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const lerp = (a, b, f) => a + (b - a) * f
+const fmt = v => v < 0.01 ? v.toFixed(3) : v < 10 ? v.toFixed(2) : v.toFixed(1)
+
+// entities, measured values (null = missing), the atlas's distance to measured
+function ent(key) {
+  if (SITE[key]) { const s = SITE[key]; return { key, label: s.gene + ' ' + s.label, short: s.label + ' phospho', F: F.site[key], C: C.site[key] } }
+  const g = key.slice(1)
+  return key[0] === 'm' ? { key, label: g + ' mRNA', short: 'mRNA', F: F.m[g], C: C.m[g] } : { key, label: g + ' protein', short: 'Protein', F: F.p[g], C: C.p[g] }
+}
+const MEASURED = [...sites.map(s => s.id), 'mGENEA', 'mGENEB', 'mGENEC', 'mGENED', 'pGENEA', 'pGENEC', 'pGENED']
+const NULLS = { mGENEC: 120, pGENED: 60 }
+const MEAS = {}
+function meas(key) {
+  if (!MEAS[key]) { const e = ent(key); MEAS[key] = mtimes.map(t => t === NULLS[key] ? { t, v: null } : t === 0 ? { t, v: 1, e: 0.04 } : { t, v: e.F[t] * (1 + (hash(key + t) - 0.5) * 0.12), e: 0.04 + 0.04 * hash('e' + key + t) }) }
+  return MEAS[key]
+}
+const rss = (key, ser) => meas(key).reduce((a, m) => m.v == null ? a : a + (m.v - ser[m.t]) ** 2, 0)
+function derivedSeries(key) {
+  const e = ent(key), U = t => Math.log1p(t) / Math.log1p(T)
+  const r = meas(key).filter(m => m.v != null && m.t > 0).map(m => ({ u: U(m.t), r: m.v / e.F[m.t] }))
+  // quadratic trend of measured / fitted in log time (least squares), a smooth stand-in for ptmcurve's own fit
+  const S = (p, q) => r.reduce((acc, x) => acc + x.u ** p * (q ? x.r : 1), 0)
+  const A = [[S(0), S(1), S(2)], [S(1), S(2), S(3)], [S(2), S(3), S(4)]], y = [S(0, 1), S(1, 1), S(2, 1)]
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+  const D = det(A), c = [0, 1, 2].map(j => det(A.map((row, i) => row.map((v, k) => k === j ? y[i] : v))) / D)
+  return e.F.map((v, t) => t === 0 ? v : v * (1 + (c[0] + c[1] * U(t) + c[2] * U(t) ** 2 - 1) * (1 - Math.exp(-t / 8))))
+}
+// change points: mean-change binary segmentation (stand-in for cpdust in this mockup)
+function changePoints(y, minSeg, maxCp) {
+  const cost = (a, b) => { let s = 0, s2 = 0; for (let i = a; i < b; i++) { s += y[i]; s2 += y[i] * y[i] } return s2 - s * s / (b - a) }
+  const total = cost(0, y.length), out = []
+  let segs = [[0, y.length]]
+  while (out.length < maxCp) {
+    let best = null
+    for (const [a, b] of segs) { const c0 = cost(a, b); for (let k = a + minSeg; k <= b - minSeg; k++) { const g = c0 - cost(a, k) - cost(k, b); if (!best || g > best.g) best = { g, k, a, b } } }
+    if (!best || best.g < total * 0.08) break
+    out.push(best.k); segs = segs.filter(s => s[0] !== best.a).concat([[best.a, best.k], [best.k, best.b]])
+  }
+  return out.sort((a, b) => a - b)
+}
+
+// ---------- icons ----------
+const icon = {
+  ext: '<svg class="ic" viewBox="0 0 16 16"><path d="M9 2h5v5M14 2 7 9M12 9v4H3V4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+  share: '<svg class="ic" viewBox="0 0 16 16"><path d="M6 9.5 10 6.5M6 6.5l4 3" stroke="currentColor" stroke-width="1.4"/><circle cx="4" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="11.5" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+  dl: '<svg class="ic" viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+  card: '<svg class="ic" viewBox="0 0 16 16"><rect x="1.8" y="3" width="12.4" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.5 6.5h4M4.5 9.5h7" stroke="currentColor" stroke-width="1.4"/></svg>',
+  swap: '<svg class="ic" viewBox="0 0 16 16"><path d="M2.5 5.5h10l-2.5-2.5M13.5 10.5h-10l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+  search: '<svg class="ic" viewBox="0 0 16 16" style="width:15px;height:15px"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.6"/></svg>',
+  sun: '<svg width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3" fill="currentColor"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3" stroke="currentColor" stroke-width="1.4"/></svg>',
+  moon: '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M12.5 10.5A5.5 5.5 0 0 1 5.5 3.5a5.5 5.5 0 1 0 7 7Z" fill="currentColor"/></svg>',
+  lock: '<svg width="12" height="12" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  zen: '<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1" fill="currentColor"/><ellipse cx="8" cy="8" rx="6.6" ry="3.1" fill="none" stroke="currentColor" stroke-width="1.3" transform="rotate(-28 8 8)"/></svg>',
+  exit: '<svg class="ic" viewBox="0 0 16 16"><path d="M6.5 3H3v10h3.5M10 5l3 3-3 3M13 8H6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warn: '<svg width="15" height="15" viewBox="0 0 16 16" style="flex:none;margin-top:1px"><path d="M8 1.5 15 14H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.8" stroke="currentColor" stroke-width="1.6"/></svg>',
+}
+const logo = '<svg width="22" height="22" viewBox="0 0 22 22"><rect width="22" height="22" rx="6" fill="var(--accent)"/><path d="M4 15 C7 15 7.5 6 10.5 6 S14 13 18 12" fill="none" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="6" r="1.8" fill="var(--accent-ink)"/></svg>'
+const themeToggle = () => `<span class="seg" title="Theme"><span class="${S.scheme === 'slate' ? 'on' : ''}" style="padding:4px 8px;display:grid">${icon.sun}</span><span class="${S.scheme === 'midnight' ? 'on' : ''}" style="padding:4px 8px;display:grid">${icon.moon}</span></span>`
+
+// ---------- network drawing ----------
+function defs(id) {
+  return `<defs>
+  <marker id="${id}pos" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M1,1.5 L11,6 L1,10.5 Z" fill="var(--glyph-fill)" stroke="var(--glyph)" stroke-width="1.3"/></marker>
+  <marker id="${id}neg" viewBox="0 0 12 12" refX="7" refY="6" markerWidth="11" markerHeight="11" orient="auto" markerUnits="userSpaceOnUse"><path d="M7,0.5 L7,11.5" stroke="var(--glyph)" stroke-width="2.4"/></marker>
+  <marker id="${id}acc" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M1,1.5 L11,6 L1,10.5 Z" fill="var(--accent)"/></marker>
+  <marker id="${id}lpos" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M1,1 L11,6 L1,11 Z" fill="#ffd28f"/></marker>
+  <marker id="${id}lneg" viewBox="0 0 12 12" refX="7" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M7,0 L7,12" stroke="#ff8fd0" stroke-width="3"/></marker>
+  <filter id="${id}glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="${id}soft" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  <radialGradient id="${id}bg" cx="45%" cy="40%" r="80%"><stop offset="0" stop-color="#18203d"/><stop offset="1" stop-color="#060810"/></radialGradient>
+  <linearGradient id="${id}e1" x1="0" x2="1"><stop offset="0" stop-color="#8f8bff"/><stop offset="1" stop-color="#5ad1ff"/></linearGradient>
+  <linearGradient id="${id}e2" x1="1" x2="0"><stop offset="0" stop-color="#ffd28f"/><stop offset="1" stop-color="#ff8fd0"/></linearGradient>
+  </defs>`
+}
+const haloRect = (x, y, w, h, rx, d, sc = 1) => Math.abs(d) < 0.03 ? '' :
+  `<rect x="${x - 4 * sc}" y="${y - 4 * sc}" width="${w + 8 * sc}" height="${h + 8 * sc}" rx="${rx + 4 * sc}" fill="none" stroke="var(--halo-${d > 0 ? 'up' : 'down'})" stroke-opacity=".55" stroke-width="${clamp(Math.abs(d) * 16, 2.5, 6) * sc}"/>`
+const corner = (x, y, d, sc = 1) => Math.abs(d) < 0.03 ? '' :
+  `<path d="${d > 0 ? `M${x - 5 * sc},${y + 4 * sc} L${x},${y - 4 * sc} L${x + 5 * sc},${y + 4 * sc} Z` : `M${x - 5 * sc},${y - 4 * sc} L${x},${y + 4 * sc} L${x + 5 * sc},${y - 4 * sc} Z`}" fill="var(--${d > 0 ? 'up' : 'down'})"/>`
+function bez(p, u) {
+  const a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, d = u ** 3
+  return [a * p[0][0] + b * p[1][0] + c * p[2][0] + d * p[3][0], a * p[0][1] + b * p[1][1] + c * p[2][1] + d * p[3][1]]
+}
+
+// ---- Cascade band, landscape: lanes run left → right (Kinases | Sites | TF activity | mRNA | Protein) ----
+const LANES = ['Kinases', 'Sites', 'TF activity', 'mRNA', 'Protein']
+const BAND_SITES = ['GENEA_S5', 'GENEA_T9', 'GENEB_Y3', 'GENEC_S12', 'GENEC_S40', 'GENED_T7', 'TFA_S2']
+// top k for the S40 phospho card (the hovered one): 3 of the 5 are nodes of this network, 2 are in other studies
+const SIM_HERE = ['GENED_T7', 'tTFB', 'mGENEB'], SIM_QUERY = 'GENEC_S40'
+function band(W, H, t) {
+  const pad = 10, gap = 56, w = (W - 2 * pad - 4 * gap) / 5, th = 34, pitch = 40, top = 26
+  const X = i => pad + i * (w + gap), Y = r => top + r * pitch
+  const pos = {}, kinRow = { KINA: 0.8, KINB: 2.9, KINC: 4.6 }
+  for (const k of kinases) pos[k] = [X(0), Y(kinRow[k])]
+  BAND_SITES.forEach((id, i) => pos[id] = [X(1), Y(i)])
+  pos.tTFB = [X(2), Y(0.5)]; pos.tTFA = [X(2), Y(2.5)]
+  genes.forEach((g, i) => { pos['m' + g] = [X(3), Y(i)]; pos['p' + g] = [X(4), Y(i)] })
+  const topk = S.sim === 'topk', bright = new Set([...SIM_HERE, SIM_QUERY])
+  const dimN = key => topk && !bright.has(key)
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${defs('n')}<defs><linearGradient id="nfade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--net-bg)" stop-opacity="0"/><stop offset="1" stop-color="var(--net-bg)" stop-opacity=".96"/></linearGradient></defs>`
+  const counts = [3, BAND_SITES.length, 2, genes.length, genes.length]
+  LANES.forEach((n, i) => {
+    if (i % 2) s += `<rect x="${X(i) - 7}" y="0" width="${w + 14}" height="${H}" fill="var(--surface-2)" opacity=".8"/>`
+    s += `<text x="${X(i) + w / 2}" y="16" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-3)">${n}<tspan font-weight="400" dx="5">${counts[i]}</tspan></text>`
+  })
+  const P = (a, b) => { const [x1, y1] = pos[a], [x2, y2] = pos[b], sx = x1 + w, sy = y1 + th / 2, ex = x2 - 3, ey = y2 + th / 2, mx = (sx + ex) / 2; return `M${sx},${sy} C${mx},${sy} ${mx},${ey} ${ex},${ey}` }
+  const edge = (a, b, neg, faded) => {
+    const op = topk ? (bright.has(a) || bright.has(b) ? .32 : .1) : faded ? .3 : .5
+    return `<path d="${P(a, b)}" fill="none" stroke="var(--glyph)" stroke-opacity="${op}" stroke-width="1.2" ${faded ? 'stroke-dasharray="4 3"' : ''} marker-end="url(#n${neg ? 'neg' : 'pos'})"/>`
+  }
+  for (const st of sites) for (const [k] of st.k) s += edge(k, st.id, false, !!changed.inhibit[k])
+  s += edge('TFA_S2', 'tTFA', false, false)
+  for (const [tf, g, wt] of tfEdges) s += edge('t' + tf, 'm' + g, wt < 0, false)
+  for (const g of genes) s += edge('m' + g, 'p' + g, false, false)
+  const spark = (ser, ref, x, y, sw, sh, lo, hi) => {
+    const Xs = i => x + sw * i / T, Ys = v => y + sh - sh * clamp((v - lo) / (hi - lo), 0, 1)
+    let a = '', b = ''
+    for (let i = 0; i <= T; i += 4) { a += (i ? 'L' : 'M') + Xs(i).toFixed(1) + ',' + Ys(ref[i]).toFixed(1); b += (i ? 'L' : 'M') + Xs(i).toFixed(1) + ',' + Ys(ser[i]).toFixed(1) }
+    return `<path d="${a}" fill="none" stroke="var(--ink-3)" stroke-width="1.2"/><path d="${b}" fill="none" stroke="var(--change)" stroke-width="1.5" stroke-dasharray="4 2"/><line x1="${Xs(t)}" x2="${Xs(t)}" y1="${y - 1}" y2="${y + sh + 1}" stroke="var(--accent)"/>`
+  }
+  const tile = (key, title, ser, ref, lo, hi, d) => {
+    const [x, y] = pos[key], isQ = topk && key === SIM_QUERY, isM = topk && SIM_HERE.includes(key)
+    let g = `<g opacity="${dimN(key) ? .28 : 1}"><rect x="${x}" y="${y}" width="${w}" height="${th}" rx="7" fill="var(--surface)" stroke="${isQ ? 'var(--accent)' : isM ? 'var(--ink-2)' : 'var(--border-strong)'}" stroke-width="${isQ ? 2.2 : isM ? 1.4 : 1}"/>`
+    g += `<text x="${x + 9}" y="${y + 14}" font-size="11.5" font-weight="700" fill="var(--ink)">${title}</text>`
+    if (key === 'KINB' && changed.inhibit.KINB) g += `<rect x="${x + 8}" y="${y + 19}" width="46" height="12" rx="6" fill="var(--change-soft)"/><text x="${x + 31}" y="${y + 28.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--change)">⊣ 80 %</text>`
+    else if (Math.abs(d) >= .03) g += `<text x="${x + 9}" y="${y + 28}" font-size="10.5" font-weight="700" fill="var(--${d > 0 ? 'up' : 'down'})">${pct(d)}</text>`
+    g += spark(ser, ref, x + 90, y + 6, w - 98, th - 12, lo, hi)
+    return g + '</g>'
+  }
+  for (const k of kinases) s += tile(k, k, C.kin[k], F.kin[k], .8, 3.3, delta('kin', k, t))
+  for (const id of BAND_SITES) { const st = SITE[id]; s += tile(id, st.gene + ' ' + st.label, C.site[id], F.site[id], .8, 2.7, delta('site', id, t)) }
+  for (const tf of ['TFA', 'TFB']) s += tile('t' + tf, tf, C.tf[tf], F.tf[tf], .8, 2.2, C.tf[tf][t] / F.tf[tf][t] - 1)
+  for (const g of genes) { s += tile('m' + g, g, C.m[g], F.m[g], .6, 1.6, delta('m', g, t)); s += tile('p' + g, g, C.p[g], F.p[g], .6, 1.6, delta('p', g, t)) }
+  // the Sites lane holds 7 nodes: it scrolls inside the band (fade + scroll bar)
+  const shown = (H - top) / (BAND_SITES.length * pitch)
+  s += `<rect x="${X(1) - 7}" y="${H - 24}" width="${w + 14}" height="24" fill="url(#nfade)"/>`
+  s += `<rect x="${X(1) + w + 2}" y="${top}" width="3" height="${H - top - 4}" rx="1.5" fill="var(--border)"/><rect x="${X(1) + w + 2}" y="${top}" width="3" height="${(H - top - 4) * shown}" rx="1.5" fill="var(--ink-3)" opacity=".7"/>`
+  return s + '</svg>'
+}
+function bandPanel() {
+  const open = S.band === 'open', topk = S.sim === 'topk'
+  const seg = `<span class="seg"><span class="on">Cascade</span><span>SBGN</span></span>`
+  const note = !open ? '' : topk
+    ? `<span class="bnote"><span><b>Similar, top ${S.k} for S40 phospho:</b> 3 are in this network (bright), 2 in other studies</span><span>outlined: the query</span></span>`
+    : `<span class="bnote"><span class="key">${SAMPLE.fitg}as fitted</span><span class="key">${SAMPLE.chg}your change</span><span class="key"><span style="color:var(--up)">▲</span><span style="color:var(--down)">▼</span> vs as fitted</span><span class="key">ⓘ legend</span></span>`
+  return `<section class="band ${open ? 'open' : ''}"><div class="band-head"><span class="iconbtn">${open ? '▾' : '▸'}</span><h2>Network</h2><span class="dotsep">·</span>${seg}<span class="bcount"><span class="count">1</span>change</span><span class="spacer"></span>${note}${open ? '<span class="iconbtn" title="Full screen">⤢</span>' : ''}</div>${open ? '<div class="band-svg" id="bandsvg"></div>' : ''}</section>`
+}
+function drawBand() { const el = document.getElementById('bandsvg'); if (el) el.innerHTML = band(Math.floor(el.clientWidth), Math.floor(el.clientHeight), tNow) }
+
+
+// ---------- curve cards ----------
+const SAMPLE = {
+  meas: '<svg width="11" height="10"><circle cx="5.5" cy="5" r="3" fill="var(--surface)" stroke="var(--meas)" stroke-width="1.4"/></svg>',
+  fit: '<svg width="12" height="10"><line x1="0" x2="12" y1="5" y2="5" stroke="var(--fit)" stroke-width="2"/></svg>',
+  chg: '<svg width="13" height="10"><line x1="0" x2="13" y1="5" y2="5" stroke="var(--change)" stroke-width="2" stroke-dasharray="4 2"/></svg>',
+  der: '<svg width="12" height="10"><line x1="1" x2="11" y1="5" y2="5" stroke="var(--der)" stroke-width="2" stroke-dasharray="0.1 3.2" stroke-linecap="round"/></svg>',
+  fitg: '<svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" stroke="var(--ink-3)" stroke-width="1.5"/></svg>',
+  sim: '<svg width="14" height="10"><path d="M0 7 C4 2 8 2 14 4" fill="none" stroke="var(--ink-3)" stroke-opacity=".7" stroke-width="1.2"/></svg>',
+}
+// ---------- Similar: top k (invented matches; the query is the card's own curve) ----------
+const hasChange = key => { const e = ent(key); return e.C.some((v, i) => Math.abs(v - e.F[i]) > 0.005) }
+const HOVER_MATCH = { name: 'GENEX S7', study: 'invented-study-02', dist: 0.42, from: 0, to: 120 }, HOVER_KEY = 'GENEC_S40'
+function simLines(key, q) {
+  const out = []
+  for (let i = 0; i < S.k; i++) {
+    const sc = 0.8 + 0.45 * hash(key + 's' + i), amp = 0.82 + 0.36 * hash(key + 'a' + i), drift = (hash(key + 'b' + i) - 0.5) * 0.1
+    const end = (key === HOVER_KEY && i === 0) || hash(key + 'e' + i) < 0.3 ? 120 : 240   // measured series of other studies may stop at 120 min
+    const ser = []
+    for (let t = 0; t <= end; t++) { const tt = Math.min(T, t * sc), a = Math.floor(tt), f = tt - a, qv = q[a] + (q[Math.min(T, a + 1)] - q[a]) * f; ser.push(1 + (qv - 1) * amp + drift * t / T) }
+    out.push(ser)
+  }
+  return out
+}
+const CURVES = []
+function curveCard(key, title, opts = {}) {
+  const e = ent(key)
+  CURVES.push({ key, e, opts })
+  const d = e.C[tNow] / e.F[tNow] - 1
+  const dchip = unavailable || Math.abs(d) < .01 ? '' : `<span class="dchip ${d > 0 ? 'up' : 'down'}">${pct(d)}</span>`
+  const rf = rss(key, e.F), rc = rss(key, e.C)
+  const fit = unavailable ? `<span class="fit">distance ${fmt(rf)}</span>` : Math.abs(rc - rf) < .0005 ? `<span class="fit">distance ${fmt(rf)}</span>` : `<span class="fit">distance ${fmt(rf)} → <b>${fmt(rc)}</b></span>`
+  const chips = unavailable
+    ? `<span class="lchip">${SAMPLE.meas}measured</span><span class="lchip">${SAMPLE.fit}model, as stored</span><span class="lchip off">${SAMPLE.der}derived (ptmcurve)</span>`
+    : `<span class="lchip">${SAMPLE.meas}measured</span><span class="lchip">${SAMPLE.fit}as fitted</span><span class="lchip">${SAMPLE.chg}your change</span><span class="lchip ${S.derived ? 'tog' : 'off'}">${SAMPLE.der}derived (ptmcurve)</span>`
+  const sim = S.sim === 'topk' ? `<span class="lchip sim">${SAMPLE.sim}${S.k} similar to ${hasChange(key) ? 'your change, searched live' : 'as fitted, from the index'}</span>` : ''
+  return `<div class="card ${opts.wide ? 'wide' : ''}"><h3>${title || e.short}<span class="spacer"></span>${fit}${dchip}</h3><div class="chips">${chips}${sim}</div><div class="plot" data-k="${CURVES.length - 1}"></div></div>`
+}
+let HOVER_DONE = false
+function renderCurve(spec, w, h) {
+  const { key, e } = spec, fser = e.F, cser = e.C
+  const ml = 30, mr = 8, mt = 8, mb = 18
+  const M = meas(key), D = S.derived ? derivedSeries(key) : null
+  const SIM = S.sim === 'topk' ? simLines(key, hasChange(key) ? cser : fser) : null
+  let lo = Infinity, hi = -Infinity
+  for (const v of [...fser, ...(unavailable ? [] : cser), ...(D || []), ...(SIM ? SIM.flat() : []), ...M.filter(m => m.v != null).flatMap(m => [m.v - m.e, m.v + m.e])]) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
+  const pad = (hi - lo) * .08; lo -= pad; hi += pad
+  const X = t => ml + (w - ml - mr) * t / T, Y = v => mt + (h - mt - mb) * (1 - (v - lo) / (hi - lo))
+  let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
+  const span = hi - lo, step = span > 1.6 ? .5 : span > .7 ? .25 : span > .3 ? .1 : .05
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) s += `<line x1="${ml}" x2="${w - mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${ml - 6}" y="${Y(v) + 3.5}" text-anchor="end" font-size="10" fill="var(--ink-3)">${+v.toFixed(2)}</text>`
+  for (const t of [0, 120, 240]) s += `<text x="${X(t)}" y="${h - 4}" text-anchor="${t === 0 ? 'start' : t === 240 ? 'end' : 'middle'}" font-size="10" fill="var(--ink-3)">${t}${t === 240 ? ' min' : ''}</text>`
+  s += `<line x1="${X(tNow)}" x2="${X(tNow)}" y1="${mt}" y2="${h - mb}" stroke="var(--accent)" stroke-width="1.4" stroke-opacity=".8"/>`
+  const path = ser => ser.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join('')
+  let simTip = ''
+  if (SIM) {
+    const hov = spec.key === HOVER_KEY ? 0 : -1
+    if (hov >= 0) s += `<rect x="${X(HOVER_MATCH.from)}" y="${mt}" width="${X(HOVER_MATCH.to) - X(HOVER_MATCH.from)}" height="${h - mt - mb}" fill="var(--ink-3)" opacity=".07"/>`
+    SIM.forEach((ser, i) => { if (i !== hov) s += `<path d="${path(ser)}" fill="none" stroke="var(--ink-3)" stroke-opacity=".5" stroke-width="1.1"/>` })
+    if (hov >= 0) {
+      const ser = SIM[hov], th = 100, px = X(th), py = Y(ser[th])
+      s += `<path d="${path(ser)}" fill="none" stroke="var(--ink-2)" stroke-width="2.3"/><circle cx="${px}" cy="${py}" r="3.6" fill="var(--surface)" stroke="var(--ink-2)" stroke-width="1.8"/>`
+      s += `<path transform="translate(${px + 2},${py + 2})" d="M0 0 L0 14 L3.6 10.6 L6.2 16 L8.4 15 L5.9 9.8 L10.6 9.6 Z" fill="#fff" stroke="#111" stroke-width="1.1" stroke-linejoin="round"/>`
+      const lowest = Math.min(...SIM.map(q => Math.min(...q.slice(th, 232))))
+      simTip = `<div class="simtip" data-simtip data-x="${px + 16}" data-y="${Y(lowest) + 10}" data-yalt="${py - 52}"><b>similar: ${HOVER_MATCH.name}</b> · ${HOVER_MATCH.study}<br>distance ${HOVER_MATCH.dist} (noise units) · compared ${HOVER_MATCH.from}–${HOVER_MATCH.to} min</div>`
+    }
+  }
+  if (D) s += `<path d="${path(D)}" fill="none" stroke="var(--der)" stroke-width="2.2" stroke-dasharray="0.1 4" stroke-linecap="round"/>`
+  s += `<path d="${path(fser)}" fill="none" stroke="var(--fit)" stroke-width="2"/>`
+  if (!unavailable) s += `<path d="${path(cser)}" fill="none" stroke="var(--change)" stroke-width="2.2" stroke-dasharray="6 3"/>`
+  for (const m of M) if (m.v != null) s += `<line x1="${X(m.t)}" x2="${X(m.t)}" y1="${Y(m.v - m.e)}" y2="${Y(m.v + m.e)}" stroke="var(--meas)" stroke-opacity=".6"/><circle cx="${X(m.t)}" cy="${Y(m.v)}" r="3.3" fill="var(--surface)" stroke="var(--meas)" stroke-width="1.5"/>`
+  let tip = ''
+  if (S.cp) {
+    const rule = (t, v, col, dash) => `<line x1="${X(t)}" x2="${X(t)}" y1="${Y(v) - 13}" y2="${Y(v) + 13}" stroke="${col}" stroke-width="2.6" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`
+    for (const k of changePoints(fser, 10, 2)) s += rule(k, fser[k], 'var(--fit)', '')
+    if (!unavailable) for (const k of changePoints(cser, 10, 2)) s += rule(k, cser[k], 'var(--change)', '4 2.5')
+    const Mv = M.filter(m => m.v != null), mk = changePoints(Mv.map(m => m.v), 2, 1)
+    let a = null, b = null
+    if (mk.length) { a = Mv[mk[0] - 1].t; b = Mv[mk[0]].t }
+    if (spec.opts.hover && !(a === 30 && b === 60)) { a = 30; b = 60 }
+    if (a != null) {
+      const yb = h - mb - 7
+      s += `<line x1="${X(a)}" x2="${X(b)}" y1="${yb}" y2="${yb}" stroke="var(--meas)" stroke-width="1.6" stroke-dasharray="1.5 2.5"/><circle cx="${X(a)}" cy="${yb}" r="3.6" fill="var(--surface)" stroke="var(--meas)" stroke-width="1.6"/><circle cx="${X(b)}" cy="${yb}" r="3.6" fill="var(--surface)" stroke="var(--meas)" stroke-width="1.6"/>`
+      if (spec.opts.hover) tip = `<div class="cptip" style="left:${X(a) - 6}px;top:${yb - 36}px">measured: changes between t = ${a} and ${b}</div>`
+    }
+  }
+  return s + '</svg>' + tip + simTip
+}
+function drawCurves() {
+  for (const el of document.querySelectorAll('.plot[data-k]')) el.innerHTML = renderCurve(CURVES[+el.dataset.k], Math.floor(el.clientWidth), Math.floor(el.clientHeight))
+  // the hover card of a match: below the bundle of matches when there is room, else above the hovered line
+  for (const tip of document.querySelectorAll('[data-simtip]')) {
+    const par = tip.parentElement, W = par.clientWidth, H = par.clientHeight
+    let x = Math.min(+tip.dataset.x, W - tip.offsetWidth - 6), y = +tip.dataset.y
+    if (y + tip.offsetHeight > H - 20) y = +tip.dataset.yalt
+    tip.style.left = x + 'px'; tip.style.top = Math.max(4, y) + 'px'
+  }
+}
+
+function similarControls() {
+  const on = S.sim === 'topk', dis = on ? '' : 'dis'
+  const pool = ['measured', 'model', 'both'].map(p => `<span class="${S.pool === p ? 'on' : ''}">${p}</span>`).join('')
+  return `<span class="simctl"><span>Similar:</span><span class="seg"><span class="${on ? '' : 'on'}">off</span><span class="${on ? 'on' : ''}">top k</span></span>
+    <span class="kstep ${dis}">k<span class="st">◀</span><b>${S.k}</b><span class="st">▶</span></span>
+    <span class="kstep ${dis}">pool:<span class="seg">${pool}</span></span></span>`
+}
+function curvesPanel() {
+  const site = SITE[S.entity]
+  let strip, cards
+  if (site) {
+    strip = `<span class="ename">${site.gene} ${site.label}</span><span class="emeta">phosphosite · ${site.res} · accession INVP00017</span>`
+    cards = curveCard(site.id, site.label + ' phospho', { wide: true }) + curveCard('m' + site.gene, site.gene + ' mRNA') + curveCard('p' + site.gene, site.gene + ' protein')
+  } else {
+    strip = `<span class="ename">GENEC</span><span class="emeta">gene · accession INVP00042 · 2 sites, mRNA, protein</span>`
+    cards = curveCard('GENEC_S12', 'S12 phospho', { hover: true }) + curveCard('GENEC_S40', 'S40 phospho') + curveCard('mGENEC', 'mRNA') + curveCard('pGENEC', 'Protein')
+  }
+  const note = unavailable ? `<div class="note">${icon.warn}<span>The atlas could not reproduce this model’s stored curves (largest gap 0.31 at GENEB mRNA, 120 min; allowed 0.004), so it shows the curves as stored and offers no knobs.</span></div>` : ''
+  const sim = unavailable ? 'curves as stored in the model’s bundle' : '<span class="chg">your change: simulated by the atlas (sbmlsim-core 0.106.0)</span>'
+  const cpl = S.cp ? `<div class="cplegend">
+     <span><svg width="10" height="18"><line x1="5" x2="5" y1="2" y2="16" stroke="var(--fit)" stroke-width="2.6"/></svg>as fitted — change point (computed by the atlas, cpdust)</span>
+     <span><svg width="10" height="18"><line x1="5" x2="5" y1="2" y2="16" stroke="var(--change)" stroke-width="2.6" stroke-dasharray="4 2.5"/></svg>your change — change point (computed by the atlas, cpdust)</span>
+     <span><svg width="30" height="12"><line x1="4" x2="26" y1="6" y2="6" stroke="var(--meas)" stroke-width="1.6" stroke-dasharray="1.5 2.5"/><circle cx="4" cy="6" r="3.2" fill="var(--surface)" stroke="var(--meas)" stroke-width="1.5"/><circle cx="26" cy="6" r="3.2" fill="var(--surface)" stroke="var(--meas)" stroke-width="1.5"/></svg>measured — change point (computed by the atlas, cpdust)</span></div>` : ''
+  return `<section class="curves">
+    <div class="estrip">${strip}<span class="drop" style="flex:none">${icon.search}Entity</span><span class="spacer"></span><span class="seg"><span class="on">Chosen</span><span>Changed</span><span>All</span></span></div>
+    ${note}
+    <div class="ctool"><span>fold change vs t = 0 · ${sim}</span><span class="spacer"></span>${similarControls()}<span class="vsep"></span><span class="tick"><span class="tbox ${S.cp ? 'on' : ''}">${S.cp ? '✓' : ''}</span>Show where the dynamics change</span></div>
+    ${cpl}
+    <div class="grid">${cards}</div></section>`
+}
+
+// ---------- knobs ----------
+const slider = (pos, fit) => `<div class="slider"><div class="track"></div><div class="fill" style="left:${Math.min(pos, fit)}%;width:${Math.abs(pos - fit)}%"></div><div class="fitted" style="left:${fit}%"></div><div class="thumb" style="left:${pos}%"></div></div>`
+// rows, the same layout in Experiments and Parameters: ◆ is "no change" (the model as fitted).
+// At no change the knob is the ◆ itself; moved, the knob is a ring and a small ◆ stays where the fit is.
+const ms = (pos, fit, dim) => pos === fit
+  ? `<div class="ms ${dim ? 'dim' : ''}"><div class="track"></div><div class="dia" style="left:${fit}%"></div></div>`
+  : `<div class="ms ${dim ? 'dim' : ''}"><div class="track"></div><div class="fill" style="left:${Math.min(pos, fit)}%;width:${Math.abs(pos - fit)}%"></div><div class="dia small" style="left:${fit}%"></div><div class="thumb" style="left:${pos}%"></div></div>`
+const togc = on => `<div><span class="tog ${on ? 'on' : ''}" style="display:block"></span></div>`
+const krow = (name, ctl, st, on, o = {}) => `<div class="krow"><span class="nm ${o.sub ? 'sub' : ''}">${name}</span>${ctl}<span class="st ${on ? 'on' : ''}">${st}</span><span class="more ${o.open ? 'open' : ''}">${o.more ?? '⋯'}</span></div>`
+const grp = (name, n, rows, o = {}) => `<div class="grp ${o.folded ? 'folded' : ''}"${o.namew ? ` style="--namew:${o.namew}"` : ''}><div class="grp-h"><span class="chev">${o.folded ? '▸' : '▾'}</span>${name}<span class="n">${n}</span>${o.changed ? `<span class="chgn">${o.changed} changed</span>` : o.scale ? `<span class="muted" style="margin-left:auto;font-weight:400;font-size:11px">${o.scale}</span>` : ''}</div>${o.folded ? '' : rows}</div>`
+const kfilter = ph => `<div class="kfilter">${icon.search}<span>${ph}</span></div><div class="khint"><i></i>no change (the model as fitted)</div>`
+function experiments() {
+  const open = S.opt === 'KINB'
+  const inh = kinases.map(k => {
+    const on = k === 'KINB' && !!changed.inhibit.KINB
+    let r = krow(k, ms(on ? 80 : 0, 0), on ? '80 %' : 'no change', on, { open: on && open })
+    if (on && open) r += `<div class="kopt"><div class="orow" style="gap:5px"><span>Time window</span><span class="spacer"></span><span>t<sub>on</sub></span><span class="num">0</span><span>…</span><span>t<sub>off</sub></span><span class="num">240</span><span>min</span></div>
+      <div class="orow"><span class="tog"></span><span>Dose response</span><span class="spacer"></span><span class="fan">0 / 25 / 50 / 75 / 100 %</span></div>
+      <div class="orow" style="margin-top:-6px"><span class="spacer"></span><span class="fan">drawn as a fan</span></div></div>`
+    return r
+  }).join('')
+  const ko = kinases.map(k => krow(k, togc(false), 'kept', false)).join('')
+  const kd = genes.map(g => krow(g, ms(0, 0), 'no change', false)).join('')
+  const nInter = sites.reduce((a, s) => a + s.k.length, 0) + tfEdges.length
+  const wd = krow('at t', ms(100, 100), 'no change', false) + krow('over τ', ms(20, 20, true), '10 min', false, { more: '' })
+  const d5 = `<div class="kpre"><span style="flex:1">every kinase to 50 %, every gene halved</span><span class="btn sm">Apply</span></div>`
+  return `<div class="kbody rows ${unavailable ? 'dis' : ''}">${kfilter('Filter: a kinase, gene or interaction')}
+    ${grp('Inhibit a kinase', kinases.length, inh, { changed: unavailable ? 0 : 1 })}
+    ${grp('Knock out a kinase', kinases.length, ko)}
+    ${grp('Knock down a gene', genes.length, kd)}
+    ${grp('Remove an interaction', nInter, '', { folded: nInter > 8 })}
+    ${grp('Withdraw a stimulus', 1, wd)}
+    ${grp('Preset D5', 1, d5)}</div>`
+}
+function params() {
+  const kRows = sites.flatMap(s => s.k.map(([k]) => krow(`${k} → ${s.gene} ${s.label}`, ms(50, 50), 'no change', false))).join('')
+  const dpRows = sites.map(s => krow(`${s.gene} ${s.label}`, ms(50, 50), 'no change', false)).join('')
+  const tfRows = tfEdges.map(([tf, g]) => krow(`${tf} → ${g}`, ms(50, 50), 'no change', false)).join('')
+  const o = { namew: '114px', scale: '×0.1 … ×10' }
+  return `<div class="kbody rows">${kfilter('Filter: a parameter, kinase or gene')}
+    ${grp('Kinase → site weight', 8, kRows, o)}
+    ${grp('Dephosphorylation rate', 7, dpRows, o)}
+    ${grp('TF → mRNA weight', 4, tfRows, o)}
+    ${grp('mRNA synthesis and decay', 12, '', { folded: true })}
+    ${grp('Protein turnover', 5, '', { folded: true })}</div>`
+}
+function changesTab() {
+  const rows = MEASURED.map(k => ({ k, e: ent(k), f: rss(k, ent(k).F), c: rss(k, ent(k).C), n: meas(k).filter(m => m.v != null).length }))
+  rows.sort((a, b) => (b.c - b.f) - (a.c - a.f))
+  const shown = rows.slice(0, 11)
+  const tf = rows.reduce((a, r) => a + r.f, 0), tc = rows.reduce((a, r) => a + r.c, 0), tn = rows.reduce((a, r) => a + r.n, 0)
+  const tr = r => `<tr class="${r.k.startsWith('GENEC') || r.k.endsWith('GENEC') ? 'hl' : ''}"><td>${r.e.label}</td><td>${fmt(r.f)}</td><td style="color:${r.c - r.f > .0005 ? 'var(--change)' : 'inherit'}">${fmt(r.c)}</td><td class="muted">${r.n}${r.n < 7 ? ' of 7' : ''}</td></tr>`
+  return `<div class="kbody">
+  <div class="active"><div class="row"><h4>Inhibit KINB · 80 %</h4><span class="x">↺</span></div></div>
+  <div style="display:flex;gap:8px"><span class="btn sm">Reset all</span><span class="btn sm">Copy link</span></div>
+  <div class="sect" style="margin-top:8px">Distance to measured</div>
+  <div class="muted" style="font-size:11.5px;margin-top:-5px">RSS at the measured times · computed by the atlas</div>
+  <table class="dist"><tr><th>entity</th><th>as fitted</th><th style="color:var(--change)">your change</th><th>points</th></tr>
+  ${shown.map(tr).join('')}
+  <tr><td class="muted" colspan="4" style="text-align:left">+ ${rows.length - shown.length} more entities, unchanged</td></tr>
+  <tr class="tot"><td>all ${rows.length} entities</td><td>${fmt(tf)}</td><td style="color:var(--change)">${fmt(tc)}</td><td>${tn}</td></tr></table>
+  <div class="muted" style="font-size:11.5px">2 points left out: no measured value</div>
+  </div>`
+}
+const ktabs = () => `<span class="${S.tab === 'experiments' ? 'on' : ''}">Experiments</span><span class="${S.tab === 'params' ? 'on' : ''}">Parameters</span><span class="${S.tab === 'changes' ? 'on' : ''}">Changes${unavailable ? '' : '<span class="count">1</span>'}</span>`
+const knobsPanel = () => `<aside class="knobs ${S.s === 'zen' ? 'zglass' : ''}">${S.s === 'zen'
+  ? `<div class="ztabs"><div class="lgseg">${ktabs()}</div><span class="iconbtn" title="Hide the knobs">▸</span></div>`
+  : `<div class="tabs ${unavailable ? 'dis' : ''}">${ktabs()}<span class="spacer"></span><span class="iconbtn" title="Hide the knobs">▸</span></div>`}${S.tab === 'changes' ? changesTab() : S.tab === 'params' ? params() : experiments()}</aside>`
+
+const transport = () => {
+  const X = t => t / T * 100
+  let cpm = ''
+  if (S.cp) cpm = changePoints(C.site.GENEC_S12, 10, 2).concat(changePoints(F.site.GENEC_S12, 10, 2)).map(k => `<div class="cpm" style="left:${X(k)}%"></div>`).join('')
+  return `<footer class="transport"><span class="tbtn play">▶</span><span class="tbtn">⟲</span>
+  <span class="tnow"><b>${tNow}</b> min</span>
+  <div class="scrub"><div class="track"></div><div class="done" style="width:${X(tNow)}%"></div>${mtimes.map(m => `<div class="mt" style="left:${X(m)}%"></div>`).join('')}${cpm}<div class="head" style="left:${X(tNow)}%"></div></div>
+  <span class="drop">1×</span><span class="drop">Linear time</span>${unavailable ? '<span class="engine"><i class="off"></i>stored curves</span>' : '<span class="engine"><i></i>3 ms</span>'}<span class="btn quiet sm">Data sources</span></footer>`
+}
+function header() {
+  const m = unavailable ? { id: 'invented-model-03', prov: '<b>Fitted by PhosKinTime 0.7.2</b> · registered 2026-10-21 · data: invented-study-01 · <b>stored curves only</b>', n: 3 }
+                        : { id: 'invented-model-01', prov: '<b>Fitted by PhosKinTime 0.8.0</b> · converged · registered 2026-11-03 · data: invented-study-01', n: 1 }
+  return `${MOCK}<header class="top"><div class="title"><div class="crumbs">Home › invented-study-01 › model</div>
+  <div class="row1"><h1>${m.id}</h1><span class="drop acc" id="switcher">${icon.swap}Model ${m.n} of 3</span></div>
+  <div class="prov">${m.prov}</div></div>
+  <span class="spacer"></span>
+  <span class="btn">${icon.zen}Zen mode</span><span class="btn ${S.drawer === 'card' ? 'primary' : ''}">${icon.card}Model card</span><span class="btn">${icon.ext}sbml4humans</span><span class="btn">${icon.ext}petab.de</span><span class="btn">${icon.share}Share</span><span class="btn">${icon.dl}Export</span></header>`
+}
+function modelCard() {
+  const f = (n, k, size, h) => `<tr><td>${n}</td><td class="k">${k}</td><td class="n">${size}</td><td class="h">${h}</td><td class="d">${icon.dl}</td></tr>`
+  return `<div class="scrim" data-below-header></div><aside class="drawer" data-below-header>
+  <div style="display:flex;align-items:center;gap:10px"><h2>Model card</h2><span class="muted">invented-model-01</span><span class="spacer"></span><span class="iconbtn" style="font-size:16px">✕</span></div>
+  <p class="desc">Mechanism A: kinases phosphorylate sites, TF activity drives mRNA, mRNA makes protein. 36 parameters.</p>
+  <div style="display:flex;gap:8px"><span class="badge ok">✓ converged</span><span class="badge ok">✓ reproduces the stored curves</span></div>
+  <dl class="kv">
+    <dt>producer</dt><dd>PhosKinTime 0.8.0 · commit <span class="mono">3f2a9c1</span> · doi:10.0000/invented-pkt-080</dd>
+    <dt>registered</dt><dd>2026-11-03</dd>
+    <dt>bundle</dt><dd><span class="mono">inv-bundle-7c21</span> · schema phoskintime-bundle 1.2</dd>
+    <dt>data</dt><dd>invented-study-01 · doi:10.0000/invented-study-01</dd>
+    <dt>licence</dt><dd>CC BY 4.0 · attribution: Invented Lab (2026)</dd>
+  </dl>
+  <div class="sect">Files</div>
+  <table class="files" style="margin-top:-4px">
+    ${f('model.xml', 'fitted SBML', '84 kB', '3f9a…c21e')}
+    ${f('petab/v2/problem.yaml', 'PEtab v2', '31 kB', 'a07b…19d4')}
+    ${f('petab/v1/problem.yaml', 'PEtab v1', '29 kB', '5c3e…0b72')}
+    ${f('mechanism.yaml', 'mechanism', '4 kB', 'e18d…77a0')}
+    ${f('config_resolved.yaml', 'fit settings', '3 kB', '91c4…2ef8')}
+    ${f('tables/parameters.parquet', '36 rows', '12 kB', '4b0e…a913')}
+    ${f('tables/trajectories.parquet', '19 series', '208 kB', 'c7a2…5d16')}
+    ${f('invented-model-01.pkt.zip', 'bundle', '2.1 MB', '0d6f…e4b9')}
+  </table>
+  <div><span class="btn sm">${icon.dl}Download all</span></div>
+  <div class="sect">How to cite</div>
+  <div class="cite" style="margin-top:-4px">Invented Lab (2026). invented-model-01: a PhosKinTime 0.8.0 model of invented-study-01. doi:10.0000/invented-model-01</div>
+  <div style="display:flex;gap:8px;margin-top:-4px"><span class="btn sm">Copy citation</span><span class="btn sm">BibTeX</span></div>
+  </aside>`
+}
+function switcherMenu() {
+  const d1 = ['GENEC_S12', 'GENEC_S40', 'mGENEC', 'pGENEC'].reduce((a, k) => a + rss(k, ent(k).F), 0)
+  return `<div class="menu" data-anchor="switcher" data-place="below"><div class="mh">Models of invented-study-01 · opens at GENEC</div>
+  <div class="mi cur"><span style="color:var(--accent)">●</span><b>invented-model-01 <span class="muted" style="font-weight:400">· this one</span></b><span class="badge ok">✓ reproduces</span><small>Mechanism A · distance to measured, GENEC: ${fmt(d1)}</small></div>
+  <div class="mi"><span></span><b>invented-model-02</b><span class="badge ok">✓ reproduces</span><small>Mechanism B, no TF layer · fits the sites and mRNA of GENEC</small></div>
+  <div class="mi"><span></span><b>invented-model-03</b><span class="badge no">stored curves only</span><small>Mechanism A, PhosKinTime 0.7.2 · distance to measured, GENEC: ${fmt(d1 * 3.4)}</small></div></div>`
+}
+function explorer() {
+  return `<div class="app">${header()}<main class="ex"><div class="left">${bandPanel()}${curvesPanel()}</div>${knobsPanel()}</main>${transport()}${S.drawer === 'card' ? modelCard() : ''}${S.switcher ? switcherMenu() : ''}</div>`
+}
+
+// ---------- Zen mode: the orbital network is livegraph (MIT, © 2026 Aditya Mishra), a patched copy in 2026-12-25-explore-the-model-v4-livegraph/ ----------
+// σ per node, opposite reactions paired: site (phosphorylation ⇌ dephosphorylation), mRNA (transcription ⇌ decay),
+// protein (translation ⇌ decay). Phospho-decay has no opposite reaction and is left out. INVENTED values (mockup only).
+const ONE_WAY = 'pGENED'   // GENED protein: the decay side of its pair is zero, so its term is the lower bound
+function sigmaTerms(run) {
+  // a two-way pair gives (J⁺−J⁻)·ln(J⁺/J⁻); here INVENTED pulse shapes stand in for it (sites fastest, then mRNA, then protein),
+  // sized by how far the node moves. Where one side is zero the term is the lower bound 2(J⁺−J⁻)²/(J⁺+J⁻).
+  const low = (jp, jm) => 2 * (jp - jm) ** 2 / (jp + jm)
+  const pulse = (t, tau) => (t / tau) * Math.exp(1 - t / tau)
+  const amp = ser => 0.35 + Math.max(...ser) - Math.min(...ser)
+  const raw = {}
+  for (const s of sites) { const a = amp(run.site[s.id]); raw[s.id] = run.site[s.id].map((_, t) => a * pulse(t, 14) + 0.04) }
+  for (const g of genes) {
+    const am = amp(run.m[g]), ap = amp(run.p[g])
+    raw['m' + g] = run.m[g].map((_, t) => am * pulse(t, 40) + 0.04)
+    raw['p' + g] = 'p' + g === ONE_WAY ? run.m[g].map(m => low(m / 70, 0)) : run.p[g].map((_, t) => ap * pulse(t, 75) + 0.04)
+  }
+  // invented scale: the total at 47 min reads 4.1, of which GENED protein (one-way) is 0.86
+  const others = Object.keys(raw).filter(k => k !== ONE_WAY), o47 = others.reduce((a, k) => a + raw[k][tNow], 0)
+  const out = {}
+  for (const k of others) out[k] = raw[k].map(v => v * 3.24 / o47)
+  out[ONE_WAY] = raw[ONE_WAY].map(v => v * 0.86 / raw[ONE_WAY][tNow])
+  return out
+}
+function zenGraph() {
+  const step = 2, tt = Array.from({ length: T / step + 1 }, (_, i) => i * step), pick = a => tt.map(t => +a[t].toFixed(4))
+  const groups = [
+    { id: 'kin', label: 'Kinases', color: '#8f7bff', shape: 'hexagon', order: 0 },
+    { id: 'site', label: 'Sites', color: '#e062d2', shape: 'diamond', order: 1 },
+    { id: 'tf', label: 'TF activity', color: '#22b07d', shape: 'square', order: 2 },
+    { id: 'mrna', label: 'mRNA', color: '#38bdf8', shape: 'circle', order: 3 },
+    { id: 'prot', label: 'Protein', color: '#e8952f', shape: 'pentagon', order: 4 },
+  ]
+  const nodes = [], series = {}, fitted = {}, data = {}, links = []
+  const add = (id, label, group, size, cser, fser, extra = {}) => { nodes.push({ id, label, group, size, ...extra }); series[id] = pick(cser); fitted[id] = pick(fser) }
+  for (const k of kinases) add(k, k, 'kin', 8, C.kin[k], F.kin[k], k === 'KINB' ? { info: 'Inhibited, 80 %' } : {})
+  for (const s of sites) add(s.id, s.gene + ' ' + s.label, 'site', 6.5, C.site[s.id], F.site[s.id], { pair: 'phosphorylation ⇌ dephosphorylation' })
+  for (const tf of ['TFA', 'TFB']) add('t' + tf, tf + ' activity', 'tf', 7.5, C.tf[tf], F.tf[tf])
+  for (const g of genes) {
+    add('m' + g, g + ' mRNA', 'mrna', 6.5, C.m[g], F.m[g], { pair: 'transcription ⇌ decay' })
+    add('p' + g, g + ' protein', 'prot', 7.5, C.p[g], F.p[g], { pair: 'translation ⇌ decay', oneWay: 'p' + g === ONE_WAY })
+  }
+  for (const key of MEASURED) { const pts = meas(key).filter(m => m.v != null); data[key] ={ t: pts.map(m => m.t), y: pts.map(m => +m.v.toFixed(4)) } }
+  for (const s of sites) for (const [k] of s.k) links.push({ source: k, target: s.id, sign: 1 })
+  links.push({ source: 'TFA_S2', target: 'tTFA', sign: 1 })
+  for (const [tf, g, w] of tfEdges) links.push({ source: 't' + tf, target: 'm' + g, sign: w < 0 ? -1 : 1 })
+  for (const g of genes) links.push({ source: 'm' + g, target: 'p' + g, sign: 1 })
+  const sig = sigmaTerms(C), sigma = {}, particles = {}
+  for (const [k, v] of Object.entries(sig)) { sigma[k] = pick(v); particles[k] = 46 }
+  const sigmaTotal = tt.map(t => +Object.values(sig).reduce((a, v) => a + v[t], 0).toFixed(4))
+  return {
+    format: 'livegraph/1',
+    meta: { title: 'invented-model-01', subtitle: 'KINB inhibited, 80 %',note: 'Each node against its own as-fitted peak. Fill capped at 1.5×. Invented data.',
+      value: { label: 'fold change vs t = 0', unit: '', scale: 'level', norm: 'node' }, time: { unit: 'min', duration: 40 },
+      links: { positive: '+ activates', negative: '− inhibits' }, core: false, layers: true, hideTheme: true, cap: 1.5,
+      sigma: { label: 'σ, opposite reactions paired (computed by the atlas)', unit: 'k<sub>B</sub>/min', left: 'phospho-decay left out' } },
+    groups, nodes, links, particles, time: tt, series, fitted, data, sigma, sigmaTotal,
+  }
+}
+function zen() {
+  return `<div class="zen">${MOCK}<header class="zenh zglass">${logo}<h1>invented-model-01</h1><span class="ztag">Zen mode</span><span class="spacer"></span><span class="lgbtn">${icon.exit}Exit Zen</span></header>
+  <main class="zm"><div class="lghost" id="lghost"></div>${knobsPanel()}</main></div>`
+}
+
+// ---------- render ----------
+const root = document.getElementById('root')
+root.innerHTML = S.s === 'zen' ? zen() : explorer()
+drawBand()
+drawCurves()
+if (S.s === 'zen') window.view = LiveGraph.mount(document.getElementById('lghost'), zenGraph(), { theme: 'midnight', mode: S.mode, labels: 'all' })
+// place drawers below the header, and anchored hover cards next to their anchors
+const hdr = document.querySelector('header.top')
+for (const el of document.querySelectorAll('[data-below-header]')) el.style.top = (hdr.offsetTop + hdr.offsetHeight) + 'px'
+for (const tip of document.querySelectorAll('[data-anchor]')) {
+  const a = document.getElementById(tip.dataset.anchor), par = (tip.offsetParent || document.body).getBoundingClientRect(), r = a.getBoundingClientRect()
+  let x, y
+  if (tip.dataset.place === 'below') { x = r.left - par.left; y = r.bottom - par.top + 6 }
+  else { x = r.right - par.left + (+tip.dataset.dx || 12); y = r.top - par.top + (+tip.dataset.dy || -20) }
+  x = clamp(x, 8, par.width - tip.offsetWidth - 8); y = clamp(y, 8, Math.max(8, par.height - tip.offsetHeight - 8))
+  tip.style.left = x + 'px'; tip.style.top = y + 'px'
+}
+const cur = document.getElementById('cursor'), hb = document.getElementById('hoverbtn')
+if (cur && hb) { const r = hb.getBoundingClientRect(); cur.style.left = (r.right - 16) + 'px'; cur.style.top = (r.bottom - 12) + 'px' }
+</script>
+</body>
+</html>

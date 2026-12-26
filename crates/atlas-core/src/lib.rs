@@ -8,6 +8,13 @@
 //! - [`frechet_time`]: discrete Fréchet distance with time on the same grid;
 //! - [`top_k`] / [`top_k_excluding`]: the K smallest distances, ties broken by the lower row.
 //!
+//! Besides them, in float64: the change-point detector ([`changepoint`]), the distance to the measured data
+//! ([`rss_batch`], `src/rss.rs`: the residual sum of squares of measured against simulated values per series, in a
+//! fixed order of four accumulators), and the force layout of Zen mode ([`force_layout`], `src/force.rs`: livegraph's
+//! `relayout` iterations, the repulsion summed in the same fixed order), and the entropy production rate σ of Zen
+//! mode's Flow view ([`sigma_terms`] and [`sigma_total`], `src/sigma.rs`, with the portable natural log [`ln`],
+//! `src/ln.rs`, a port of fdlibm's: the same bits on every instruction set and in every build).
+//!
 //! # Exactness
 //!
 //! Every instruction set gives the same bits as [`Isa::Scalar`], on every input, not only on valid curves. The
@@ -34,6 +41,8 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod changepoint;
+pub mod force;
 mod isa;
 // A build without any SIMD kernel (wasm32 without simd128, other targets) uses none of the generic kernels.
 #[cfg_attr(
@@ -45,11 +54,18 @@ mod isa;
     allow(dead_code, unused_imports, unused_macros, unused_variables)
 )]
 mod lanes;
+mod ln;
+mod rss;
 mod scalar;
-#[cfg(target_arch = "wasm32")]
+mod sigma;
+#[cfg(any(target_arch = "wasm32", test))]
 mod wasm_abi;
 
+pub use force::{force_layout, ForceLink, ForceParams, ForceState, Role};
 pub use isa::Isa;
+pub use ln::{ln, ln_batch};
+pub use rss::rss_batch;
+pub use sigma::{sigma_terms, sigma_total};
 
 /// Version of this crate (`versions."atlas-core"` in `similarity/index.json`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -83,6 +99,18 @@ pub enum Error {
     Unavailable(Isa),
     /// More candidates than a `u32` can number, or more than `i32::MAX` row values in a candidate set.
     TooMany(usize),
+    /// An index that points past the end of what it indexes: a node's group without an anchor, a link's node that
+    /// is not there.
+    Index {
+        /// Which index.
+        what: &'static str,
+        /// The index.
+        index: usize,
+        /// The length it must be below.
+        len: usize,
+    },
+    /// The absolute tolerance of the σ kernel is not a finite number of at least 0.
+    Atol(f64),
 }
 
 impl Error {
@@ -97,6 +125,8 @@ impl Error {
             Error::TimeScale(_) => 6,
             Error::Unavailable(_) => 7,
             Error::TooMany(_) => 8,
+            Error::Index { .. } => 12,
+            Error::Atol(_) => 14,
         }
     }
 }
@@ -122,6 +152,10 @@ impl std::fmt::Display for Error {
                 isa.name()
             ),
             Error::TooMany(n) => write!(f, "{n} candidates: too many rows or row values"),
+            Error::Index { what, index, len } => {
+                write!(f, "{what} index {index} is not below {len}")
+            }
+            Error::Atol(a) => write!(f, "atol {a} is not a finite number of at least 0"),
         }
     }
 }

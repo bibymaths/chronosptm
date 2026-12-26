@@ -12,6 +12,8 @@ dependencies = [
     "ptmweave==0.5.0",              # checks networks (ptmweave.network.check)
     "pyarrow>=17",
     "pyyaml>=6",                    # ChronosForge's provenance.yaml
+    "lxml>=6",                      # the engine lifts each run's SBML in its XML DOM (atlas/build/engine.py)
+    "numpy>=2",                     # the engine reads a bundle's W and TF matrices (arrays/*.npy)
     "chronosptm",                   # this repository: the tests write an invented export through its own pipeline
 ]
 

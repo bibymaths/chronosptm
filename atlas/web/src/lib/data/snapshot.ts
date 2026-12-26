@@ -1,9 +1,16 @@
 // The snapshot reader. atlas.json is read first; every other file is used only after its sha256 matched the one
 // atlas.json lists for it (WebCrypto). A file whose sha256 differs is refused: it is never parsed, and the refusal is
-// reported (the page shows it). Verified files are kept in memory and in OPFS (keyed by sha256, re-checked on read).
+// reported (the page shows it). Each file is hashed once, here, as it comes from the network; verified files are kept
+// in memory and in the store (opfs.ts: OPFS, or Cache Storage where OPFS cannot be written), content-addressed by
+// sha256 and read back without hashing them again. Nothing else hashes them: not the service worker, not the Parquet
+// worker.
+//
+// Trust boundary (docs/atlas/GAPS.md): bytes from the network are hashed once before they are shown or stored; the
+// browser's own store is trusted at rest (not re-hashed on read); Data sources labels such reads "from this browser's
+// store, verified when downloaded".
 //
 // Range reads: atlas.json has one sha256 per whole file, and a byte range of a file cannot be checked against it, so
-// every file is read whole and checked before use (GAPS-web.md). Parquet lookups then read only the row groups whose
+// every file is read whole and checked before use (docs/atlas/GAPS.md). Parquet lookups then read only the row groups whose
 // column statistics can hold the value asked for (parquet.ts).
 import { sha256Hex } from './sha256'
 import { ShaCache } from './opfs'
@@ -22,6 +29,17 @@ export class IntegrityError extends Error {
   }
 }
 
+/** A refusal in a tab left open across a snapshot deploy: atlas.json, read again, is no longer the one this page read,
+ *  so the file's sha256 differs because the snapshot was replaced, not because the file was changed on its way. */
+export class SnapshotUpdatedError extends IntegrityError {
+  static readonly WORDS = 'This snapshot was updated. Reload the page to see the new one.'
+  constructor(path: string, expected: string, got: string) {
+    super(path, expected, got)
+    this.message = SnapshotUpdatedError.WORDS
+    this.name = 'SnapshotUpdatedError'
+  }
+}
+
 export class NotListedError extends Error {
   constructor(readonly path: string) {
     super(`${path} is not listed in atlas.json, so it cannot be checked and is not used`)
@@ -31,9 +49,11 @@ export class NotListedError extends Error {
 
 export interface FileEvent {
   path: string
-  /** network: fetched and verified; opfs: read from the cache and re-verified; refused: sha256 differs;
-   *  stale: a cached copy no longer matched and was dropped (the file is then fetched again) */
-  kind: 'network' | 'opfs' | 'refused' | 'failed' | 'stale'
+  /** network: fetched and verified (hashed once); opfs, cache: read from the store (OPFS, or Cache Storage where OPFS
+   *  cannot be written) by its sha256, verified when it was stored; refused: sha256 differs; stale: a stored copy was
+   *  not the size atlas.json lists and was dropped (the file is then fetched again); updated: sha256 differs because
+   *  the snapshot was replaced since this page read atlas.json (SnapshotUpdatedError) */
+  kind: 'network' | 'opfs' | 'cache' | 'refused' | 'failed' | 'stale' | 'updated'
   bytes: number
   message?: string
   ms: number
@@ -44,7 +64,7 @@ export type Fetcher = (url: string) => Promise<Response>
 export interface SnapshotOptions {
   base?: string
   fetcher?: Fetcher
-  /** use the OPFS cache (default: when available) */
+  /** the store of verified files (default: OPFS, else Cache Storage, where available; null: memory only) */
   cache?: ShaCache | null
   onEvent?: (e: FileEvent) => void
 }
@@ -52,10 +72,14 @@ export interface SnapshotOptions {
 export class Snapshot {
   private memory = new Map<string, Promise<Uint8Array>>()
   private byPath: Map<string, FileEntry>
-  readonly stats = { networkBytes: 0, opfsBytes: 0, files: 0, refused: 0 }
+  /** whether atlas.json was replaced on the server (in flight, or known to be) */
+  private replacedCheck: Promise<boolean> | null = null
+  readonly stats = { networkBytes: 0, opfsBytes: 0, cacheBytes: 0, files: 0, refused: 0 }
 
   private constructor(
     readonly atlas: AtlasJson,
+    /** atlas.json as this page read it (the service worker keeps these bytes for offline use) */
+    readonly atlasBytes: Uint8Array,
     readonly atlasSha256: string,
     readonly base: string,
     private fetcher: Fetcher,
@@ -68,14 +92,15 @@ export class Snapshot {
   static async load(opts: SnapshotOptions = {}): Promise<Snapshot> {
     const base = opts.base ?? './data/'
     const fetcher = opts.fetcher ?? ((u: string) => fetch(u, { cache: 'no-cache' }))
+    // the store is chosen (OPFS probed) while atlas.json is on its way
+    const store = opts.cache === undefined ? ShaCache.open().catch(() => null) : Promise.resolve(opts.cache)
     const res = await fetcher(base + 'atlas.json')
     if (!res.ok) throw new Error(`atlas.json could not be read (HTTP ${res.status}): no snapshot is installed next to this page (npm run snapshot -- <dir>)`)
     const raw = new Uint8Array(await res.arrayBuffer())
     const atlas = JSON.parse(new TextDecoder().decode(raw)) as AtlasJson
     if (atlas.format !== FORMAT) throw new Error(`atlas.json has format ${JSON.stringify(atlas.format)}, not ${FORMAT}`)
     if (!Array.isArray(atlas.files)) throw new Error('atlas.json lists no files: the snapshot is not sealed (python -m atlas.build seal)')
-    const cache = opts.cache === undefined ? await ShaCache.open().catch(() => null) : opts.cache
-    return new Snapshot(atlas, await sha256Hex(raw), base, fetcher, cache, opts.onEvent ?? (() => {}))
+    return new Snapshot(atlas, raw, await sha256Hex(raw), base, fetcher, await store, opts.onEvent ?? (() => {}))
   }
 
   entry(path: string): FileEntry | undefined {
@@ -86,7 +111,7 @@ export class Snapshot {
     return this.byPath.has(path)
   }
 
-  /** The files read (or being read) so far, with their sha256: what the service worker is asked to keep. */
+  /** The files read (or being read) so far, with their sha256. */
   held(): { path: string; sha256: string }[] {
     return [...this.memory.keys()].map((path) => ({ path, sha256: this.byPath.get(path)!.sha256 }))
   }
@@ -115,12 +140,15 @@ export class Snapshot {
     const e = this.byPath.get(path)
     if (!e) throw new NotListedError(path)
     const t0 = performance.now()
-    if (this.cache) {
-      const hit = await this.cache.get(e.sha256, () => this.onEvent({ path, kind: 'stale', bytes: 0, ms: 0, message: 'the OPFS copy no longer matched its sha256 and was removed; fetched again' }))
+    const cache = this.cache
+    if (cache) {
+      const where = cache.kind === 'opfs' ? 'OPFS' : 'Cache Storage'
+      const hit = await cache.get(e.sha256, e.bytes, () => this.onEvent({ path, kind: 'stale', bytes: 0, ms: 0, message: `the copy in ${where} was not the size atlas.json lists and was removed; fetched again` }))
       if (hit) {
-        this.stats.opfsBytes += hit.byteLength
+        if (cache.kind === 'opfs') this.stats.opfsBytes += hit.byteLength
+        else this.stats.cacheBytes += hit.byteLength
         this.stats.files++
-        this.onEvent({ path, kind: 'opfs', bytes: hit.byteLength, ms: performance.now() - t0 })
+        this.onEvent({ path, kind: cache.kind, bytes: hit.byteLength, ms: performance.now() - t0 })
         return hit
       }
     }
@@ -136,9 +164,15 @@ export class Snapshot {
       throw new Error(`${path} could not be fetched (HTTP ${res.status})`)
     }
     const bytes = new Uint8Array(await res.arrayBuffer())
+    // the one hash of this file: the store keeps it under this sha256, and nothing hashes it again
     const got = await sha256Hex(bytes)
     if (got !== e.sha256) {
       this.stats.refused++
+      if (await this.replaced()) {
+        const err = new SnapshotUpdatedError(path, e.sha256, got)
+        this.onEvent({ path, kind: 'updated', bytes: bytes.byteLength, ms: performance.now() - t0, message: err.message })
+        throw err
+      }
       const err = new IntegrityError(path, e.sha256, got)
       this.onEvent({ path, kind: 'refused', bytes: bytes.byteLength, ms: performance.now() - t0, message: err.message })
       throw err
@@ -146,8 +180,32 @@ export class Snapshot {
     this.stats.networkBytes += bytes.byteLength
     this.stats.files++
     this.onEvent({ path, kind: 'network', bytes: bytes.byteLength, ms: performance.now() - t0 })
-    if (this.cache) void this.cache.put(e.sha256, bytes)
+    if (cache) void cache.put(e.sha256, bytes, res.headers.get('Content-Type') ?? 'application/octet-stream')
     return bytes
+  }
+
+  /** On a refusal: whether the snapshot was replaced since this page read atlas.json (a tab left open across a
+   *  deploy). atlas.json is read again once and its bytes compared with the ones this page read; they are never used.
+   *  A replacement, once seen, is kept; an atlas.json that did not change (or cannot be read) is read again at the
+   *  next refusal. */
+  private replaced(): Promise<boolean> {
+    if (!this.replacedCheck) {
+      const check = (async () => {
+        try {
+          const res = await this.fetcher(this.base + 'atlas.json')
+          if (!res.ok) return false
+          const now = new Uint8Array(await res.arrayBuffer())
+          return now.length !== this.atlasBytes.length || now.some((b, i) => b !== this.atlasBytes[i])
+        } catch {
+          return false
+        }
+      })()
+      this.replacedCheck = check
+      void check.then((r) => {
+        if (!r && this.replacedCheck === check) this.replacedCheck = null
+      })
+    }
+    return this.replacedCheck
   }
 
   async text(path: string): Promise<string> {
@@ -158,7 +216,7 @@ export class Snapshot {
     return JSON.parse(await this.text(path)) as T
   }
 
-  /** The verified bytes as their own ArrayBuffer (hyparquet, DuckDB, fflate). */
+  /** The verified bytes as their own ArrayBuffer (hyparquet, fflate). */
   async arrayBuffer(path: string): Promise<ArrayBuffer> {
     const b = await this.bytes(path)
     return b.buffer.byteLength === b.byteLength && b.byteOffset === 0 ? (b.buffer as ArrayBuffer) : (b.slice().buffer as ArrayBuffer)

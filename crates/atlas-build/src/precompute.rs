@@ -1,6 +1,11 @@
-//! `atlas-build precompute`: `similarity/index.json`, `rows-NNNN.f32`, `topk.i32`, `topk.f32`.
+//! `atlas-build precompute`: `similarity/index.json`, `rows-NNNN.f32`, `topk.i32`, `topk.f32`, then the change
+//! points of the runs ([`crate::changepoints`]), their distance to the measured data ([`crate::distances`]) and the
+//! entropy production rate σ of their models as fitted ([`crate::sigma`]).
 
+use crate::changepoints::changepoints;
+use crate::distances::distances_step;
 use crate::input::{self, LeftOut, Prepared};
+use crate::sigma::sigma_step;
 use crate::{method_sentence, sha256_hex, BuildError, Result, ROWS_PER_FILE, RUSTC, VERSION};
 use atlas_core::{Isa, Params};
 use rayon::prelude::*;
@@ -199,7 +204,8 @@ fn le_bytes_f32(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
-/// Reads `SNAPSHOT/similarity/input.json` and writes the similarity files next to it.
+/// Reads `SNAPSHOT/similarity/input.json` and writes the similarity files next to it, then the runs' change points,
+/// distances and σ.
 pub fn precompute(snapshot: &Path, o: &Options) -> Result<Summary> {
     check_options(o)?;
     let start = Instant::now();
@@ -306,6 +312,9 @@ pub fn precompute(snapshot: &Path, o: &Options) -> Result<Summary> {
     let path = dir.join("index.json");
     write(&path, &json)?;
     written.push(path);
+    written.extend(changepoints(snapshot, o)?);
+    written.extend(distances_step(snapshot, o)?);
+    written.extend(sigma_step(snapshot, o)?);
     Ok(Summary {
         rows: n,
         pools: prepared.pools.len(),

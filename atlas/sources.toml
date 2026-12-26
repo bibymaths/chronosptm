@@ -21,7 +21,6 @@ version = "0.6.0"
 tag = "v0.6.0"
 commit = "fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e"
 repository = "https://github.com/bibymaths/ptmcurve"
-posterior_wasm = { path = "src/plot/posterior.wasm", sha256 = "ef74d408adf82f339162e7e0289b701de50831e9b0660f2ae0674a84741faf61" }
 
 # ptmcurve's gallery: five public PRIDE studies, as figure pages in its release. The pages themselves state no licence.
 # A page is in the atlas only when its licence is named here with the file of ptmcurve's release it is taken from and
@@ -85,18 +84,6 @@ version = "0.6.0"
 commit = "e6263a3b8163899a9e857c7a75c7bf3b79773404"
 repository = "https://github.com/BioVisForge/phoskintime-vis"
 demo = "https://biovisforge.github.io/phoskintime-vis/demo/"
-
-[viewers.kinopt_vis]
-version = "0.12.0"
-commit = "3d99228b6a05a2cafe4905691efc8b2ab55c4e83"
-repository = "https://github.com/BioVisForge/kinopt-vis"
-demo = "https://biovisforge.github.io/kinopt-vis/"
-
-[viewers.tfopt_vis]
-version = "0.3.0"
-commit = "ad20baaa6a244b830512a1838f59b5a20520c6af"
-repository = "https://github.com/BioVisForge/tfopt-vis"
-demo = "https://biovisforge.github.io/tfopt-vis/"
 
 [alignwave]
 what = "browser speed: cross-origin isolation shim, worker pool, OPFS, kernel dispatch (code copied, THIRD_PARTY.md)"

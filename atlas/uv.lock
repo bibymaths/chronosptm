@@ -432,6 +432,8 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "chronosptm" },
+    { name = "lxml" },
+    { name = "numpy" },
     { name = "phoskintime-models" },
     { name = "ptmcurve" },
     { name = "ptmweave" },
@@ -447,6 +449,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "chronosptm", editable = "../" },
+    { name = "lxml", specifier = ">=6" },
+    { name = "numpy", specifier = ">=2" },
     { name = "phoskintime-models", specifier = "==0.2.0" },
     { name = "ptmcurve", specifier = "==0.6.0" },
     { name = "ptmweave", specifier = "==0.5.0" },

@@ -1,0 +1,589 @@
+{
+ "note": "INVENTED rows (no real study, entity or run): the pairing rules of residuals() (atlas/web/src/lib/compute/residuals.ts) and of the gather (atlas/build/residuals.py), checked against the same expectation by atlas/tests/test_gather.py and atlas/web/tests/unit/compute.test.ts. JSON has no NaN or infinity: the strings \"NaN\", \"Infinity\" and \"-Infinity\" in value and value_pred stand for them.",
+ "studies": [
+  {
+   "study_key": "S",
+   "baseline_time": 0.0
+  }
+ ],
+ "runs": [
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "layers": [
+    {
+     "id": "protein",
+     "fold_change_baseline": {
+      "method": "baseline_time",
+      "time": 5.0
+     }
+    },
+    {
+     "id": "phospho",
+     "fold_change_baseline": {
+      "method": "baseline_time",
+      "time": 0.0
+     }
+    }
+   ]
+  }
+ ],
+ "measured": [
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 0,
+   "time_unit": "minutes",
+   "value": 0.5,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 5,
+   "time_unit": "minutes",
+   "value": null,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 10,
+   "time_unit": "minutes",
+   "value": "NaN",
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 15,
+   "time_unit": "minutes",
+   "value": "Infinity",
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 20,
+   "time_unit": "minutes",
+   "value": "-Infinity",
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 25,
+   "time_unit": "h",
+   "value": 0.1,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 30,
+   "time_unit": "minutes",
+   "value": 0.2,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 35,
+   "time_unit": "minutes",
+   "value": 0.3,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 40,
+   "time_unit": "minutes",
+   "value": 0.4,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 45,
+   "time_unit": "minutes",
+   "value": 0.5,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 50,
+   "time_unit": "minutes",
+   "value": 0.6,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 55,
+   "time_unit": "minutes",
+   "value": 0.7,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 60,
+   "time_unit": "minutes",
+   "value": 0.8,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 65,
+   "time_unit": "minutes",
+   "value": 0.9,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r2",
+   "time": 0,
+   "time_unit": "minutes",
+   "value": -0.5,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 70,
+   "time_unit": "minutes",
+   "value": 1.0,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "P1",
+   "entity_kind": "protein",
+   "condition": null,
+   "replicate": "r1",
+   "time": 0,
+   "time_unit": "minutes",
+   "value": 0.1,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "G1",
+   "entity_kind": "transcript",
+   "condition": null,
+   "replicate": "r1",
+   "time": 0,
+   "time_unit": "minutes",
+   "value": 2.0,
+   "value_type": "intensity"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "G2",
+   "entity_kind": "transcript",
+   "condition": null,
+   "replicate": "r1",
+   "time": 0,
+   "time_unit": "minutes",
+   "value": 1.5,
+   "value_type": "fold change"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "G2",
+   "entity_kind": "transcript",
+   "condition": null,
+   "replicate": "r1",
+   "time": 5,
+   "time_unit": "minutes",
+   "value": 2.0,
+   "value_type": "fold change"
+  },
+  {
+   "study_key": "S",
+   "entity_id": "Q-T-2-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 0,
+   "time_unit": "minutes",
+   "value": 0.3,
+   "value_type": "log2_fc"
+  },
+  {
+   "study_key": "other",
+   "entity_id": "X-S-1-phospho",
+   "entity_kind": "ptm_site",
+   "condition": null,
+   "replicate": "r1",
+   "time": 0,
+   "time_unit": "minutes",
+   "value": 0.3,
+   "value_type": "log2_fc"
+  }
+ ],
+ "trajectories": [
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 0,
+   "value_pred": 2.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 35,
+   "value_pred": null,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 40,
+   "value_pred": "NaN",
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 45,
+   "value_pred": "Infinity",
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 50,
+   "value_pred": 1.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 50,
+   "value_pred": 1.5,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 55,
+   "value_pred": 0.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 60,
+   "value_pred": 4.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 60,
+   "value_pred": "Infinity",
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 65,
+   "value_pred": null,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 65,
+   "value_pred": 8.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 70,
+   "value_pred": "-Infinity",
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 0,
+   "value_pred": 7.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "2",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 0,
+   "value_pred": 7.0,
+   "unit": "fold change",
+   "scenario": "knockout",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 30,
+   "value_pred": 7.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "unobserved"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "P1",
+   "layer": "protein",
+   "condition": null,
+   "time_min": 0,
+   "value_pred": 2.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "G1",
+   "layer": "rna",
+   "condition": null,
+   "time_min": 0,
+   "value_pred": 3.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "G2",
+   "layer": "mrna",
+   "condition": null,
+   "time_min": 0,
+   "value_pred": 1.25,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "A",
+   "study_key": "S",
+   "entity_id": "G2",
+   "layer": "mrna",
+   "condition": null,
+   "time_min": 5,
+   "value_pred": "Infinity",
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  },
+  {
+   "run_id": "B",
+   "study_key": "S",
+   "entity_id": "X-S-1-phospho",
+   "layer": "phospho",
+   "condition": null,
+   "time_min": 30,
+   "value_pred": 1.0,
+   "unit": "fold change",
+   "scenario": "fit",
+   "sample_id": "best",
+   "role": "observed"
+  }
+ ],
+ "expected": {
+  "A": {
+   "left_out": {
+    "the measured time unit is h, not minutes": 1,
+    "the measured value is not finite": 3,
+    "the measured value is null (missing)": 1,
+    "the measured value type (intensity) and the model unit (fold change) are not a pair the atlas knows how to compare": 1,
+    "the model value is ≤ 0, so it has no log2": 1,
+    "the run has no fitted value at this entity, condition and measured time": 2,
+    "the run stores more than one value at this time (not compared)": 1,
+    "the run’s fold change is relative to time 5, the study’s log2 fold change to time 0": 1,
+    "the run’s value at this time is not finite": 5,
+    "the run’s value at this time is null": 1
+   },
+   "points": [
+    [
+     "X-S-1-phospho",
+     "ptm_site",
+     0,
+     0.5,
+     1.0
+    ],
+    [
+     "X-S-1-phospho",
+     "ptm_site",
+     65,
+     0.9,
+     3.0
+    ],
+    [
+     "X-S-1-phospho",
+     "ptm_site",
+     0,
+     -0.5,
+     1.0
+    ],
+    [
+     "G2",
+     "transcript",
+     0,
+     1.5,
+     1.25
+    ]
+   ],
+   "entities": [
+    "G1\ttranscript",
+    "G2\ttranscript",
+    "P1\tprotein",
+    "X-S-1-phospho\tptm_site"
+   ]
+  }
+ }
+}

@@ -1,121 +1,170 @@
-// Parquet lookups over verified snapshot files, with hyparquet. The tables are sorted (entity_id, study_key, …) in
-// 4096-row groups; a lookup reads only the row groups whose column statistics (min/max) can hold the value asked for,
-// then keeps the rows that equal it. Nulls stay null (never 0); int64 values become numbers.
-import { parquetMetadata, parquetReadObjects } from 'hyparquet'
-import type { FileMetaData } from 'hyparquet'
-import { decompress } from 'fzstd'
+// Parquet lookups over verified snapshot files. The decoding (hyparquet, parquet-decode.ts) runs in a worker
+// (parquet.worker.ts): the page hands it each file's verified bytes once, keyed by their sha256, then asks it for rows.
+// A lookup decodes only the row groups whose column statistics (min/max) can hold the value asked for, then keeps the
+// rows that equal it. Nulls stay null (never 0); int64 values become numbers. Where the page has no worker, or its
+// worker fails, the same decoder runs on the page, loaded only then.
 import type { Snapshot } from './snapshot'
 import type { Row } from './types'
+import type { DecodeReply, Decoder, Footer, Found, Where } from './parquet-decode'
 
-/** The export and the gather write zstd; hyparquet decodes snappy itself and zstd with fzstd. */
-export const compressors = {
-  ZSTD: (input: Uint8Array, outputLength: number) => decompress(input, new Uint8Array(outputLength)),
-}
-
-export interface Where {
-  [column: string]: string | number | boolean | null | (string | number)[]
-}
+export type { Where } from './parquet-decode'
 
 export interface ReadStats {
   groups: number
   read: number
 }
 
+/** The worker is gone (it did not start, or it failed): the page decodes from then on. */
+class WorkerGone extends Error {}
+
+interface Engine {
+  open(key: string, buf: ArrayBuffer): Promise<Footer>
+  rows(key: string, where: Where): Promise<Found>
+}
+
+class InWorker implements Engine {
+  private next = 1
+  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>()
+  private footers = new Map<string, Promise<Footer>>()
+  private gone: WorkerGone | null = null
+
+  constructor(private w: Worker) {
+    w.onmessage = (ev: MessageEvent<DecodeReply>) => {
+      const p = this.pending.get(ev.data.id)
+      if (!p) return
+      this.pending.delete(ev.data.id)
+      if (ev.data.ok) p.resolve(ev.data.value)
+      else p.reject(new Error(ev.data.message))
+    }
+    w.onerror = (ev: ErrorEvent) => {
+      ev.preventDefault()
+      this.fail(`the Parquet worker failed: ${ev.message || 'it did not start'}`)
+    }
+    w.onmessageerror = () => this.fail('a message from the Parquet worker could not be read')
+  }
+
+  private fail(message: string) {
+    this.gone = new WorkerGone(message)
+    for (const p of this.pending.values()) p.reject(this.gone)
+    this.pending.clear()
+    this.w.terminate()
+  }
+
+  private call<T>(msg: Record<string, unknown>): Promise<T> {
+    if (this.gone) return Promise.reject(this.gone)
+    return new Promise<T>((resolve, reject) => {
+      const id = this.next++
+      this.pending.set(id, { resolve, reject })
+      try {
+        // the bytes are copied to the worker; the page keeps its own (the snapshot's memory)
+        this.w.postMessage({ ...msg, id })
+      } catch (e) {
+        this.pending.delete(id)
+        reject(e as Error)
+      }
+    })
+  }
+
+  open(key: string, buf: ArrayBuffer): Promise<Footer> {
+    let f = this.footers.get(key)
+    if (!f) {
+      f = this.call<Footer>({ op: 'open', key, buf })
+      this.footers.set(key, f)
+      f.catch(() => this.footers.delete(key))
+    }
+    return f
+  }
+
+  rows(key: string, where: Where): Promise<Found> {
+    return this.call<Found>({ op: 'rows', key, where })
+  }
+}
+
+class OnPage implements Engine {
+  private d: Promise<Decoder> | null = null
+  private decoder() {
+    return (this.d ??= import('./parquet-decode').then((m) => new m.Decoder()))
+  }
+  async open(key: string, buf: ArrayBuffer): Promise<Footer> {
+    return (await this.decoder()).open(key, buf)
+  }
+  async rows(key: string, where: Where): Promise<Found> {
+    return (await this.decoder()).rows(key, where)
+  }
+}
+
+let engine: Engine | null = null
+let page: OnPage | null = null
+const onPage = () => (page ??= new OnPage())
+
+function current(): Engine {
+  if (!engine) {
+    engine = onPage()
+    if (typeof Worker === 'function')
+      try {
+        engine = new InWorker(new Worker(new URL('./parquet.worker.ts', import.meta.url), { type: 'module' }))
+      } catch {
+        /* no module workers here: the page decodes */
+      }
+  }
+  return engine
+}
+
 interface Opened {
-  buf: ArrayBuffer
-  meta: FileMetaData
+  key: string
+  footer: Footer
+  engine: Engine
 }
 
 const opened = new WeakMap<Snapshot, Map<string, Promise<Opened>>>()
 
-async function open(s: Snapshot, path: string): Promise<Opened> {
+function open(s: Snapshot, path: string): Promise<Opened> {
   let m = opened.get(s)
   if (!m) opened.set(s, (m = new Map()))
   let p = m.get(path)
   if (!p) {
-    p = s.arrayBuffer(path).then((buf) => ({ buf, meta: parquetMetadata(buf) }))
+    p = s.arrayBuffer(path).then(async (buf) => {
+      const key = s.entry(path)!.sha256
+      const e = current()
+      return { key, footer: await e.open(key, buf), engine: e }
+    })
     m.set(path, p)
     p.catch(() => m!.delete(path))
   }
   return p
 }
 
-function plain(v: unknown): unknown {
-  if (typeof v === 'bigint') return Number(v)
-  if (Array.isArray(v)) return v.map(plain)
-  return v
-}
-
-/** Whether a row group's statistics allow `want` in column `col` (no statistics: it might). */
-export function groupMayHold(stats: { min_value?: unknown; max_value?: unknown; min?: unknown; max?: unknown; null_count?: unknown } | undefined, want: unknown, rows: number): boolean {
-  if (!stats) return true
-  const values = Array.isArray(want) ? want : [want]
-  if (values.every((v) => v === null)) return stats.null_count === undefined || Number(stats.null_count) > 0
-  const lo = plain(stats.min_value ?? stats.min)
-  const hi = plain(stats.max_value ?? stats.max)
-  if (lo === undefined || hi === undefined || lo === null || hi === null) return !(stats.null_count !== undefined && Number(stats.null_count) === rows)
-  return values.some((v) => v !== null && (v as any) >= (lo as any) && (v as any) <= (hi as any))
-}
-
-function matches(row: Row, where: Where): boolean {
-  for (const [k, want] of Object.entries(where)) {
-    const v = row[k]
-    if (Array.isArray(want)) {
-      if (!(want as unknown[]).includes(v as never)) return false
-    } else if (v !== want) return false
+/** `f` over the opened file; if the worker is gone, once more with the page's decoder. */
+async function using<T>(s: Snapshot, path: string, f: (o: Opened) => Promise<T>): Promise<T> {
+  try {
+    return await f(await open(s, path))
+  } catch (e) {
+    if (!(e instanceof WorkerGone)) throw e
+    engine = onPage()
+    opened.get(s)?.delete(path)
+    return f(await open(s, path))
   }
-  return true
 }
+
+/** A plain copy of `where` (a reactive array cannot be posted to a worker). */
+const plainWhere = (where: Where): Where => Object.fromEntries(Object.entries(where).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]))
 
 /** Rows of a Parquet file of the snapshot, optionally only those equal to `where` (row groups pruned by statistics). */
 export async function readRows<T = Row>(s: Snapshot, path: string, where: Where = {}, stats?: ReadStats): Promise<T[]> {
-  const { buf, meta } = await open(s, path)
-  const out: T[] = []
-  let start = 0
-  const keys = Object.keys(where)
-  if (stats) stats.groups += meta.row_groups.length
-  for (const rg of meta.row_groups) {
-    const n = Number(rg.num_rows)
-    const end = start + n
-    const keep = keys.every((k) => {
-      const col = rg.columns.find((c) => c.meta_data?.path_in_schema.join('.') === k)
-      return groupMayHold(col?.meta_data?.statistics as any, where[k], n)
-    })
-    if (keep && n > 0) {
-      if (stats) stats.read++
-      const rows = (await parquetReadObjects({ file: buf, metadata: meta, rowStart: start, rowEnd: end, compressors })) as Row[]
-      for (const r of rows) {
-        for (const k in r) r[k] = plain(r[k])
-        if (!keys.length || matches(r, where)) out.push(r as T)
-      }
-    }
-    start = end
+  const found = await using(s, path, (o) => o.engine.rows(o.key, plainWhere(where)))
+  if (stats) {
+    stats.groups += found.groups
+    stats.read += found.read
   }
-  return out
+  return found.rows as T[]
 }
 
 /** Number of rows (from the footer, nothing decoded). */
 export async function rowCount(s: Snapshot, path: string): Promise<number> {
-  return Number((await open(s, path)).meta.num_rows)
+  return (await using(s, path, async (o) => o.footer)).numRows
 }
 
 /** The top-level columns of a Parquet file with their physical type (from the footer, nothing decoded). */
 export async function columnsOf(s: Snapshot, path: string): Promise<{ name: string; type: string; logical: string | null }[]> {
-  const { meta } = await open(s, path)
-  const out: { name: string; type: string; logical: string | null }[] = []
-  const schema = meta.schema as { name: string; type?: string; num_children?: number; converted_type?: string; logical_type?: { type?: string } }[]
-  // schema[0] is the root; walk its direct children, skipping the descendants of nested ones
-  let i = 1
-  const skip = (j: number): number => {
-    const n = schema[j].num_children ?? 0
-    let k = j + 1
-    for (let c = 0; c < n; c++) k = skip(k)
-    return k
-  }
-  while (i < schema.length) {
-    const e = schema[i]
-    out.push({ name: e.name, type: e.num_children ? 'NESTED' : (e.type ?? 'NESTED'), logical: e.converted_type ?? e.logical_type?.type ?? null })
-    i = skip(i)
-  }
-  return out
+  return (await using(s, path, async (o) => o.footer)).columns
 }

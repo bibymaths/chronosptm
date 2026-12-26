@@ -1,7 +1,59 @@
 /* The atlas's own layout, on phoskintime-vis's tokens (src/vendor/pkv/app.css): the same family as the three viewers. */
+/* Slate (light) and Midnight (dark); the values are tests/tokens.ts, checked by tests/unit/theme.test.ts.
+   Midnight is for screens only, so print keeps Slate. The vendored --pkv-* tokens follow, on the same element as
+   data-theme (<html>); .pkv-light (exports) keeps the vendored light values. */
+:root {
+  --atlas-bg: #eef1f5; --atlas-surface: #ffffff; --atlas-surface-2: #f3f5f8; --atlas-border: #dfe4ea;
+  --atlas-border-strong: #c3cbd5; --atlas-ink: #0f172a; --atlas-ink-2: #3d4a5c; --atlas-ink-3: #606f86;
+  --atlas-accent: #0f766e; --atlas-accent-ink: #ffffff; --atlas-accent-soft: #dcf2ef; --atlas-change: #be185d;
+  --atlas-change-soft: #fbe2ee; --atlas-up: #b45309; --atlas-down: #1d4ed8; --atlas-net-bg: #ffffff;
+  --atlas-glyph: #1e293b; --atlas-level-1: #14b8a6; --atlas-level-2: #99e6dc; --atlas-ring: #0d9488;
+  --atlas-halo-up: #f2a541; --atlas-halo-down: #6ea8fe; --atlas-grid: #edf1f5; --atlas-scrim: rgba(15, 23, 42, 0.3);
+  --pkv-bg: var(--atlas-bg); --pkv-surface: var(--atlas-surface); --pkv-surface-2: var(--atlas-surface-2);
+  --pkv-border: var(--atlas-border); --pkv-border-strong: var(--atlas-border-strong);
+  --pkv-ink: var(--atlas-ink); --pkv-ink-2: var(--atlas-ink-2); --pkv-ink-3: var(--atlas-ink-3);
+  --pkv-accent: var(--atlas-accent); --pkv-accent-ink: var(--atlas-accent-ink); --pkv-accent-soft: var(--atlas-accent-soft);
+  --pkv-focus: var(--atlas-accent);
+}
+@media screen {
+  [data-theme='dark'] {
+    --atlas-bg: #0b0f1a; --atlas-surface: #121829; --atlas-surface-2: #182036; --atlas-border: #232c45;
+    --atlas-border-strong: #33405f; --atlas-ink: #e7eaf6; --atlas-ink-2: #b4bcd3; --atlas-ink-3: #8e97b2;
+    --atlas-accent: #9d99ff; --atlas-accent-ink: #12113a; --atlas-accent-soft: #25264d; --atlas-change: #ff9e57;
+    --atlas-change-soft: #3d2a1c; --atlas-up: #ffb45c; --atlas-down: #6cc4ff; --atlas-net-bg: #080b14;
+    --atlas-glyph: #c9d1e8; --atlas-level-1: #7f7bff; --atlas-level-2: #5ad1ff; --atlas-ring: #5ad1ff;
+    --atlas-halo-up: #ff9a3c; --atlas-halo-down: #3cb4ff; --atlas-grid: #1a2236; --atlas-scrim: rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* Tonal buttons: no visible border (a transparent one keeps the size), soft accent fill, accent text. The order
+   matters: each variant follows the rule it overrides, at the same specificity. */
+button, a.button { border-color: transparent; background: var(--atlas-accent-soft); color: var(--atlas-accent); font-weight: 700; border-radius: 10px; }
+button:hover, a.button:hover { background: var(--atlas-accent-soft); box-shadow: inset 0 0 0 1px var(--atlas-accent); }
+button.primary { background: var(--atlas-accent); color: var(--atlas-accent-ink); }
+/* a filled button's hover and keyboard focus: a ring of its ink inside the fill (the soft fill of the tonal hover would
+   empty it), as Study's primary link has; the focus outline outside stays */
+button.primary:hover, button.primary:focus-visible, a.button.primary:focus-visible { background: var(--atlas-accent); box-shadow: inset 0 0 0 2px var(--atlas-accent-ink); }
+button.ghost { background: transparent; color: var(--atlas-ink-2); font-weight: 400; }
+button[aria-pressed='true'] { background: var(--atlas-accent); color: var(--atlas-accent-ink); }
+button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+/* a link that looks like a button: the size the vendored rules give a button */
+a.button { border: 1px solid transparent; padding: 3px 10px; font-size: var(--pkv-text-sm); text-decoration: none; }
+/* menu entries are a list, not a row of buttons */
+[role='menuitem'] { color: var(--atlas-ink); font-weight: 400; }
+[role='menuitem']:hover, button.link:hover { box-shadow: none; }
+/* segmented control: a sunken track with a raised selected chip */
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--atlas-surface-2); }
+.seg > *, .seg > button:hover { border: 0; border-radius: 8px; background: transparent; color: var(--atlas-ink-2); }
+.seg > .on, .seg > [aria-pressed='true'], .seg > button.on, .seg > button[aria-pressed='true'] { background: var(--atlas-surface); color: var(--atlas-accent); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+/* tabs: a soft pill */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--pkv-space-3); }
+.tabs > button { background: transparent; color: var(--atlas-ink-2); font-weight: 400; border-radius: 9px; padding: 6px 11px; }
+.tabs > button.on { background: var(--atlas-accent-soft); color: var(--atlas-accent); font-weight: 700; }
 .page-head { display: flex; align-items: baseline; gap: var(--pkv-space-3); flex-wrap: wrap; margin: 0 0 var(--pkv-space-3); }
 .page-head h1 { font-size: 1.4rem; margin: 0; letter-spacing: -0.01em; }
 .page-head .sub { color: var(--pkv-ink-2); font-size: var(--pkv-text-sm); }
+.page-head .actions { display: flex; flex-wrap: wrap; gap: var(--pkv-space-2); margin-left: auto; align-items: center; justify-content: flex-end; }
 .crumbs { font-size: var(--pkv-text-sm); color: var(--pkv-ink-2); margin: 0 0 var(--pkv-space-2); }
 .crumbs a { text-decoration: underline; text-underline-offset: 2px; }
 section.block { margin: 0 0 var(--pkv-space-5); }
@@ -26,16 +78,54 @@ table.data td.null { color: var(--pkv-bad-ink); font-style: italic; }
 .scroll { position: relative; overflow-x: auto; border: 1px solid var(--pkv-border); border-radius: var(--pkv-radius-sm); }
 .sha { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 0.75rem; word-break: break-all; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip { display: inline-block; font-size: var(--pkv-text-xs); padding: 1px 8px; border-radius: 999px; border: 1px solid var(--pkv-border); background: var(--pkv-surface-2); color: var(--pkv-ink-2); }
+.chip { display: inline-block; font-size: var(--pkv-text-xs); padding: 1px 8px; border-radius: 999px; border: 1px solid transparent; background: var(--atlas-accent-soft); color: var(--atlas-accent); font-weight: 700; }
 .muted { color: var(--pkv-ink-3); }
 pre.text { background: var(--pkv-surface-2); border: 1px solid var(--pkv-border); border-radius: var(--pkv-radius-sm); padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
 .side-by-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--pkv-space-3); }
 .side-by-side > * { min-width: 0; }
+/* the network band's renderers (lib/explore NetCascade, NetSbgn): what both draw alike. The frame (netFrame.ts) writes
+   a halo's data-dir and visibility, a mark's visibility and a group's opacity; the colours stay here. */
+.net-band { position: relative; font-family: var(--pkv-font); background: var(--atlas-net-bg); }
+.net-stage { position: relative; }
+.net-stage > svg { display: block; }
+.net-bg { fill: var(--atlas-net-bg); }
+.net-line { fill: none; stroke: var(--atlas-glyph); stroke-opacity: 0.5; stroke-width: 1.2; }
+.net-band.sbgn .net-line { stroke-opacity: 0.7; }
+.net-hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; }
+.net-edge.hot .net-line { stroke: var(--atlas-accent); stroke-opacity: 1; stroke-width: 2.4; }
+.net-m-pos { fill: var(--atlas-net-bg); stroke: var(--atlas-glyph); stroke-width: 1.3; }
+.net-m-neg { fill: none; stroke: var(--atlas-glyph); stroke-width: 2.4; }
+.net-node { cursor: pointer; outline: none; }
+.net-label { font-size: 11px; fill: var(--atlas-ink); }
+.net-halo { fill: none; stroke-opacity: 0.55; pointer-events: none; }
+.net-halo[data-dir='up'] { stroke: var(--atlas-halo-up); }
+.net-halo[data-dir='down'] { stroke: var(--atlas-halo-down); }
+.net-mark { stroke: var(--atlas-net-bg); stroke-width: 1.5; paint-order: stroke; }
+.net-mark.up { fill: var(--atlas-up); }
+.net-mark.down { fill: var(--atlas-down); }
+/* the network band's hover cards (lib/explore: a node's values in NetNodeCard, an edge's in NetEdgeCard) */
+.net-card { position: fixed; z-index: 30; width: 280px; box-sizing: border-box; overflow: hidden; pointer-events: none; background: var(--atlas-surface); color: var(--atlas-ink); border: 1px solid var(--atlas-border-strong); border-radius: 10px; box-shadow: 0 6px 20px color-mix(in srgb, var(--atlas-ink) 18%, transparent); padding: 8px 12px; font-size: var(--pkv-text-xs); line-height: 1.35; }
+.net-card h5 { margin: 0 0 4px; font-size: var(--pkv-text-sm); overflow-wrap: anywhere; }
+.net-card h5 .kind, .net-card .param { color: var(--atlas-ink-3); font-weight: 400; }
+.net-card .scale { margin: 0 0 4px; color: var(--atlas-ink-3); }
+.net-card table { border-collapse: collapse; width: 100%; }
+.net-card td { padding: 1px 0; vertical-align: top; overflow-wrap: anywhere; }
+.net-card td:first-child { color: var(--atlas-ink-2); padding-right: 10px; white-space: nowrap; }
+.net-card td.wrap { white-space: normal; }
+/* a number is never broken over two lines (a long label beside it wraps instead); words in place of one wrap at spaces */
+.net-card td.num { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
+.net-card td.num .nb { white-space: nowrap; }
+.net-card .up { color: var(--atlas-up); margin-left: 4px; }
+.net-card .down { color: var(--atlas-down); margin-left: 4px; }
+.net-card .sub { margin: 6px 0 2px; color: var(--atlas-ink-3); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.68rem; }
+.net-card p { margin: 0; }
+.net-card .row + .row { border-top: 1px solid var(--atlas-border); margin-top: 4px; padding-top: 4px; }
+.net-card .more { margin-top: 4px; color: var(--atlas-ink-2); font-weight: 700; }
 
 @media print {
   :root, [data-theme='dark'] { --pkv-bg: #fff; --pkv-surface: #fff; --pkv-surface-2: #f1f3f6; --pkv-ink: #1b1f27; --pkv-ink-2: #48505e; --pkv-ink-3: #5f6776; --pkv-border: #dde1e7; color-scheme: light; }
   .shell { display: block !important; height: auto !important; }
-  .top, nav.side, .banners .dismiss, [data-testid='panel-menu'], .no-print { display: none !important; }
+  .top, .banners .dismiss, [data-testid='panel-menu'], .no-print { display: none !important; }
   main { overflow: visible !important; padding: 0 !important; }
   .card, .box { break-inside: avoid; box-shadow: none; }
   a { color: inherit; }

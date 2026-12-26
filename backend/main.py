@@ -19,7 +19,6 @@ defined in ``backend/database.py`` and ``backend/models.py``.
 from __future__ import annotations
 import json
 import os
-import shutil
 from io import StringIO
 from typing import Any, Dict, List, Optional
 
@@ -423,56 +422,11 @@ def create_app() -> FastAPI:
                                           description="e.g., 'Fig1' or 'TableS1' (Leave blank for main PDF/Raw Data)"),
             db: Session = Depends(get_db)
     ):
-        # Disabled: it never loaded data, and it puts unchecked names into a file path (KNOWN_ISSUES C-05 to C-07).
-        # Docker mounted the folder read-only; without Docker it would be writable.
+        # Disabled: it never loaded data, and it put unchecked names into a file path (KNOWN_ISSUES C-05 to C-07).
+        # Docker mounted the folder read-only; without Docker it would be writable. The code that wrote the file is
+        # removed; the route stays and answers 501.
         raise HTTPException(status_code=501, detail="upload is disabled: put the study folder in place and run "
                                                     "`pixi run ingest` (docs/ingesting_a_study_pack.md)")
-        # 1. Find the study
-        study = db.query(Study).filter(Study.id == study_id).first()
-        if not study:
-            raise HTTPException(status_code=404, detail="Study not found")
-
-        # 2. Get the base name (Fallback to Study ID if author_year is missing)
-        base_name = study.author_year if study.author_year else f"Study_{study.id}"
-
-        # 3. Extract the file extension (e.g., 'pdf', 'png', 'xlsx')
-        extension = file.filename.split('.')[-1]
-
-        # 4. Construct the new, standardized filename
-        if asset_category == "pdf":
-            new_filename = f"{base_name}.{extension}"  # -> Smith2023.pdf
-        elif asset_category in ["figure", "table", "supplementary"]:
-            if not identifier:
-                raise HTTPException(status_code=400, detail="Figures and Tables require an identifier (e.g., 'Fig1')")
-            new_filename = f"{base_name}_{identifier}.{extension}"  # -> Smith2023_Fig1.png
-        elif asset_category == "raw_data":
-            new_filename = f"{base_name}_RawData.{extension}"  # -> Smith2023_RawData.xlsx
-        else:
-            new_filename = f"{base_name}_{asset_category}.{extension}"
-
-        # 5. Save the file (unreachable while the route is disabled, see above)
-        file_path = f"/app/assets/{new_filename}"
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-
-        # 6. Update the database record with the new URL
-        public_url = f"/assets/{new_filename}"
-        if asset_category == "pdf":
-            study.paper_pdf_path = public_url
-        elif asset_category == "raw_data":
-            study.raw_data_path = public_url
-        else:
-            # For figures/tables, you might just save them to a general supplementary_path
-            # or create a separate table for multiple images later.
-            study.supplementary_path = public_url
-
-        db.commit()
-
-        return {
-            "message": "File uploaded and renamed successfully",
-            "saved_as": new_filename,
-            "url": public_url
-        }
 
     return app
 app = create_app()

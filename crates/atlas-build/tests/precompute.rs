@@ -176,6 +176,93 @@ fn invented() -> Value {
     json!({"format": "chronosptm-atlas-similarity-input/1", "curves": curves})
 }
 
+/// Invented series with a step, for the change-point step.
+fn changepoints_input() -> Value {
+    let times: Vec<f64> = (0..32).map(f64::from).collect();
+    let series: Vec<Value> = (0..5)
+        .map(|k| {
+            let values: Vec<f64> = (0..32)
+                .map(|i| if i < 8 + 3 * k { 1.0 } else { 4.0 } + 0.01 * f64::from(i % 3))
+                .collect();
+            json!({"sbml_id": format!("X_{k}"), "entity_id": null, "scenario": "fit", "times": times,
+                   "values": values})
+        })
+        .collect();
+    json!({"format": "chronosptm-atlas-changepoints-input/1",
+           "runs": [{"run_id": "invented-run", "time_unit": "min", "series": series}]})
+}
+
+/// Invented pairs: 6 entities of 0 to 61 points, one in 7 missing on either side.
+fn distances_input() -> Value {
+    let entities: Vec<Value> = (0..6)
+        .map(|k| {
+            let n = [0, 1, 4, 13, 37, 61][k];
+            let side = |i: usize, salt: usize| -> Value {
+                if (i * 5 + k + salt) % 7 == 0 {
+                    Value::Null
+                } else {
+                    json!(((i * 37 + k * 11 + salt) % 97) as f64 / 13.0 - 3.5)
+                }
+            };
+            json!({"entity_id": format!("Q0000{k}"), "entity_kind": "protein",
+                   "times": (0..n).map(|i| i as f64).collect::<Vec<_>>(),
+                   "measured": (0..n).map(|i| side(i, 0)).collect::<Vec<_>>(),
+                   "model": (0..n).map(|i| side(i, 3)).collect::<Vec<_>>(), "left_out": []})
+        })
+        .collect();
+    json!({"format": "chronosptm-atlas-distances-input/1",
+           "runs": [{"run_id": "invented-run", "study_key": "Invented2026", "left_out": [], "entities": entities}]})
+}
+
+/// Invented reaction rates of the engine folder (σ step): 5 pairs and a lone reaction at 41 times, near equilibrium
+/// and far from it, sides at or below atol, a NaN.
+fn engine_fluxes(engine: &Path) {
+    let pairs: Vec<Value> = (0..5)
+        .map(|k| json!({"node": format!("S{k}"), "forward": format!("rx_f{k}"), "reverse": format!("rx_r{k}")}))
+        .collect();
+    let knobs = json!({"reaction_pairs": pairs, "unpaired": ["rx_lone"]});
+    std::fs::write(
+        engine.join("knobs.json"),
+        serde_json::to_vec(&knobs).unwrap(),
+    )
+    .unwrap();
+    let mut columns = vec!["time".to_string()];
+    for k in 0..5 {
+        columns.extend([format!("rx_f{k}"), format!("rx_r{k}")]);
+    }
+    columns.push("rx_lone".into());
+    let rows = 41;
+    let mut values = Vec::new();
+    for i in 0..rows {
+        values.push(i as f64 * 6.0);
+        for k in 0..5 {
+            let f = 0.1 + ((i * 7 + k * 13) % 29) as f64 / 7.0;
+            let r = match (i + k) % 9 {
+                0 => 0.0,
+                1 => 1e-9,
+                2 => f64::NAN,
+                3 | 4 => f * 1.0001,
+                _ => f * (1.0 + ((i * 3 + k) % 11) as f64 / 3.0),
+            };
+            values.extend([f, r]);
+        }
+        values.push(0.5);
+    }
+    let units: Vec<&str> = columns
+        .iter()
+        .map(|c| if c == "time" { "min" } else { "1/min" })
+        .collect();
+    let fluxes = json!({"format": "chronosptm-atlas-fluxes/1", "file": "fitted-fluxes.f64", "columns": columns,
+                        "units": units, "rows": rows, "atol": 1e-8, "rtol": 1e-8});
+    std::fs::write(
+        engine.join("fluxes.json"),
+        serde_json::to_vec(&fluxes).unwrap(),
+    )
+    .unwrap();
+    let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+    std::fs::write(engine.join("fitted-fluxes.f64"), bytes).unwrap();
+}
+
 fn fresh(name: &str, input: &Value) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("atlas-build-tests")
@@ -185,6 +272,18 @@ fn fresh(name: &str, input: &Value) -> PathBuf {
     std::fs::write(
         dir.join("similarity").join("input.json"),
         serde_json::to_vec_pretty(input).unwrap(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("runs/invented-run/engine")).unwrap();
+    engine_fluxes(&dir.join("runs/invented-run/engine"));
+    std::fs::write(
+        dir.join("runs/changepoints-input.json"),
+        serde_json::to_vec(&changepoints_input()).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("runs/distances-input.json"),
+        serde_json::to_vec(&distances_input()).unwrap(),
     )
     .unwrap();
     dir
@@ -204,20 +303,33 @@ fn run(snapshot: &Path, extra: &[&str]) {
     );
 }
 
-/// The output files of a snapshot, name -> bytes (index.json with its `isa` removed under `index.json~`).
+/// The output files of a snapshot, name -> bytes. index.json, changepoints.json, distances.json and sigma.json are
+/// also listed with their `isa` removed, under `<name>~`.
 fn outputs(snapshot: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut m = BTreeMap::new();
-    for e in std::fs::read_dir(snapshot.join("similarity")).unwrap() {
-        let e = e.unwrap();
-        let name = e.file_name().to_string_lossy().into_owned();
+    let similarity = std::fs::read_dir(snapshot.join("similarity")).unwrap();
+    let paths = similarity.map(|e| e.unwrap().path()).chain([
+        snapshot.join("runs/invented-run/engine/changepoints.json"),
+        snapshot.join("runs/distances.json"),
+        snapshot.join("runs/invented-run/engine/sigma.json"),
+    ]);
+    for path in paths {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
         if name == "input.json" {
             continue;
         }
-        let bytes = std::fs::read(e.path()).unwrap();
-        if name == "index.json" {
+        let bytes = std::fs::read(path).unwrap();
+        if [
+            "index.json",
+            "changepoints.json",
+            "distances.json",
+            "sigma.json",
+        ]
+        .contains(&name.as_str())
+        {
             let mut v: Value = serde_json::from_slice(&bytes).unwrap();
             v.as_object_mut().unwrap().remove("isa");
-            m.insert("index.json~".into(), serde_json::to_vec(&v).unwrap());
+            m.insert(format!("{name}~"), serde_json::to_vec(&v).unwrap());
         }
         m.insert(name, bytes);
     }
@@ -245,6 +357,9 @@ fn same_bytes_across_runs_threads_and_isas() {
         want.contains_key("rows-0000.f32")
             && want.contains_key("topk.i32")
             && want.contains_key("topk.f32")
+            && want.contains_key("changepoints.json")
+            && want.contains_key("distances.json")
+            && want.contains_key("sigma.json")
     );
     let mut variants: Vec<(&str, Vec<&str>)> = vec![
         ("det-b", vec![]),
@@ -267,8 +382,8 @@ fn same_bytes_across_runs_threads_and_isas() {
             "{name}"
         );
         for (file, bytes) in &want {
-            if file == "index.json" && args.contains(&"--isa") {
-                continue; // `isa` differs; index.json~ (without it) is compared
+            if want.contains_key(&format!("{file}~")) && args.contains(&"--isa") {
+                continue; // `isa` differs; `<file>~` (without it) is compared
             }
             assert!(got[file] == *bytes, "{name}: {file} differs");
         }
@@ -656,5 +771,175 @@ fn bench_prints_one_line_per_isa() {
         assert_eq!(l["queries"], 6);
         assert!(l["pairs_per_s"].as_f64().unwrap() > 0.0);
         assert!(!l["machine"].as_str().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn bench_changepoints_prints_one_line_per_kernel_isa_and_length() {
+    let out = Command::new(env!("CARGO_BIN_EXE_atlas-build"))
+        .args([
+            "bench",
+            "changepoints",
+            "--series",
+            "3",
+            "--lengths",
+            "30,1001",
+            "--penalty",
+            "bic",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    // detect_batch, op and pelt at 30 points; detect_batch only above 1000
+    let isas = Isa::available();
+    assert_eq!(lines.len(), 4 * isas.len());
+    for l in &lines {
+        assert_eq!(l["same_bits"], true, "{l}");
+        assert_eq!(l["series"], 3);
+        assert_eq!(l["penalty"], "bic");
+        assert!(l["us_per_series"].as_f64().unwrap() > 0.0);
+        assert!(!l["machine"].as_str().unwrap().is_empty());
+    }
+    let kernels = |n: u64| {
+        lines
+            .iter()
+            .filter(|l| l["n"] == n && l["isa"] == "scalar")
+            .map(|l| l["kernel"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kernels(30), ["detect_batch", "op", "pelt"]);
+    assert_eq!(kernels(1001), ["detect_batch"]);
+    // the speed-up is against scalar, measured first
+    assert!(lines
+        .iter()
+        .filter(|l| l["isa"] == "scalar")
+        .all(|l| l["speedup"] == 1.0));
+
+    for bad in [
+        &["--series", "0"][..],
+        &["--lengths", "30,x"],
+        &["--penalty", "aic"],
+        &["--frechet", "3"],
+        &["30"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_atlas-build"))
+            .args(["bench", "changepoints"])
+            .args(bad)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{bad:?}");
+        assert!(out.stdout.is_empty(), "{bad:?}");
+    }
+}
+
+#[test]
+fn bench_force_prints_one_line_per_isa() {
+    let out = Command::new(env!("CARGO_BIN_EXE_atlas-build"))
+        .args(["bench", "force", "--nodes", "300", "--iterations", "4"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let isas = Isa::available();
+    assert_eq!(lines.len(), isas.len());
+    for (l, isa) in lines.iter().zip(&isas) {
+        assert_eq!(l["kernel"], "force_layout");
+        assert_eq!(l["isa"], isa.name());
+        assert_eq!(l["same_bits"], true, "{l}");
+        assert_eq!(
+            (l["nodes"].as_u64(), l["iterations"].as_u64()),
+            (Some(300), Some(4))
+        );
+        assert!(l["links"].as_u64().unwrap() > 300);
+        assert!(l["ms_per_layout"].as_f64().unwrap() > 0.0);
+        assert!(!l["machine"].as_str().unwrap().is_empty());
+    }
+    // the speed-up is against scalar, measured first
+    assert_eq!(lines[0]["speedup"], 1.0);
+    // livegraph's iterations for the size when none are given
+    let out = Command::new(env!("CARGO_BIN_EXE_atlas-build"))
+        .args(["bench", "force", "--nodes", "40", "--isa", "scalar"])
+        .output()
+        .unwrap();
+    let line: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(line["iterations"], 220);
+    for bad in [
+        &["--nodes", "0"][..],
+        &["--nodes", "x"],
+        &["--iterations", "-1"],
+        &["--series", "3"],
+        &["40"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_atlas-build"))
+            .args(["bench", "force"])
+            .args(bad)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{bad:?}");
+        assert!(out.stdout.is_empty(), "{bad:?}");
+    }
+}
+
+#[test]
+fn bench_sigma_prints_one_line_per_isa_and_spread() {
+    let out = Command::new(env!("CARGO_BIN_EXE_atlas-build"))
+        .args(["bench", "sigma", "--pairs", "8", "--times", "50"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let isas = Isa::available();
+    assert_eq!(lines.len(), 2 * isas.len());
+    for (i, l) in lines.iter().enumerate() {
+        assert_eq!(l["kernel"], "sigma_terms+sigma_total");
+        assert_eq!(l["isa"], isas[i % isas.len()].name());
+        assert_eq!(l["fluxes"], ["near", "far"][i / isas.len()]);
+        assert_eq!(l["same_bits"], true, "{l}");
+        assert_eq!(
+            (l["pairs"].as_u64(), l["times"].as_u64()),
+            (Some(8), Some(50))
+        );
+        assert!(l["terms_per_s"].as_f64().unwrap() > 0.0);
+    }
+    // the speed-up is against scalar, measured first
+    assert_eq!(lines[0]["speedup"], 1.0);
+    for bad in [
+        &["--pairs", "0"][..],
+        &["--times", "x"],
+        &["--nodes", "3"],
+        &["40"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_atlas-build"))
+            .args(["bench", "sigma"])
+            .args(bad)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{bad:?}");
+        assert!(out.stdout.is_empty(), "{bad:?}");
     }
 }

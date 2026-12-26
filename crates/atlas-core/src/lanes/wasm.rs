@@ -16,6 +16,15 @@
 //! `select` is `i32x4.relaxed_laneselect`, which equals `v128.bitselect` when every mask lane is all ones or all
 //! zeros, as the comparison masks are. `relaxed_madd` and the other relaxed operations are never used.
 //!
+//! The float64 lanes of the change-point, distance, force-layout, log and σ kernels ([`Lanes4d`], two `v128` of
+//! `f64x2`; `f64x2.sqrt` and `f64x2.div` are IEEE, correctly rounded; the bit operations are `v128.and`, `v128.or`,
+//! `i64x2.add`, `u64x2.shr` and `u64x2.splat`, which only move bits) follow the same
+//! rules: `max(a, b)` is `f64x2.pmax(b, a)`, `abs` is `f64x2.abs` (a bit operation), `ord(a, b)` is `f64x2.eq(a, a)
+//! & f64x2.eq(b, b)`, and [`Relaxed`] differs from [`Simd128`] only in `select` (`i64x2.relaxed_laneselect` on
+//! comparison masks). They use no `relaxed_min`/`relaxed_max` and no `relaxed_madd`: the values they compare may be
+//! NaN on invalid input, and checking them would cost what the relaxed operations save; a fused multiply-add would
+//! change the bits.
+//!
 //! Adapted from alignwave (https://github.com/bibymaths/alignwave), commit 6efffdedec4e36e7e1b41f4ee7a652b83284ed32,
 //! crates/alignwave-core/src/dp/kernel/simd128.rs: the pattern of a zero-sized ISA token made only by detection,
 //! and of a `#[target_feature]` entry calling an `#[inline(always)]` kernel. MIT licence, Copyright (c) 2026 Abhinav Mishra: atlas/LICENSES/alignwave.txt.
@@ -25,7 +34,7 @@
 
 use std::arch::wasm32::*;
 
-use super::Lanes8;
+use super::{Lanes4d, Lanes8};
 
 /// Proof that the build targets wasm32 with simd128.
 #[derive(Clone, Copy)]
@@ -208,6 +217,150 @@ impl Lanes8 for Relaxed {
             W2(
                 i32x4_relaxed_laneselect(a.0, b.0, m.0),
                 i32x4_relaxed_laneselect(a.1, b.1, m.1),
+            )
+        }
+    }
+}
+
+/// 4 float64 lanes as two halves.
+#[derive(Clone, Copy)]
+pub(crate) struct D2(v128, v128);
+
+// The common float64 operations of both tokens.
+macro_rules! common_f64_lanes {
+    () => {
+        type V = D2;
+
+        #[inline(always)]
+        fn splat(self, x: f64) -> D2 {
+            unsafe { D2(f64x2_splat(x), f64x2_splat(x)) }
+        }
+        #[inline(always)]
+        fn load(self, a: &[f64; 4]) -> D2 {
+            let p = a.as_ptr() as *const v128;
+            unsafe { D2(v128_load(p), v128_load(p.add(1))) }
+        }
+        #[inline(always)]
+        fn store(self, v: D2, out: &mut [f64; 4]) {
+            let p = out.as_mut_ptr() as *mut v128;
+            unsafe {
+                v128_store(p, v.0);
+                v128_store(p.add(1), v.1);
+            }
+        }
+        /// Unsigned conversion of the low two u32 of each half, exact.
+        #[inline(always)]
+        fn index(self, a: &[u32; 4]) -> D2 {
+            unsafe {
+                let x = v128_load(a.as_ptr() as *const v128);
+                D2(
+                    f64x2_convert_low_u32x4(x),
+                    f64x2_convert_low_u32x4(i32x4_shuffle::<2, 3, 2, 3>(x, x)),
+                )
+            }
+        }
+        #[inline(always)]
+        fn add(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_add(a.0, b.0), f64x2_add(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn sub(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_sub(a.0, b.0), f64x2_sub(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn mul(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_mul(a.0, b.0), f64x2_mul(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn div(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_div(a.0, b.0), f64x2_div(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn sqrt(self, a: D2) -> D2 {
+            unsafe { D2(f64x2_sqrt(a.0), f64x2_sqrt(a.1)) }
+        }
+        #[inline(always)]
+        fn abs(self, a: D2) -> D2 {
+            unsafe { D2(f64x2_abs(a.0), f64x2_abs(a.1)) }
+        }
+        #[inline(always)]
+        fn max(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_pmax(b.0, a.0), f64x2_pmax(b.1, a.1)) }
+        }
+        #[inline(always)]
+        fn lt(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_lt(a.0, b.0), f64x2_lt(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn gt(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_gt(a.0, b.0), f64x2_gt(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn le(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_le(a.0, b.0), f64x2_le(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn ord(self, a: D2, b: D2) -> D2 {
+            unsafe {
+                D2(
+                    v128_and(f64x2_eq(a.0, a.0), f64x2_eq(b.0, b.0)),
+                    v128_and(f64x2_eq(a.1, a.1), f64x2_eq(b.1, b.1)),
+                )
+            }
+        }
+        #[inline(always)]
+        fn bitmask(self, m: D2) -> u32 {
+            unsafe { i64x2_bitmask(m.0) as u32 | ((i64x2_bitmask(m.1) as u32) << 2) }
+        }
+        #[inline(always)]
+        fn eq(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(f64x2_eq(a.0, b.0), f64x2_eq(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn and(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(v128_and(a.0, b.0), v128_and(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn or(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(v128_or(a.0, b.0), v128_or(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn splat_bits(self, bits: u64) -> D2 {
+            unsafe { D2(u64x2_splat(bits), u64x2_splat(bits)) }
+        }
+        #[inline(always)]
+        fn add_bits(self, a: D2, b: D2) -> D2 {
+            unsafe { D2(i64x2_add(a.0, b.0), i64x2_add(a.1, b.1)) }
+        }
+        #[inline(always)]
+        fn shr52(self, a: D2) -> D2 {
+            unsafe { D2(u64x2_shr(a.0, 52), u64x2_shr(a.1, 52)) }
+        }
+    };
+}
+
+// SAFETY (every method): simd128 is enabled for the whole build; loads and stores go through references to arrays
+// of 4 eight-byte (or four-byte, in `index`) elements (wasm loads and stores need no alignment).
+impl Lanes4d for Simd128 {
+    common_f64_lanes!();
+
+    #[inline(always)]
+    fn select(self, m: D2, a: D2, b: D2) -> D2 {
+        unsafe { D2(v128_bitselect(a.0, b.0, m.0), v128_bitselect(a.1, b.1, m.1)) }
+    }
+}
+
+// SAFETY: as for `Simd128`, with relaxed SIMD enabled for the whole build as well.
+#[cfg(target_feature = "relaxed-simd")]
+impl Lanes4d for Relaxed {
+    common_f64_lanes!();
+
+    #[inline(always)]
+    fn select(self, m: D2, a: D2, b: D2) -> D2 {
+        unsafe {
+            D2(
+                i64x2_relaxed_laneselect(a.0, b.0, m.0),
+                i64x2_relaxed_laneselect(a.1, b.1, m.1),
             )
         }
     }

@@ -248,6 +248,8 @@ def registry(work: Path) -> Path:
         dst.mkdir(parents=True)
         shutil.copyfile(PKT_BUNDLE, dst / PKT_BUNDLE.name)
         if companion:
+            # a registry may keep a run's KinOpt and TFOpt bundles beside it: the gather leaves them out
+            # (test_gather.py, test_gather_writes_no_companion_tables)
             shutil.copyfile(KINOPT_BUNDLE, dst / KINOPT_BUNDLE.name)
             shutil.copyfile(TFOPT_BUNDLE, dst / TFOPT_BUNDLE.name)
         (dst / "run_spec.toml").write_text(f'# invented run spec for the atlas tests\n[run]\nid = "{run_id}"\n'

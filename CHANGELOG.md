@@ -6,17 +6,54 @@ All notable changes to this project are documented here.
 
 ### Added
 
-- The site at <https://bibymaths.github.io/chronosptm/atlas/> shows the invented snapshot `atlas-2026-12-25`
+- The site at <https://bibymaths.github.io/chronosptm/atlas/> shows the invented snapshot `atlas-2026-12-26`
   (`atlas/RELEASE`), built from `atlas/tests/invented.py`: every study, value and record in it is invented.
 - A gather configuration takes `invented = true`; `atlas.json` then has `"invented": true`, and the site says so on
   every page and in every export, and the release's notes, `CITATION.cff` and `zenodo.json` say so first.
 - `atlas/tests/invented.py OUT [atlas-YYYY-MM-DD]` takes the snapshot's name.
+- The atlas's Model Explorer (`#/model/<run_id>`): a run's fitted model simulated in the browser by sbmlsim-core
+  0.106.0, each value labelled so. It has:
+  - knobs: experiments (inhibit, knock out, knock down, remove an interaction, withdraw a stimulus), the run's
+    parameters, and Preset D5; Changes lists them, with resets;
+  - the dose response of an inhibition or a knockdown, and its Δ view (each dose as change from as fitted);
+  - fold change, with log2 fold change as an option, for the curves, the network band and the CSV;
+  - "Show where the dynamics change": change points of every curve, found by cpdust;
+  - Similar: off | top k, the curves nearest a card's, from the snapshot's similarity index;
+  - the distance to measured of each model (`runs/distances.json`), and of your change, computed in the browser;
+  - the Model card and Data sources drawers;
+  - the run's published `model.xml`, PEtab and engine files, with links that open them in sbml4humans and petab.de;
+  - a network band, curves and a knobs panel that each hide and resize.
+- Zen mode in the Model Explorer (the Zen mode button, or `zen=1`): the model's network alone, in Orbit, the orbital
+  view of livegraph 1.0.0 (MIT, Copyright (c) 2026 Aditya Mishra), vendored with its licence and patched for the
+  atlas (`atlas/web/src/vendor/livegraph/CHANGES.md`), always dark, with the Explorer's knobs beside it. Each node is
+  drawn in three layers against its own as-fitted peak, "ring: as fitted · fill: your change · dashed: measured", the
+  fill capped at 1.5×; livegraph's own time bar, node labels and node card; its layout is atlas-core's force-layout
+  kernel, in a worker.
+- Zen's Flow (livegraph's Orbit | Flow switch, `zen=flow`): the entropy production rate σ, "σ, opposite reactions
+  paired (computed by the atlas)", of your change (as fitted when nothing is changed), from the engine's reaction
+  rates by atlas-core's σ kernels, or as fitted from `engine/sigma.json` where the model does not run here. Dots
+  around each node follow its σ term (none where it is missing), the heartbeat total σ, and σ(t) with its readout
+  ("σ = …", "σ ≥ …" for a lower bound, "missing") sits at the top right; a node's card gives its σ term.
+- The atlas's Slate (light) and Midnight (dark) themes.
+- The atlas's Home and Study pages, rebuilt: Home's one search over studies, models and entities, the snapshot's
+  studies and how to cite it; a study's design, its models with their distance to measured, and the entities it
+  measured.
 
 ### Changed
 
 - The docs workflow no longer runs when a release is published: the `github-pages` environment takes deployments
   from `main` only, so that run could not deploy. An atlas release is deployed by naming it in `atlas/RELEASE`.
 - A failed atlas site job uploads its Playwright traces (`playwright-<browser>`).
+
+### Removed
+
+- The atlas's pages About, Files, Network, Protein, Regulator, Run, Similar, Site, Source and Sql: the site now has
+  three, Home, Study and the Model Explorer.
+- DuckDB-WASM and the read-only SQL page.
+- The KinOpt and TFOpt companions: they are no longer gathered into a snapshot.
+- The in-browser ptmcurve module.
+- The Living network style.
+- Phone layouts: the site is built for windows 1024 px and wider.
 
 ### Fixed
 

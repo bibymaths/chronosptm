@@ -11,13 +11,14 @@ import io
 import json
 import re
 import shutil
+import sys
 import tomllib
 import zipfile
 from collections import defaultdict
 from pathlib import Path
 
-from atlas.build.common import (GatherError, Record, check_sha256, clean, sha256_bytes, sha256_file, shorten_home,
-                                to_minutes, write_json, write_parquet)
+from atlas.build.common import (GatherError, Record, bundle_root, check_sha256, clean, sha256_bytes, sha256_file,
+                                shorten_home, to_minutes, write_json, write_parquet)
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "atlas" / "sources.toml"
@@ -297,16 +298,60 @@ def gather_network(entries: list[dict], out: Path, rec: Record) -> dict:
 
 
 # ------------------------------------------------------------------ runs (phoskintime-models)
+def _model_file(name: str) -> bool:
+    """Is this bundle member one of the fitted model's files the atlas publishes on its own?"""
+    return name == "provenance/model/model.xml" or (name.startswith(("petab/v1/", "petab/v2/"))
+                                                    and not name.endswith("/"))
+
+
+def _unsafe(member: str) -> bool:
+    """A member name that could be written outside the run's folder."""
+    parts = member.removesuffix("/").split("/")
+    return "\\" in member or ".." in parts or "" in parts
+
+
+def _engine(bundle: Path, dst: Path, run_id: str, joinable: dict[tuple, str], rec: Record,
+            warned: set[str]) -> str | None:
+    """The run's engine/ folder (atlas/build/engine.py): its path, or None when the bundle has no fitted SBML or the
+    atlas could not describe its model. Neither, nor a model sbmlsim-core cannot compile, fails the gather."""
+    from atlas.build import engine
+
+    def entity(kind: str, protein: str, psite: str | None) -> str | None:
+        site = PSITE.match(psite or "") if kind == "ptm_site" else None
+        if kind == "ptm_site" and site is None:
+            return None
+        return joinable.get((kind, protein, site[1] if site else None, int(site[2]) if site else None))
+
+    def warn(message: str) -> None:
+        if message not in warned:  # once per gather, not once per run
+            warned.add(message)
+            print(f"warning: {message}", file=sys.stderr)
+
+    try:
+        built = engine.build(bundle, dst / "engine", entity=entity, warn=warn)
+    except Exception as error:  # noqa: BLE001 -- the engine adds to a run; it never keeps one off the site
+        shutil.rmtree(dst / "engine", ignore_errors=True)
+        rec.join_failed("runs", f"{run_id}: engine", shorten_home(f"no engine model: {error}").splitlines()[0][:300])
+        return None
+    return None if built is None else f"runs/{run_id}/engine"
+
+
+def _model_entities(knobs: Path) -> list[str]:
+    """The ids of the genes and kinases of a run's model (its engine/knobs.json), sorted, each once: the Explorer's own
+    entities. Empty without knobs.json (a run with no engine)."""
+    if not knobs.is_file():
+        return []
+    k = json.loads(knobs.read_text())
+    return sorted({x["id"] for x in [*k.get("genes", []), *k.get("kinases", [])] if x.get("id")})
+
+
 def _bundle_tables(zip_path: Path) -> tuple[dict, dict[str, bytes], list[str]]:
     with zipfile.ZipFile(zip_path) as z:
         names = z.namelist()
-        roots = sorted((n for n in names if n.endswith("manifest.json") and n.count("/") <= 1), key=len)
-        if not roots:
-            raise GatherError(f"{zip_path.name}: no manifest.json at the top or one folder deep")
-        base = roots[0][: -len("manifest.json")]
-        manifest = json.loads(z.read(roots[0]))
-        want = {"tables/trajectories.parquet"}
-        tables = {n[len(base):]: z.read(n) for n in names if n[len(base):] in want}
+        base = bundle_root(names, zip_path.name)
+        manifest = json.loads(z.read(base + "manifest.json"))
+        tables = {n[len(base):]: z.read(n) for n in names if n.startswith(base)
+                  and (n[len(base):] == "tables/trajectories.parquet" or _model_file(n[len(base):]))}
         return manifest, tables, [n[len(base):] for n in names]
 
 
@@ -318,9 +363,7 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
     if root is None or not (root / "models").is_dir():
         write_json(out / "runs" / "runs.json", {"runs": [], "note": empty_note})
         _write_trajectories(out, [])
-        _write_contributions(out, [])
-        _write_tfopt(out, [], [])
-        return {"runs": [], "trajectories": [], "contributions": [], "counts": {"runs": 0}, "note": empty_note}
+        return {"runs": [], "trajectories": [], "times": [], "counts": {"runs": 0}, "note": empty_note}
     import importlib.metadata as metadata
 
     from pktmodels import licence as L
@@ -333,7 +376,9 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
     public = {s["study_key"] for s in export["tables"]["studies"]}
     joinable = _study_entities(export)
     embed = int(cfg.get("embed_bytes", EMBED_BYTES))
-    accepted, trajectories, contributions, tfopt_weights, tfopt_contributions = [], [], [], [], []
+    warned: set[str] = set()
+    accepted, trajectories = [], []
+    times: list = []  # the stored time of each trajectory row, in its run's unit (trajectories hold minutes)
     for card_path in sorted((root / R.PLACES["public"]).glob("*/*/RUN_CARD.json")):
         folder = card_path.parent
         card = json.loads(card_path.read_text())
@@ -363,6 +408,13 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
             continue
         bundle_path = folder / card["bundle"]["file"]
         check_sha256(bundle_path, card["bundle"]["sha256"], f"bundle of run {run_id}")
+        with zipfile.ZipFile(bundle_path) as z:
+            unsafe = sum(_unsafe(n) for n in z.namelist())
+        if unsafe:
+            # counted, not quoted: a member name may hold a user name or a local path
+            rec.join_failed("runs", run_id, f"the bundle is refused: {unsafe} of its member names have '..' or an "
+                                            f"absolute path")
+            continue
         dst = out / "runs" / run_id
         dst.mkdir(parents=True)
         for name in ("RUN_CARD.json", "run_spec.toml", card["mechanism"]["file"], R.DATA_LICENCE):
@@ -374,20 +426,19 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
         if embedded:
             shutil.copyfile(bundle_path, dst / bundle_path.name)
         manifest, tables, names = _bundle_tables(bundle_path)
+        published = {}
+        for name, data in tables.items():
+            if _model_file(name):
+                published[name] = "model.xml" if name == "provenance/model/model.xml" else name
+                (dst / published[name]).parent.mkdir(parents=True, exist_ok=True)
+                (dst / published[name]).write_bytes(data)
+        model_paths = {field: f"runs/{run_id}/{published[name]}" if name in published else None
+                       for field, name in (("model", "provenance/model/model.xml"),
+                                           ("petab_v1", "petab/v1/problem.yaml"),
+                                           ("petab_v2", "petab/v2/problem.yaml"))}
+        model_paths["engine"] = _engine(bundle_path, dst, run_id, joinable.get(key, {}), rec, warned)
         sbml = sorted(n for n in names if n.endswith(".xml") and (n.startswith("petab/") or "model" in n))
-        companions = sorted(p.name for p in folder.iterdir() if p.name.endswith((".kinopt.zip", ".tfopt.zip")))
-        for name in companions:
-            if (folder / name).stat().st_size <= embed:
-                shutil.copyfile(folder / name, dst / name)
-        site_ids = {e for (kind, *_), e in joinable.get(key, {}).items() if kind == "ptm_site"}
-        transcripts = {acc: e for (kind, acc, _, _), e in joinable.get(key, {}).items() if kind == "transcript"}
-        for name in companions:
-            if name.endswith(".kinopt.zip"):
-                contributions.extend(_kinopt_contributions(folder / name, run_id, key, site_ids, rec))
-            elif name.endswith(".tfopt.zip"):
-                weights, tf_contributions = _tfopt_tables(folder / name, run_id, key, transcripts, rec)
-                tfopt_weights.extend(weights)
-                tfopt_contributions.extend(tf_contributions)
+        # a run's KinOpt and TFOpt bundles (.kinopt.zip, .tfopt.zip), if its folder keeps them, are not gathered
         units = {c["name"]: c.get("unit") for f in manifest.get("files", []) if f.get("table") == "trajectories"
                  for c in f.get("columns", [])}
         unmatched = set()
@@ -417,6 +468,7 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
                 if marker not in seen:
                     seen.add(marker)
                     trajectories.append(row)
+                    times.append(r["time"])
         for state in sorted(unmatched):
             rec.join_failed("runs", f"{run_id}: {state}", f"no single canonical entity of study {key} in the public "
                                                           "export has this accession, residue and position")
@@ -428,9 +480,11 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
                        "url": None if embedded else sources["phoskintime_models"]["download"].format(path=relative)},
             "mechanism": {"file": card["mechanism"]["file"], "sha256": card["mechanism"]["sha256"],
                           "path": f"runs/{run_id}/{card['mechanism']['file']}"},
-            "sbml": [{"inside_bundle": n} for n in sbml], "companions": companions,
+            "sbml": [{"inside_bundle": n} for n in sbml], **model_paths,
             "licence": {k: lic.get(k) for k in ("license", "doi", "attribution", "redistribute_data")},
-            "entities": sorted(entities), "layers": manifest.get("layers"), "producer": manifest.get("producer"),
+            "entities": sorted(entities),
+            "model_entities": _model_entities(dst / "engine" / "knobs.json") if model_paths["engine"] else [],
+            "layers": manifest.get("layers"), "producer": manifest.get("producer"),
             "data_ref": {k: (card.get("data_ref") or {}).get(k) for k in (
                 "records_sha256", "api_version", "n_records", "source", "via", "time_unit", "value_type")}}))
         rec.licences.append({"scope": "run", "key": run_id, "license": lic.get("license"), "doi": lic.get("doi"),
@@ -442,109 +496,8 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
     note = None if accepted else empty_note
     write_json(out / "runs" / "runs.json", {"runs": accepted, "note": note})
     _write_trajectories(out, trajectories)
-    _write_contributions(out, contributions)
-    _write_tfopt(out, tfopt_weights, tfopt_contributions)
-    return {"runs": accepted, "trajectories": trajectories, "contributions": contributions,
-            "counts": {"runs": len(accepted), "trajectories": len(trajectories),
-                       "kinopt_contributions": len(contributions), "tfopt_weights": len(tfopt_weights),
-                       "tfopt_contributions": len(tfopt_contributions)}, "note": note}
-
-
-def _kinopt_contributions(path: Path, run_id: str, study_key: str, site_ids: set, rec: Record) -> list[dict]:
-    """KinOpt's own contributions table (kinase x site x time), joined on the canonical site ids of the study."""
-    import pyarrow.parquet as pq
-
-    with zipfile.ZipFile(path) as z:
-        names = z.namelist()
-        top = sorted((n for n in names if n.endswith("manifest.json") and n.count("/") <= 1), key=len)[0]
-        base = top[: -len("manifest.json")]
-        manifest = json.loads(z.read(top))
-        if base + "tables/contributions.parquet" not in names:
-            rec.join_failed("runs", f"{run_id}: {path.name}", "the KinOpt bundle has no contributions table")
-            return []
-        rows = pq.read_table(io.BytesIO(z.read(base + "tables/contributions.parquet"))).to_pylist()
-    unit = (manifest.get("config") or {}).get("time_unit")
-    if unit is None:
-        rec.join_failed("runs", f"{run_id}: {path.name}", "the KinOpt bundle states no time unit: its contributions "
-                                                          "keep their times with the unit null, and are not in minutes")
-    out, missing = [], set()
-    for r in rows:
-        joined = r["site_id"] in site_ids
-        if not joined:
-            missing.add(r["site_id"])
-        out.append({"run_id": run_id, "study_key": study_key, "bundle": path.name,
-                    "bundle_id": manifest.get("bundle_id"), "site_id": r["site_id"],
-                    "entity_id": r["site_id"] if joined else None, "kinase_id": r.get("kinase_id") or r["kinase"],
-                    "kinase_gene": r.get("kinase_gene"), "time": r["time"], "time_unit": unit,
-                    "time_min": to_minutes(r["time"], unit) if unit else None, "contribution": r["contribution"]})
-    for site in sorted(missing):
-        rec.join_failed("runs", f"{run_id}: {path.name}: {site}", f"a KinOpt site that study {study_key} does not "
-                                                                  "hold in the public export (kept, entity_id null)")
-    return out
-
-
-def _tfopt_tables(path: Path, run_id: str, study_key: str, transcripts: dict[str, str],
-                  rec: Record) -> tuple[list[dict], list[dict]]:
-    """TFOpt's own edge weights (alpha, TF -> mRNA) and contributions, joined on the study's transcripts."""
-    import pyarrow.parquet as pq
-
-    with zipfile.ZipFile(path) as z:
-        names = z.namelist()
-        top = sorted((n for n in names if n.endswith("manifest.json") and n.count("/") <= 1), key=len)[0]
-        base = top[: -len("manifest.json")]
-        manifest = json.loads(z.read(top))
-        tables = {t: pq.read_table(io.BytesIO(z.read(base + f"tables/{t}.parquet"))).to_pylist()
-                  for t in ("edge_weights", "contributions") if base + f"tables/{t}.parquet" in names}
-    unit = (manifest.get("config") or {}).get("time_unit")
-    common = {"run_id": run_id, "study_key": study_key, "bundle": path.name, "bundle_id": manifest.get("bundle_id")}
-    weights, contributions, missing = [], [], set()
-    genes = {}
-    for r in tables.get("edge_weights", []):
-        target = r.get("target_id") or r["mrna"]
-        genes[(r["tf"], r["mrna"])] = (r.get("tf_gene"), r.get("target_gene"))
-        if target not in transcripts:
-            missing.add(target)
-        weights.append({**common, "tf_id": r.get("source_id") or r["tf"], "tf_gene": r.get("tf_gene"),
-                        "target_id": target, "target_gene": r.get("target_gene"), "entity_id": transcripts.get(target),
-                        "alpha": r["alpha"]})
-    for r in tables.get("contributions", []):
-        if r["mrna"] not in transcripts:
-            missing.add(r["mrna"])
-        contributions.append({**common, "tf_id": r["tf"], "tf_gene": genes.get((r["tf"], r["mrna"]), (None,))[0],
-                              "target_id": r["mrna"], "entity_id": transcripts.get(r["mrna"]), "time": r["time"],
-                              "time_unit": unit, "time_min": to_minutes(r["time"], unit) if unit else None,
-                              "contribution": r["contribution"]})
-    for target in sorted(missing):
-        rec.join_failed("runs", f"{run_id}: {path.name}: {target}",
-                        f"a TFOpt target mRNA that study {study_key} does not hold as a transcript "
-                        "(kept, entity_id null)")
-    if unit is None and contributions:
-        rec.join_failed("runs", f"{run_id}: {path.name}", "the TFOpt bundle states no time unit: its contributions "
-                                                          "keep their times with the unit null, and are not in minutes")
-    return weights, contributions
-
-
-def _write_contributions(out: Path, rows: list[dict]) -> None:
-    import pyarrow as pa
-
-    t, f = pa.string(), pa.float64()
-    write_parquet(out / "runs" / "kinopt_contributions.parquet", rows, pa.schema([
-        ("run_id", t), ("study_key", t), ("bundle", t), ("bundle_id", t), ("site_id", t), ("entity_id", t),
-        ("kinase_id", t), ("kinase_gene", t), ("time", f), ("time_unit", t), ("time_min", f), ("contribution", f)]),
-        ["entity_id", "site_id", "run_id", "kinase_id", "time"])
-
-
-def _write_tfopt(out: Path, weights: list[dict], contributions: list[dict]) -> None:
-    import pyarrow as pa
-
-    t, f = pa.string(), pa.float64()
-    head = [("run_id", t), ("study_key", t), ("bundle", t), ("bundle_id", t), ("tf_id", t), ("tf_gene", t)]
-    write_parquet(out / "runs" / "tfopt_weights.parquet", weights, pa.schema(
-        [*head, ("target_id", t), ("target_gene", t), ("entity_id", t), ("alpha", f)]),
-        ["entity_id", "target_id", "run_id", "tf_id"])
-    write_parquet(out / "runs" / "tfopt_contributions.parquet", contributions, pa.schema(
-        [*head, ("target_id", t), ("entity_id", t), ("time", f), ("time_unit", t), ("time_min", f),
-         ("contribution", f)]), ["entity_id", "target_id", "run_id", "tf_id", "time"])
+    return {"runs": accepted, "trajectories": trajectories, "times": times,
+            "counts": {"runs": len(accepted), "trajectories": len(trajectories)}, "note": note}
 
 
 def _write_trajectories(out: Path, rows: list[dict]) -> None:
@@ -702,6 +655,63 @@ def similarity_input(export: dict, derived: dict, runs: dict, rec: Record) -> li
     return sorted(curves, key=lambda c: c["id"])
 
 
+# ------------------------------------------------------------------ change-point input
+def changepoints_input(out: Path, runs: dict) -> dict:
+    """runs/changepoints-input.json (atlas/FORMAT.md): for every run with engine/knobs.json, the stored trajectory of
+    each of its species per scenario (sample "best", no condition), in the run's time unit. A null value stays null."""
+    from atlas.build.engine import selection
+
+    stored: dict[tuple, dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    for t, time in zip(runs["trajectories"], runs["times"], strict=True):
+        if t["sample_id"] == "best" and t["condition"] is None:
+            state = selection(t["layer"], t["role"], t["protein"], t["psite"])
+            stored[t["run_id"], state][t["scenario"]].append((time, t["value_pred"]))
+    listed = []
+    for run in runs["runs"]:
+        path = out / "runs" / run["run_id"] / "engine" / "knobs.json"
+        if not path.is_file():
+            continue
+        knobs = json.loads(path.read_text())
+        series = []
+        for species in knobs["species"]:
+            for scenario, points in sorted(stored.get((run["run_id"], species["sbml_id"]), {}).items()):
+                points.sort(key=lambda p: p[0])
+                series.append({"sbml_id": species["sbml_id"], "entity_id": species["entity_id"], "scenario": scenario,
+                               "times": [p[0] for p in points], "values": [p[1] for p in points]})
+        listed.append({"run_id": run["run_id"], "time_unit": knobs["time_unit"], "series": series})
+    return {"format": "chronosptm-atlas-changepoints-input/1", "runs": listed}
+
+
+# ------------------------------------------------------------------ distance-to-measured input
+def distances_input(measurements: list[dict], studies: list[dict], runs: list[dict], trajectories: list[dict]) -> dict:
+    """runs/distances-input.json (atlas/FORMAT.md): for every run, its study's measured values paired with the run's
+    stored fitted values by the rules of the site's residuals (atlas/build/residuals.py), per entity the run holds,
+    and what was left out with its reason; atlas-build sums the squares. The rows are those the site reads, in the
+    order it reads them (export/measurements.parquet, runs/trajectories.parquet)."""
+    from atlas.build.residuals import baselines_of, pair
+
+    study_baseline: dict = {}
+    for s in studies:
+        study_baseline.setdefault(s["study_key"], s.get("baseline_time"))
+    by_run: dict[str, list] = defaultdict(list)
+    for t in trajectories:
+        by_run[t["run_id"]].append(t)
+
+    def counts(c: dict) -> list[dict]:
+        return [{"reason": r, "count": n} for r, n in sorted(c.items())]
+
+    listed = []
+    for run in runs:
+        p = pair(run["run_id"], run["study_key"], measurements, by_run.get(run["run_id"], []),
+                 baselines_of(run, study_baseline.get(run["study_key"])))
+        entities = [{"entity_id": entity, "entity_kind": kind, "times": e.times, "measured": e.measured,
+                     "model": e.model, "left_out": counts(e.left_out)}
+                    for (entity, kind), e in sorted(p.entities.items()) if (entity, kind) in p.held]
+        listed.append({"run_id": run["run_id"], "study_key": run["study_key"], "left_out": counts(p.left_out),
+                       "entities": entities})
+    return {"format": "chronosptm-atlas-distances-input/1", "runs": listed}
+
+
 # ------------------------------------------------------------------ the whole gather
 def gather(config_path: Path) -> Path:
     with open(config_path, "rb") as handle:
@@ -741,6 +751,10 @@ def gather(config_path: Path) -> Path:
     write_json(partial / "search.json", {"entries": build_search(export, derived, network, runs)})
     write_json(partial / "similarity" / "input.json", {"format": "chronosptm-atlas-similarity-input/1",
                                                        "curves": similarity_input(export, derived, runs, rec)})
+    write_json(partial / "runs" / "changepoints-input.json", changepoints_input(partial, runs))
+    write_json(partial / "runs" / "distances-input.json", distances_input(
+        export["tables"]["measurements"], export["tables"]["studies"], runs["runs"],
+        _rows(partial / "runs" / "trajectories.parquet")))
     import importlib.metadata as metadata
 
     used = {name: {k: v for k, v in s.items() if k in ("version", "tag", "commit", "repository", "what")}

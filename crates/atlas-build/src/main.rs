@@ -1,23 +1,42 @@
-//! `atlas-build precompute SNAPSHOT` and `atlas-build bench SNAPSHOT`; see `--help`.
+//! `atlas-build precompute SNAPSHOT`, `atlas-build bench SNAPSHOT`, `atlas-build bench changepoints`,
+//! `atlas-build bench force` and `atlas-build bench sigma`; see `--help`.
 
-use atlas_build::bench::{bench, BenchOptions};
+use atlas_build::bench::{
+    bench, bench_changepoints, bench_force, bench_sigma, BenchOptions, ChangepointOptions,
+    ForceOptions, SigmaOptions,
+};
 use atlas_build::precompute::{precompute, Options};
+use atlas_core::changepoint::Penalty;
 use atlas_core::Isa;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 const HELP: &str = "\
-atlas-build: the similarity files of a ChronosPTM atlas snapshot (atlas/FORMAT.md, similarity/)
+atlas-build: the files a ChronosPTM atlas snapshot precomputes (atlas/FORMAT.md)
 
 usage:
   atlas-build precompute SNAPSHOT [--resolution 64] [--grid 32] [--k 20] [--min-overlap 0.5]
                                   [--threads N] [--isa auto|scalar|avx2|neon]
       reads SNAPSHOT/similarity/input.json and writes index.json, rows-NNNN.f32, topk.i32
-      and topk.f32 next to it
+      and topk.f32 next to it; then, if there is SNAPSHOT/runs/changepoints-input.json, writes
+      each run's engine/changepoints.json; if there is SNAPSHOT/runs/distances-input.json,
+      writes SNAPSHOT/runs/distances.json; and for every run whose engine/ has fluxes.json,
+      writes its engine/sigma.json
   atlas-build bench SNAPSHOT [--isa auto|scalar|avx2|neon] [--queries 64] [--resolution 64]
                              [--grid 32] [--min-overlap 0.5] [--frechet MINUTES]
       times the distance kernel (and Frechet with --frechet) on one thread per instruction
       set (every available one unless --isa is given) and prints one JSON line each
+  atlas-build bench changepoints [--isa auto|scalar|avx2|neon] [--series 64]
+                                 [--lengths 241,1000,10000] [--penalty mbic|bic]
+      times the change-point detector (detect_batch; and the solvers op and pelt up to
+      1000 points) on invented series, one thread per instruction set, one JSON line each
+  atlas-build bench force [--isa auto|scalar|avx2|neon] [--nodes 1500] [--iterations N]
+      times the force layout of Zen mode on an invented graph (livegraph's iterations for
+      its size unless --iterations is given), one thread per instruction set, one JSON
+      line each
+  atlas-build bench sigma [--isa auto|scalar|avx2|neon] [--pairs 64] [--times 1000]
+      times the sigma kernels (sigma_terms, sigma_total) on invented fluxes near equilibrium
+      and far from it, one thread per instruction set, one JSON line each
   atlas-build --version
 ";
 
@@ -36,9 +55,13 @@ fn isa_of(v: &str) -> Result<Option<Isa>, String> {
     }
 }
 
-/// `(snapshot, [(flag, value)])` from `SNAPSHOT --flag value --flag=value ...`.
-fn split(args: &[String], flags: &[&str]) -> Result<(PathBuf, Vec<(String, String)>), String> {
-    let mut snapshot = None;
+/// `(flag, value)` pairs, in the order given.
+type Flags = Vec<(String, String)>;
+
+/// `([argument], [(flag, value)])` from `ARGUMENT... --flag value --flag=value ...`, with at most `most` arguments
+/// that are not flags.
+fn arguments(args: &[String], flags: &[&str], most: usize) -> Result<(Vec<String>, Flags), String> {
+    let mut plain = Vec::new();
     let mut out = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -54,13 +77,20 @@ fn split(args: &[String], flags: &[&str]) -> Result<(PathBuf, Vec<(String, Strin
                 return Err(format!("unknown option --{name}"));
             }
             out.push((name, value));
-        } else if snapshot.is_none() {
-            snapshot = Some(PathBuf::from(a));
+        } else if plain.len() < most {
+            plain.push(a.clone());
         } else {
             return Err(format!("unexpected argument {a:?}"));
         }
     }
-    Ok((snapshot.ok_or("missing SNAPSHOT")?, out))
+    Ok((plain, out))
+}
+
+/// `(snapshot, [(flag, value)])` from `SNAPSHOT --flag value --flag=value ...`.
+fn split(args: &[String], flags: &[&str]) -> Result<(PathBuf, Flags), String> {
+    let (plain, out) = arguments(args, flags, 1)?;
+    let snapshot = plain.into_iter().next().ok_or("missing SNAPSHOT")?;
+    Ok((PathBuf::from(snapshot), out))
 }
 
 fn run(args: &[String]) -> Result<(), String> {
@@ -93,6 +123,75 @@ fn run(args: &[String]) -> Result<(), String> {
                 s.isa.name(),
                 s.seconds
             );
+            Ok(())
+        }
+        Some("bench") if args.get(1).map(String::as_str) == Some("changepoints") => {
+            let (_, kv) = arguments(&args[2..], &["isa", "series", "lengths", "penalty"], 0)?;
+            let mut o = ChangepointOptions::default();
+            for (k, v) in kv {
+                match k.as_str() {
+                    "isa" => o.isa = isa_of(&v)?,
+                    "series" => o.series = parse(&k, &v)?,
+                    "lengths" => {
+                        o.lengths = v
+                            .split(',')
+                            .map(|x| parse(&k, x.trim()))
+                            .collect::<Result<_, _>>()?
+                    }
+                    "penalty" => {
+                        o.penalty = match v.as_str() {
+                            "mbic" => Penalty::Mbic,
+                            "bic" => Penalty::Bic,
+                            _ => return Err(format!("--penalty {v:?}: expected mbic or bic")),
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            for line in bench_changepoints(&o).map_err(|e| e.to_string())? {
+                println!(
+                    "{}",
+                    serde_json::to_string(&line).map_err(|e| e.to_string())?
+                );
+            }
+            Ok(())
+        }
+        Some("bench") if args.get(1).map(String::as_str) == Some("force") => {
+            let (_, kv) = arguments(&args[2..], &["isa", "nodes", "iterations"], 0)?;
+            let mut o = ForceOptions::default();
+            for (k, v) in kv {
+                match k.as_str() {
+                    "isa" => o.isa = isa_of(&v)?,
+                    "nodes" => o.nodes = parse(&k, &v)?,
+                    "iterations" => o.iterations = Some(parse(&k, &v)?),
+                    _ => unreachable!(),
+                }
+            }
+            for line in bench_force(&o).map_err(|e| e.to_string())? {
+                println!(
+                    "{}",
+                    serde_json::to_string(&line).map_err(|e| e.to_string())?
+                );
+            }
+            Ok(())
+        }
+        Some("bench") if args.get(1).map(String::as_str) == Some("sigma") => {
+            let (_, kv) = arguments(&args[2..], &["isa", "pairs", "times"], 0)?;
+            let mut o = SigmaOptions::default();
+            for (k, v) in kv {
+                match k.as_str() {
+                    "isa" => o.isa = isa_of(&v)?,
+                    "pairs" => o.pairs = parse(&k, &v)?,
+                    "times" => o.times = parse(&k, &v)?,
+                    _ => unreachable!(),
+                }
+            }
+            for line in bench_sigma(&o).map_err(|e| e.to_string())? {
+                println!(
+                    "{}",
+                    serde_json::to_string(&line).map_err(|e| e.to_string())?
+                );
+            }
             Ok(())
         }
         Some("bench") => {

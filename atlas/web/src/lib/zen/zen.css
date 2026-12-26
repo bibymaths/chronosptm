@@ -1,0 +1,93 @@
+/* Zen mode (Zen.svelte): always dark, in livegraph's midnight look whatever the site's theme (Slate or Midnight).
+   livegraph's midnight variables (vendor/livegraph/viewer.css, `.lg[data-theme=midnight]`) are declared again under
+   the Zen root, so its glass panels and its colours hold outside the viewer too; the atlas's tokens are mapped to them,
+   so the header and the reused knob components (which draw with the tokens only) take its palette. The --pkv-*
+   tokens resolve where they are declared (:root), so they are declared again here. Everything is under .zen: the
+   Explorer is never touched. This file and viewer.css are the only places Zen's colours are written. */
+.zen {
+  --card: #0a0f15; --card2: #0d141c; --line: #16202b; --line2: #223040; --t1: #e6eef4; --t2: #a3b1be; --t3: #74838f;
+  --accent: #1aa3d6; --up: #ff8a4c; --down: #4aa8ff; --nodefill: #0b141c;
+  --bg: radial-gradient(ellipse at 50% 45%, #0a1723 0%, #05070b 72%);
+  --lg-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --atlas-bg: var(--card); --atlas-surface: var(--card); --atlas-surface-2: var(--card2);
+  --atlas-border: var(--line); --atlas-border-strong: var(--line2);
+  --atlas-ink: var(--t1); --atlas-ink-2: var(--t2); --atlas-ink-3: var(--t3);
+  --atlas-accent: var(--accent); --atlas-accent-ink: var(--card); --atlas-accent-soft: color-mix(in srgb, var(--accent) 16%, var(--card));
+  --atlas-change: var(--up); --atlas-change-soft: color-mix(in srgb, var(--up) 16%, var(--card));
+  --atlas-up: var(--up); --atlas-down: var(--down); --atlas-net-bg: var(--card); --atlas-glyph: var(--t1);
+  --atlas-level-1: var(--accent); --atlas-level-2: color-mix(in srgb, var(--accent) 55%, var(--t1)); --atlas-ring: var(--accent);
+  --atlas-halo-up: var(--up); --atlas-halo-down: var(--down); --atlas-grid: var(--line);
+  --atlas-scrim: color-mix(in srgb, var(--card) 60%, transparent);
+
+  --pkv-bg: var(--atlas-bg); --pkv-surface: var(--atlas-surface); --pkv-surface-2: var(--atlas-surface-2);
+  --pkv-border: var(--atlas-border); --pkv-border-strong: var(--atlas-border-strong);
+  --pkv-ink: var(--atlas-ink); --pkv-ink-2: var(--atlas-ink-2); --pkv-ink-3: var(--atlas-ink-3);
+  --pkv-accent: var(--atlas-accent); --pkv-accent-ink: var(--atlas-accent-ink); --pkv-accent-soft: var(--atlas-accent-soft);
+  --pkv-focus: var(--accent);
+  --pkv-warn-bg: color-mix(in srgb, var(--up) 14%, var(--card)); --pkv-warn-border: var(--up); --pkv-warn-ink: var(--t1);
+  --pkv-shadow: none; --pkv-shadow-pop: 0 12px 32px color-mix(in srgb, var(--card) 70%, transparent);
+  /* livegraph's type: its stack, 14 px, 12.5 px in its panels, 12 px for small words */
+  --pkv-font: var(--lg-font);
+  --pkv-text-xs: 12px; --pkv-text-sm: 12.5px; --pkv-text-md: 13px; --pkv-text-lg: 15px;
+
+  position: relative;
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--t1);
+  font: 14px/1.5 var(--lg-font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* the viewer fills its cell, on the Zen root's ground; hidden until its first layout lands, then shown */
+.zen .zen-host > .lg { position: absolute; inset: 0; width: auto; height: auto; min-height: 0; background: transparent; }
+.zen .lg-cv { transition: opacity 0.45s ease-out; }
+.zen .zen-net[data-laid='false'] .lg-cv { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .zen .lg-cv { transition: none; } }
+/* the node card is opaque: the network's labels (drawn on the canvas) do not show through it */
+.zen .lg-card { background: var(--card); }
+/* the node card: three rows of words, one per layer */
+.zen .lg-card .val b { font-size: 15px; }
+.zen .lg-card .zrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-top: 3px; }
+.zen .lg-card .zkey { margin-top: 2px; }
+
+/* the header and the knobs: livegraph's glass panels (.lg-glass: translucent card, 1 px line border, 12 px radius),
+   over the Explorer's own borders and grounds. Without its 10 px blur, on them and on the viewer's own panels: a
+   browser that composites without a GPU blurs every glass panel again at each frame of the network, wherever the panel
+   is (headless Chromium, 200 nodes, a slider moving, four tests at once: a frame every 50 ms with the header's and the
+   knobs' blur alone, though they sit on the still ground where it changes no pixel; every 17 ms with none). The build's
+   CSS minifier (lightningcss) also keeps only viewer.css's prefixed blur, which WebKit alone draws: "none" for both
+   says the same in every browser. */
+.zen .lg-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.zen .zen-side > .knobs.lg-glass {
+  flex: 1; min-height: 0; overflow: hidden;
+  background: color-mix(in srgb, var(--card) 80%, transparent); border: 1px solid var(--line); border-radius: 12px;
+}
+.zen .zen-notes .note { margin: 8px 14px 0; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--card) 80%, transparent); color: var(--t2); }
+.zen .zen-notes .note.warn { background: var(--atlas-change-soft); color: var(--t1); }
+
+/* buttons: livegraph's tool buttons (no ground, its second ink, a card2 hover), at the specificity of the rules they
+   follow (atlas.css, vendor/pkv/app.css), which this file comes after */
+:where(.zen-head, .zen-side, .zen-notes) button { border: 0; background: none; color: var(--t2); border-radius: 8px; font-weight: 400; box-shadow: none; }
+:where(.zen-head, .zen-side, .zen-notes) button:hover { background: var(--card2); color: var(--t1); box-shadow: none; }
+:where(.zen-head, .zen-side, .zen-notes) button.ghost { background: none; color: var(--t2); }
+:where(.zen-head, .zen-side, .zen-notes) button.primary,
+:where(.zen-head, .zen-side, .zen-notes) button[aria-pressed='true'] { background: var(--card2); color: var(--t1); box-shadow: 0 0 0 1px var(--line2); }
+:where(.zen-head, .zen-side, .zen-notes) button:disabled { background: none; box-shadow: none; }
+:where(.zen-head, .zen-side) select,
+:where(.zen-head, .zen-side) input[type='search'],
+:where(.zen-head, .zen-side) input[type='text'],
+:where(.zen-head, .zen-side) input[type='number'] { background: var(--card); border: 1px solid var(--line2); border-radius: 8px; color: var(--t1); }
+.zen .zen-head .zen-exit { min-height: 34px; padding: 0 12px; font-size: 13px; box-shadow: inset 0 0 0 1px var(--line2); }
+.zen .zen-head .zen-exit:hover { box-shadow: inset 0 0 0 1px var(--line2); }
+
+/* segmented controls and the knobs' tabs: livegraph's .lg-seg (an outlined track, the chosen one a card2 chip) */
+.zen .zen-side .seg { display: inline-flex; gap: 0; padding: 2px; border-radius: 8px; background: none; box-shadow: inset 0 0 0 1px var(--line2); }
+.zen .zen-side .seg > button { border: 0; background: none; color: var(--t2); padding: 0 9px; min-height: 26px; border-radius: 6px; font-size: 12px; font-weight: 400; box-shadow: none; }
+.zen .zen-side .seg > button[aria-pressed='true'], .zen .zen-side .seg > button.on { background: var(--card2); color: var(--t1); box-shadow: 0 0 0 1px var(--line2); }
+.zen .zen-side .knobs-head .tabs { display: inline-flex; flex: 1; gap: 0; margin: 0; padding: 2px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line2); }
+.zen .zen-side .knobs-head .tabs > button { flex: 1; border: 0; background: none; color: var(--t2); padding: 0 9px; min-height: 26px; border-radius: 6px; font-size: 12px; font-weight: 400; box-shadow: none; }
+.zen .zen-side .knobs-head .tabs > button.on { background: var(--card2); color: var(--t1); box-shadow: 0 0 0 1px var(--line2); }
+/* at 1024 px the toolbar and the legend share the canvas's width: both narrower, so neither runs over the other */
+@media (max-width: 1200px) { .zen .lg-tools input[type='search'] { width: 84px; } .zen .lg-left { width: 204px; } }

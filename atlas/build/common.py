@@ -19,6 +19,15 @@ class GatherError(ValueError):
     """An input is not what its source says it is (a checksum, a format or a licence): nothing is written."""
 
 
+def bundle_root(names: Iterable[str], bundle: str) -> str:
+    """The folder of a PhosKinTime bundle's members (``""`` or ``"<folder>/"``): where its manifest.json is, at the top
+    or one folder deep. ``bundle`` names the bundle in the error."""
+    roots = sorted((n for n in names if n.endswith("manifest.json") and n.count("/") <= 1), key=len)
+    if not roots:
+        raise GatherError(f"{bundle}: no manifest.json at the top or one folder deep")
+    return roots[0][: -len("manifest.json")]
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:

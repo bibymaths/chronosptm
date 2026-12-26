@@ -2,11 +2,15 @@
 // A minified bundle drops the header comments of the files it is made from, so the licence texts travel in this file:
 //   - the site's own licence (the repository's LICENSE);
 //   - the repositories COPIED.md copies or adapts from (atlas/LICENSES/<repo>.txt, verbatim at their tags), and
-//     coi-serviceworker (as quoted in alignwave's vendored copy);
+//     coi-serviceworker (as quoted in alignwave's vendored copy), and livegraph's viewer (src/vendor/livegraph);
 //   - PKV Sans (Noto Sans and Noto Sans Math, subset and renamed by phoskintime-vis): SIL Open Font License 1.1;
 //   - every npm package rollup bundled into dist/ (main build and workers), with name, version, licence and the
 //     licence files of its package in node_modules;
-//   - the WebAssembly modules in dist/wasm/: atlas-core, ptmcurve (and the Rust crates it compiles in), DuckDB-WASM;
+//   - the WebAssembly modules in dist/wasm/: atlas-core, with the code it adapts and each one's licence text, or where
+//     in the file it is (libm's log, ptmcurve's alloc and free exports, PhosKinTime's cpdust, livegraph's relayout,
+//     alignwave's lanes);
+//   - sbmlsim-core, which compiles each run's model (runs/<run_id>/engine/model.wasm) and simulates it, with its
+//     runtime's third-party notices (SUNDIALS, AMD and the rest of its runtime/THIRD_PARTY.md);
 //   - COPIED.md itself.
 // The build fails, naming the package, when a bundled package states no licence, one outside ALLOWED, or ships no
 // licence text and has none in licenses/ (NO_FILE below).
@@ -26,12 +30,7 @@ const HEADER_NOTICE: Record<string, { file: string; note: string }> = {
 }
 
 /** npm packages whose package ships no licence file: the text kept in licenses/, and where it was read */
-const NO_FILE: Record<string, { file: string; note: string }> = {
-  '@duckdb/duckdb-wasm': {
-    file: 'licenses/duckdb-wasm.LICENSE',
-    note: 'The npm package ships no licence file (its package.json states MIT). The text below is the LICENSE of the duckdb-wasm repository (https://github.com/duckdb/duckdb-wasm, branch main, read 2026-12-25).',
-  },
-}
+const NO_FILE: Record<string, { file: string; note: string }> = {}
 
 /** Can the SPDX expression be satisfied with ALLOWED licences only? AND needs both sides, OR either; WITH never. */
 export function allowedLicence(expr: string | null | undefined, allowed: readonly string[] = ALLOWED): boolean {
@@ -141,6 +140,23 @@ export function oflText(web: string): string {
   return clean(m[1])
 }
 
+/**
+ * sbmlsim-core, whose compiler made every runs/<run_id>/engine/model.wasm of the snapshot and whose runtime simulates
+ * them: its LICENSE and its runtime/THIRD_PARTY.md (SUNDIALS and AMD under BSD-3-Clause, and the rest it lists), as
+ * the npm package in node_modules carries them.
+ */
+export function sbmlsimCore(web: string): string {
+  const dir = join(web, 'node_modules/sbmlsim-core')
+  if (!existsSync(join(dir, 'package.json'))) throw new Error('node_modules/sbmlsim-core is not installed: run npm ci in atlas/web')
+  const pj = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+  let out = `${sub}\nsbmlsim-core ${pj.version} (https://github.com/matthiaskoenig/sbmlsim-core), ${pj.license}\n${sub}\n`
+  out += 'The gather compiles each run\'s model with its compiler (runs/<run_id>/engine/model.wasm and model.json of the\n'
+  out += 'snapshot; the compiled model contains no third-party code), and its runtime simulates it (engine.wasm, which\n'
+  out += 'links SUNDIALS and a port of AMD, and mathlib.wasm). Its LICENSE and runtime/THIRD_PARTY.md:\n\n'
+  out += `[LICENSE]\n${read(join(dir, 'LICENSE'))}\n\n[runtime/THIRD_PARTY.md]\n${read(join(dir, 'runtime/THIRD_PARTY.md'))}\n`
+  return out
+}
+
 /** the text of dist/THIRD_PARTY-LICENSES.txt */
 export function render(packages: BundledPackage[], web: string, version: string): string {
   const repoRoot = resolve(web, '../..')
@@ -157,10 +173,13 @@ export function render(packages: BundledPackage[], web: string, version: string)
   out += '  3. the PKV Sans font;\n  4. the npm packages bundled into the site;\n  5. the WebAssembly modules;\n  6. notes;\n  7. COPIED.md.\n\n'
   out += section('1. The chronosptm atlas site (atlas/web) and atlas-core: MIT', `${read(join(repoRoot, 'LICENSE'))}`)
   let part2 = ''
-  for (const r of ['phoskintime-vis', 'kinopt-vis', 'tfopt-vis', 'alignwave', 'ptmcurve'].filter((x) => repos.has(x))) {
+  for (const r of ['phoskintime-vis', 'alignwave'].filter((x) => repos.has(x))) {
     part2 += `${sub}\n${r} ${tags[r] ?? ''} (LICENSE at that tag, from atlas/LICENSES/${r}.txt)\n${sub}\n${read(join(repoRoot, 'atlas/LICENSES', `${r}.txt`))}\n\n`
   }
   part2 += `${sub}\ncoi-serviceworker v0.1.7 (https://github.com/gzuidhof/coi-serviceworker), adapted in sw.js from the copy vendored in\nalignwave v0.1.0 (web/public/coi-serviceworker.js), whose banner reads "Guido Zuidhof and contributors, licensed under MIT"\n${sub}\n${read(join(web, 'licenses/coi-serviceworker.LICENSE'))}\n`
+  if (repos.has('livegraph')) {
+    part2 += `\n${sub}\nlivegraph 1.0.0 by Aditya Mishra, its viewer (src/vendor/livegraph; COPIED.md names the zip), MIT\n${sub}\n${read(join(web, 'src/vendor/livegraph/LICENSE'))}\n`
+  }
   out += section('2. Code copied or adapted from other repositories', part2)
   out += section(
     '3. PKV Sans (assets of phoskintime-vis v0.6.0): SIL Open Font License 1.1',
@@ -179,24 +198,30 @@ export function render(packages: BundledPackage[], web: string, version: string)
   out += section('4. npm packages bundled into the site', part4)
   let part5 = ''
   const atlas = shipped('atlas')
-  part5 += `${sub}\natlas-core (${atlas.join(', ') || 'not shipped in this build'})\n${sub}\nBuilt from crates/atlas-core of this repository, which has no dependencies: the licence of part 1.\n\n`
-  const ptm = shipped('ptmcurve')
-  part5 += `${sub}\nptmcurve's posterior (${ptm.join(', ') || 'not shipped in this build'})\n${sub}\nBuilt from ptmcurve ${tags.ptmcurve ?? 'v0.6.0'}, crate ptmcurve-wasm (scripts/build-ptmcurve-wasm.sh): ptmcurve's licence is in part 2${repos.has('ptmcurve') ? '' : ' (below)'}.\n`
-  if (!repos.has('ptmcurve')) part5 += `\n${read(join(repoRoot, 'atlas/LICENSES/ptmcurve.txt'))}\n`
-  part5 += `\nThe Rust crates compiled into it:\n\n${read(join(web, 'licenses/ptmcurve-wasm-crates.txt'))}\n\n`
-  const duck = shipped('duckdb')
-  part5 += `${sub}\nDuckDB-WASM (${duck.join(', ') || 'not shipped in this build'})\n${sub}\n`
-  part5 += 'The files of the npm package @duckdb/duckdb-wasm, copied unchanged (the package and its licence are in part 4). The\n'
-  part5 += 'workers keep their own banner, which names js-sha256 (MIT, Chen, Yi-Cyuan 2014-2025). The modules are DuckDB compiled\n'
-  part5 += 'to WebAssembly; the LICENSE of the DuckDB repository (https://github.com/duckdb/duckdb, branch main, read 2026-12-25):\n\n'
-  part5 += `${read(join(web, 'licenses/duckdb.LICENSE'))}\n`
-  out += section('5. WebAssembly modules (dist/wasm/)', part5)
-  out += section(
-    '6. Notes',
-    'DuckDB bundles third-party libraries of its own (its repository lists them under third_party/, each with its licence).\n' +
-      'Neither the npm package nor this file reproduces those notices; atlas/web/GAPS-web.md lists this as a gap.\n' +
-      'The snapshot data (dist/data/) carries its own licences: see the About page and each study and run.',
-  )
+  part5 += `${sub}\natlas-core (${atlas.join(', ') || 'not shipped in this build'})\n${sub}\nBuilt from crates/atlas-core of this repository, which has no dependencies: the licence of part 1.\n`
+  part5 += 'Its natural log (src/ln.rs) is adapted from libm 0.2.16 (https://github.com/rust-lang/compiler-builtins, libm/src/math/log.rs,\n'
+  part5 += 'commit dfd2203a4d6110820ad7bb65cafe1bf331a03a3d), itself from musl and FreeBSD msun\'s e_log.c, which carries this notice:\n\n'
+  part5 += '  Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.\n\n  Developed at SunSoft, a Sun Microsystems, Inc. business.\n'
+  part5 += '  Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice\n  is preserved.\n\n'
+  part5 += `libm's LICENSE.txt (atlas/LICENSES/libm.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/libm.txt'))}\n\n`
+  part5 += 'Its alloc and free exports (src/wasm_abi.rs) are adapted from ptmcurve v0.6.0, ptmcurve-wasm/src/lib.rs, under\n'
+  part5 += `ptmcurve's licence (atlas/LICENSES/ptmcurve.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/ptmcurve.txt'))}\n\n`
+  part5 += 'Its change-point detector (src/changepoint/) is adapted from PhosKinTime v0.8.0, rust/cpdust/src/lib.rs (the crate\n'
+  part5 += `cpdust), under PhosKinTime's licence (atlas/LICENSES/phoskintime.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/phoskintime.txt'))}\n\n`
+  // a licence text part 2 already reproduces is pointed to, else reproduced here
+  const livegraph = read(join(web, 'src/vendor/livegraph/LICENSE'))
+  part5 += 'Its force layout (src/force.rs) is adapted from livegraph 1.0.0 by Aditya Mishra: the iterations of the function\n'
+  part5 += 'relayout of livegraph/viewer/viewer.js, in the zip supplied by the user on 2026-12-25 (sha256\n'
+  part5 += 'c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51), MIT, Copyright (c) 2026 Aditya Mishra. '
+  part5 += repos.has('livegraph') ? 'Its LICENSE is reproduced\nin part 2 (livegraph 1.0.0).\n\n' : `Its LICENSE\n(src/vendor/livegraph/LICENSE):\n\n${livegraph}\n\n`
+  part5 += 'Its WebAssembly lanes (src/lanes/wasm.rs) are adapted from alignwave v0.1.0 (6efffdedec4e36e7e1b41f4ee7a652b83284ed32),\n'
+  part5 += 'crates/alignwave-core/src/dp/kernel/simd128.rs: the pattern of a zero-sized ISA token and of a #[target_feature] entry\n'
+  part5 += 'calling an #[inline(always)] kernel (its AVX2 and NEON lanes, adapted from avx2.rs and neon.rs there, are in no\n'
+  part5 += 'WebAssembly module), MIT, Copyright (c) 2026 Abhinav Mishra. '
+  part5 += repos.has('alignwave') ? "alignwave's LICENSE is reproduced in part 2 (alignwave\nv0.1.0).\n\n" : `alignwave's LICENSE\n(atlas/LICENSES/alignwave.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/alignwave.txt'))}\n\n`
+  part5 += sbmlsimCore(web)
+  out += section('5. WebAssembly modules (dist/wasm/, and the compiled models of the snapshot)', part5)
+  out += section('6. Notes', 'The snapshot data (dist/data/) carries its own licences: see Data sources on Home and each study and run.')
   out += section('7. COPIED.md', copied)
   return out.replace(/[ \t]+$/gm, '').replace(/\n*$/, '\n')
 }

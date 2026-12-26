@@ -7,15 +7,29 @@ import json
 from pathlib import Path
 
 from atlas.build.common import HOME, GatherError, files_of, sha256_file, write_json
+from atlas.build.engine import ENGINE, SIGMA_LABEL
 
 WARN_BYTES = 500 * 1024 * 1024
 MAX_BYTES = 900 * 1024 * 1024
 EMBED_BYTES = 50 * 1024 * 1024
-TEXT = (".json", ".html", ".toml", ".md", ".cff", ".txt", ".csv", ".tsv", ".yaml", ".svg")
+TEXT = (".json", ".html", ".toml", ".md", ".cff", ".txt", ".csv", ".tsv", ".yaml", ".svg", ".xml")
 KIND = {"export/measurements.parquet": "measured", "derived/curves.parquet": "derived",
         "derived/observations.parquet": "measured (as ptmcurve read it)", "runs/trajectories.parquet": "model",
-        "runs/kinopt_contributions.parquet": "model", "runs/tfopt_weights.parquet": "model",
-        "runs/tfopt_contributions.parquet": "model"}
+        "runs/changepoints-input.json": "computed by the atlas (change-point input from the stored trajectories)",
+        "runs/distances-input.json": "computed by the atlas (distance input from the stored trajectories and the "
+                                     "measured values)",
+        "runs/distances.json": "computed by the atlas (distance to measured)"}
+
+
+#: the files of a run's engine/ (atlas/build/engine.py), by name
+ENGINE_KIND = {"lifted.xml": "model (fitted SBML with the atlas's experiment parameters)",
+               "model.wasm": f"model (compiled by the atlas, {ENGINE})",
+               "model.json": f"model (compiled by the atlas, {ENGINE})",
+               "parity.json": "computed by the atlas (parity of the engine)",
+               "changepoints.json": "computed by the atlas (change points, cpdust)",
+               "fitted-fluxes.f64": f"simulated by the atlas ({ENGINE})",
+               "fluxes.json": f"simulated by the atlas ({ENGINE})",
+               "sigma.json": SIGMA_LABEL}
 
 
 def kind_of(path: str) -> str:
@@ -25,8 +39,15 @@ def kind_of(path: str) -> str:
         return KIND[path]
     if path.startswith("similarity/"):
         return "similarity (resampled for comparison)"
-    if path.startswith("runs/") and path.endswith((".pkt.zip", ".kinopt.zip", ".tfopt.zip")):
+    if path.startswith("runs/") and path.endswith(".pkt.zip"):
         return "model bundle"
+    parts = path.split("/")
+    if parts[0] == "runs" and parts[2:] == ["model.xml"]:
+        return "model (fitted SBML)"
+    if parts[0] == "runs" and parts[2:3] == ["petab"]:
+        return "PEtab problem"
+    if parts[0] == "runs" and parts[2:3] == ["engine"] and len(parts) == 4:
+        return ENGINE_KIND.get(parts[3], "metadata")
     if path.startswith("derived/figures/"):
         return "derived (ptmcurve figure)"
     return "metadata"

@@ -1,6 +1,7 @@
 // chronosptm atlas: copied from phoskintime-vis v0.6.0 (e6263a3b8163899a9e857c7a75c7bf3b79773404), src/lib/ui/state.svelte.ts; BSD-3-Clause, © 2026 BioVisForge. See COPIED.md.
-import { BundleRefused, LoadedBundle } from '../model/bundle'
-import { ContractError } from '../contracts/index'
+// chronosptm atlas: the bundle reader and the contract validators load with the first bundle opened (open), not with
+// the page: this module is in the site's main chunk, and they are not
+import type { LoadedBundle } from '../model/bundle'
 import type { DataSource } from '../sources/types'
 import type { Format } from '../export/formats'
 import type { FitIssue } from '../export/compose'
@@ -71,7 +72,6 @@ class AppState {
   workflowFilter = $state<string[]>([])
   theme = $state<'light' | 'dark'>('light')
   density = $state<'comfortable' | 'compact'>('comfortable')
-  sidebarOpen = $state(true)
   /** closed to start with on narrow windows, where it would squeeze the plots */
   inspectorOpen = $state(typeof window === 'undefined' || window.innerWidth >= 1200)
   paletteOpen = $state(false)
@@ -159,6 +159,7 @@ class AppState {
 
   /** Check and open a bundle; integrity problems refuse it, with an "Open unverified" action. */
   async open(source: DataSource, opts: { unverified?: boolean } = {}): Promise<LoadedBundle | null> {
+    const [{ BundleRefused, LoadedBundle }, { ContractError }] = await Promise.all([import('../model/bundle'), import('../contracts/index')])
     try {
       const b = await LoadedBundle.open(source, { unverified: opts.unverified, onProgress: (d, n) => (this.checking = `Checking ${source.label}: ${d}/${n} files`) })
       if (this.bundles.some((x) => x.meta.bundleId === b.meta.bundleId && x.verifyState === b.verifyState)) {

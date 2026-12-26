@@ -17,3 +17,24 @@ export function folderFetcher(root: string, tamper: Record<string, (b: Uint8Arra
     return new Response(b as BodyInit, { status: 200 })
   }
 }
+
+/** A DOM of stubs, enough for mount() to run without drawing: a stub's property is a stub (kept once read, or what was
+ *  set), a call or `new` gives a new stub, and a stub reads as 0 or "" where a number or a string is wanted. */
+export function domStub(): any {
+  const kept: any = function () {}
+  return new Proxy(kept, {
+    get(t, k) {
+      if (k === Symbol.toPrimitive) return (hint: string) => (hint === 'number' ? 0 : '')
+      if (k === 'then') return undefined
+      if (k === Symbol.iterator) return function* () {}
+      if (!Object.prototype.hasOwnProperty.call(t, k)) t[k] = domStub()
+      return t[k]
+    },
+    set(t, k, v) {
+      t[k] = v
+      return true
+    },
+    apply: () => domStub(),
+    construct: () => domStub(),
+  })
+}

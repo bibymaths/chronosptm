@@ -5,7 +5,10 @@
 //! methods are safe. The entry points are compiled with `avx2` and not with `fma`, so no multiply-add is fused.
 //!
 //! `_mm256_min_ps(a, b)` is `a < b ? a : b` and `_mm256_max_ps(a, b)` is `a > b ? a : b` on every input (the
-//! second operand on NaN and on two zeros), which is the definition the kernels use.
+//! second operand on NaN and on two zeros), which is the definition the kernels use; `_mm256_max_pd` likewise for
+//! the float64 lanes of the change-point, distance and force-layout kernels ([`Lanes4d`], one `__m256d`), whose `ord`
+//! is `_mm256_cmp_pd` with `_CMP_ORD_Q` (true where neither operand is NaN). `_mm256_sqrt_pd` and `_mm256_div_pd` (the
+//! force layout's repulsion) are IEEE, correctly rounded as `f64::sqrt` and `/`.
 //!
 //! Adapted from alignwave (https://github.com/bibymaths/alignwave), commit 6efffdedec4e36e7e1b41f4ee7a652b83284ed32,
 //! crates/alignwave-core/src/dp/kernel/avx2.rs: the pattern of a zero-sized ISA token made only by detection,
@@ -14,7 +17,7 @@
 use std::arch::x86_64::*;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use super::Lanes8;
+use super::{Lanes4d, Lanes8};
 
 /// Proof that the CPU has AVX2.
 #[derive(Clone, Copy)]
@@ -155,5 +158,110 @@ impl Lanes8 for Avx2 {
                 _mm256_castpd_ps(_mm256_permute4x64_pd::<0b11_01_10_00>(_mm256_castps_pd(b))),
             )
         }
+    }
+}
+
+// SAFETY (every method): `self` proves AVX2 (and so AVX and SSE2) is available; loads and stores go through
+// references to arrays of 4 elements.
+impl Lanes4d for Avx2 {
+    type V = __m256d;
+
+    #[inline(always)]
+    fn splat(self, x: f64) -> __m256d {
+        unsafe { _mm256_set1_pd(x) }
+    }
+    #[inline(always)]
+    fn load(self, a: &[f64; 4]) -> __m256d {
+        unsafe { _mm256_loadu_pd(a.as_ptr()) }
+    }
+    #[inline(always)]
+    fn store(self, v: __m256d, out: &mut [f64; 4]) {
+        unsafe { _mm256_storeu_pd(out.as_mut_ptr(), v) }
+    }
+    /// Signed conversion, exact for values below 2^31 (they read the same as i32).
+    #[inline(always)]
+    fn index(self, a: &[u32; 4]) -> __m256d {
+        unsafe { _mm256_cvtepi32_pd(_mm_loadu_si128(a.as_ptr() as *const __m128i)) }
+    }
+    #[inline(always)]
+    fn add(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_add_pd(a, b) }
+    }
+    #[inline(always)]
+    fn sub(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_sub_pd(a, b) }
+    }
+    #[inline(always)]
+    fn mul(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_mul_pd(a, b) }
+    }
+    #[inline(always)]
+    fn div(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_div_pd(a, b) }
+    }
+    #[inline(always)]
+    fn sqrt(self, a: __m256d) -> __m256d {
+        unsafe { _mm256_sqrt_pd(a) }
+    }
+    #[inline(always)]
+    fn abs(self, a: __m256d) -> __m256d {
+        unsafe { _mm256_andnot_pd(_mm256_set1_pd(-0.0), a) }
+    }
+    #[inline(always)]
+    fn max(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_max_pd(a, b) }
+    }
+    #[inline(always)]
+    fn lt(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_cmp_pd::<_CMP_LT_OQ>(a, b) }
+    }
+    #[inline(always)]
+    fn gt(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_cmp_pd::<_CMP_GT_OQ>(a, b) }
+    }
+    #[inline(always)]
+    fn le(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_cmp_pd::<_CMP_LE_OQ>(a, b) }
+    }
+    #[inline(always)]
+    fn ord(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_cmp_pd::<_CMP_ORD_Q>(a, b) }
+    }
+    #[inline(always)]
+    fn select(self, m: __m256d, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_blendv_pd(b, a, m) }
+    }
+    #[inline(always)]
+    fn bitmask(self, m: __m256d) -> u32 {
+        unsafe { _mm256_movemask_pd(m) as u32 }
+    }
+    #[inline(always)]
+    fn eq(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_cmp_pd::<_CMP_EQ_OQ>(a, b) }
+    }
+    #[inline(always)]
+    fn and(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_and_pd(a, b) }
+    }
+    #[inline(always)]
+    fn or(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe { _mm256_or_pd(a, b) }
+    }
+    #[inline(always)]
+    fn splat_bits(self, bits: u64) -> __m256d {
+        unsafe { _mm256_castsi256_pd(_mm256_set1_epi64x(bits as i64)) }
+    }
+    #[inline(always)]
+    fn add_bits(self, a: __m256d, b: __m256d) -> __m256d {
+        unsafe {
+            _mm256_castsi256_pd(_mm256_add_epi64(
+                _mm256_castpd_si256(a),
+                _mm256_castpd_si256(b),
+            ))
+        }
+    }
+    #[inline(always)]
+    fn shr52(self, a: __m256d) -> __m256d {
+        unsafe { _mm256_castsi256_pd(_mm256_srli_epi64::<52>(_mm256_castpd_si256(a))) }
     }
 }

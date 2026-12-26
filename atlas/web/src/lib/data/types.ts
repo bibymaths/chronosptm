@@ -204,51 +204,6 @@ export interface Trajectory {
   role: string | null
 }
 
-export interface Contribution {
-  run_id: string
-  study_key: string
-  bundle: string
-  bundle_id: string | null
-  site_id: string | null
-  /** null when the study does not hold the site */
-  entity_id: string | null
-  kinase_id: string
-  kinase_gene: string | null
-  time: number | null
-  time_unit: string | null
-  /** null when the bundle states no time unit */
-  time_min: number | null
-  contribution: number | null
-}
-
-export interface TfoptWeight {
-  run_id: string
-  study_key: string
-  bundle: string
-  bundle_id: string | null
-  tf_id: string
-  tf_gene: string | null
-  target_id: string
-  target_gene: string | null
-  entity_id: string | null
-  alpha: number | null
-}
-
-export interface TfoptContribution {
-  run_id: string
-  study_key: string
-  bundle: string
-  bundle_id: string | null
-  tf_id: string
-  tf_gene: string | null
-  target_id: string
-  entity_id: string | null
-  time: number | null
-  time_unit: string | null
-  time_min: number | null
-  contribution: number | null
-}
-
 export interface DerivedSource {
   key: string
   study_key: string | null
@@ -297,13 +252,28 @@ export interface RunEntry {
   bundle: { file: string; bytes: number; sha256: string; bundle_schema?: string; bundle_id?: string; embedded: boolean; path: string | null; url: string | null }
   mechanism: { file: string; sha256: string; path: string }
   sbml?: { inside_bundle: string }[]
-  companions?: string[]
+  model?: string | null
+  petab_v1?: string | null
+  petab_v2?: string | null
+  /** runs/<run_id>/engine: lifted.xml, model.wasm, model.json, knobs.json, parity.json (atlas/FORMAT.md); null without a fitted SBML */
+  engine?: string | null
   licence?: Record<string, unknown>
+  /** the export's entities its stored trajectories join to */
   entities?: string[]
+  /** the ids of its model's genes and kinases (engine/knobs.json), sorted; empty without an engine (atlas/FORMAT.md) */
+  model_entities?: string[]
   layers?: unknown
   producer?: Record<string, unknown>
   rivals?: string[]
   data_ref?: Record<string, unknown>
+}
+
+/** runs/distances.json (atlas-build precompute): each run's distance to its study's measured values, computed by the
+ *  atlas. `rss` is null when no point was compared (null is missing, never zero). */
+export interface RunDistances {
+  format: string
+  isa?: string
+  runs: { run_id: string; study_key: string; total: { rss: number | null; n: number; left_out?: { reason: string; count: number }[] } }[]
 }
 
 export interface NetworkSource {

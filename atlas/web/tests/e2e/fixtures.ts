@@ -3,7 +3,8 @@
 // Changed: the guard is alignwave's (every request of the page and its workers must be same-origin, blob: or data:;
 // anything else fails the test). Added: `go` (opens a route in the project's mode: ?coi=0 when not isolated),
 // `settled` (waits until the page has finished reading), `pageErrors` (an uncaught error or a console error fails the
-// test) and `oneScroller` (only main#main scrolls: neither the document nor anything inside main).
+// test) and `oneScroller` (only main#main scrolls: neither the document nor anything inside main but the Explorer's
+// panels).
 import { test as base, expect, type Page } from '@playwright/test'
 
 export const test = base.extend<{ networkGuard: void; pageErrors: string[]; go: (route: string) => Promise<void> }>({
@@ -60,13 +61,14 @@ export async function settledWithoutExpect(page: Page) {
   await page.waitForFunction(() => !document.querySelector('[data-testid=loading]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^(Reading|Opening|Checking|Loading)/.test(e.textContent ?? '')), null, { timeout: 30_000 })
 }
 
-/** Exactly one vertical scroller: main#main. The document does not scroll, and nothing else that can scroll overflows. */
+/** Exactly one vertical scroller: main#main. The document does not scroll, and nothing else that can scroll overflows,
+ *  except a panel of the Explorer that scrolls inside the window by design (marked data-scroll-panel). */
 export async function oneScroller(page: Page) {
   const r = await page.evaluate(() => {
     const doc = document.scrollingElement!
     const others: string[] = []
     for (const el of document.querySelectorAll<HTMLElement>('body *')) {
-      if (el.id === 'main') continue
+      if (el.id === 'main' || el.hasAttribute('data-scroll-panel')) continue
       const oy = getComputedStyle(el).overflowY
       if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0) others.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}.${[...el.classList].join('.')}`)
     }

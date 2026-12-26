@@ -4,13 +4,15 @@
 //    header, is compared byte for byte with `git show <commit>:<path>` of its origin repository.
 //  - adapted: every other file whose header says "chronosptm atlas: adapted from" (or, for the service worker,
 //    "Adapted from"); these are changed by definition, and their header says how.
-//  - built: the WebAssembly modules built from a released source tree (scripts/build-ptmcurve-wasm.sh).
+//  - livegraph: the viewer of a zip the user supplied, not a repository: "changed" is computed against the sha256 of
+//    the zip's files.
 //   node scripts/copied.mjs            write COPIED.md
 //   node scripts/copied.mjs --check    exit 1 if COPIED.md is not what this would write
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { header, show } from './vendor.mjs'
+import { createHash } from 'node:crypto'
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)))
 const vendor = JSON.parse(readFileSync(join(here, 'scripts/vendor.json'), 'utf8'))
@@ -45,19 +47,51 @@ for (const src of vendor.sources) {
   }
 }
 
-// adapted files: parse their header (the first lines up to the first blank or code line)
+// livegraph's viewer: the files of the zip's livegraph/viewer/, by sha256; later patches are listed in its CHANGES.md
+const LIVEGRAPH = {
+  origin: 'livegraph 1.0.0, zip supplied by the user on 2026-12-25, sha256 c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51',
+  licence: 'MIT, Copyright (c) 2026 Aditya Mishra',
+  files: {
+    'viewer.js': '3814c4f6470d1711177f4c074030c57d48e91c55a68531c824a64e3c620a02ce',
+    'viewer.css': 'bdb4ee010ea40fcb0f907b6723b8305a56c383b0bb1c36947e842609cfa21944',
+  },
+}
+for (const [file, sha] of Object.entries(LIVEGRAPH.files)) {
+  const to = `src/vendor/livegraph/${file}`
+  vendored.add(to)
+  const same = createHash('sha256').update(readFileSync(join(here, to))).digest('hex') === sha
+  rows.push({ here: to, origin: `livegraph:livegraph/viewer/${file}`, tag: LIVEGRAPH.origin, licence: LIVEGRAPH.licence, changed: same ? 'no' : 'yes (see src/vendor/livegraph/CHANGES.md)' })
+}
+
+// test fixtures: an earlier release's own file of this repository, byte for byte, used only by the unit tests (its
+// header is the release's, so the scan below would take it for an adapted file of the site)
+const FIXTURES = [
+  { to: 'tests/unit/fixtures/sw-v0.1.4.js', from: 'atlas/web/public/sw.js', tag: 'v0.1.4', commit: 'd5a0a695c9d8823f74f1b3821c8ec5b42794e98c', test: 'tests/unit/speed.test.ts' },
+]
+for (const f of FIXTURES) {
+  vendored.add(f.to)
+  rows.push({
+    here: f.to,
+    origin: `chronosptm:${f.from} (this repository's own service worker of ${f.tag}, itself adapted from coi-serviceworker v0.1.7)`,
+    tag: `${f.tag}, ${f.commit}`,
+    licence: 'MIT, © 2026 Abhinav Mishra (this repository); the coi-serviceworker notice, MIT, © 2021 Guido Zuidhof and contributors, kept in the file',
+    changed: `no: byte for byte, used only as a test fixture (${f.test} checks it against git show ${f.tag}:${f.from} where the tag is fetched)`,
+  })
+}
+
+// adapted files: parse their header (the first lines up to the first blank or code line). Skipped: what the build
+// writes or installs (node_modules, dist, the contract validators, test results) and the site's snapshot and wasm
+// folders, public/data and public/wasm; a source folder named data or wasm (src/lib/data, src/lib/wasm) is read.
+const SKIP = new Set(['public/data', 'public/wasm'])
 const walk = (d) => readdirSync(d).flatMap((f) => {
   const p = join(d, f)
-  if (['node_modules', 'dist', 'generated', 'data', 'wasm', 'test-results'].includes(f)) return []
+  if (['node_modules', 'dist', 'generated', 'test-results'].includes(f) || SKIP.has(relative(here, p).split('\\').join('/'))) return []
   return statSync(p).isDirectory() ? walk(p) : [p]
 })
 const files = ['src', 'scripts', 'tests', 'public'].flatMap((d) => (existsSync(join(here, d)) ? walk(join(here, d)) : [])).filter((p) => /\.(ts|js|mjs|svelte|css)$/.test(p))
 const REPOS = {
   'phoskintime-vis': { licence: 'BSD-3-Clause, © 2026 BioVisForge', commit: 'e6263a3b8163899a9e857c7a75c7bf3b79773404', tag: 'v0.6.0' },
-  'kinopt-vis': { licence: 'BSD-3-Clause, © 2026 Abhinav Mishra', commit: '3d99228b6a05a2cafe4905691efc8b2ab55c4e83', tag: 'v0.12.0' },
-  'tfopt-vis': { licence: 'BSD-3-Clause, © 2026 Abhinav Mishra', commit: 'ad20baaa6a244b830512a1838f59b5a20520c6af', tag: 'v0.3.0' },
   alignwave: { licence: 'MIT, © 2026 Abhinav Mishra', commit: '6efffdedec4e36e7e1b41f4ee7a652b83284ed32', tag: 'v0.1.0' },
-  ptmcurve: { licence: 'BSD-3-Clause, © 2025 Abhinav Mishra', commit: 'fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e', tag: 'v0.6.0' },
 }
 for (const p of files.sort()) {
   const rel = relative(here, p)
@@ -79,10 +113,6 @@ for (const p of files.sort()) {
   })
 }
 
-const built = [
-  ['public/wasm/ptmcurve/ptmcurve-scalar.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh)', 'ptmcurve:crates/ptmcurve-wasm (source tree of the tag)'],
-  ['public/wasm/ptmcurve/ptmcurve-simd128.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh)', 'ptmcurve:crates/ptmcurve-wasm (source tree of the tag, +simd128)'],
-]
 const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|')   // a Markdown table cell: backslash first, then the pipe
 const line = (r) => `| ${esc(r.here)} | ${esc(r.origin)} | ${esc(r.tag)} | ${esc(r.licence)} | ${esc(r.changed)} |`
 const out = `# Copied and adapted files
@@ -92,7 +122,7 @@ origin (repository, tag, commit, path) and licence, except JSON files and fonts,
 vendor folder keeps its origin's LICENSE. "changed" for a copied file is computed by comparing it, without its
 one-line header, with \`git show <commit>:<path>\` of the origin. The built site ships the licence texts of everything
 it contains, this file included, in THIRD_PARTY-LICENSES.txt (written by the build, scripts/licenses.ts), linked from
-the About page and the footer of every page.
+the footer of Home and of every study page.
 
 ## Copied
 
@@ -106,18 +136,14 @@ ${rows.filter((r) => !r.changed.startsWith('yes (adapted')).map(line).join('\n')
 |---|---|---|---|---|
 ${rows.filter((r) => r.changed.startsWith('yes (adapted')).map(line).join('\n')}
 
-## Built from a released source tree
-
-| file here | origin repo:path | tag, commit | licence | changed |
-|---|---|---|---|---|
-${built.map(([h, o]) => line({ here: h, origin: o, tag: `${REPOS.ptmcurve.tag}, ${REPOS.ptmcurve.commit}`, licence: REPOS.ptmcurve.licence, changed: 'no (compiled; RUSTFLAGS add --cfg getrandom_backend="unsupported", path remapping and, for simd128, +simd128)' })).join('\n')}
-
 ## Notes
 
-- tfopt-vis v0.3.0 is commit ad20baaa6a244b830512a1838f59b5a20520c6af. No file of kinopt-vis or tfopt-vis is copied: the
-  Run page offers their bundles for download and links their demos.
-- DuckDB-WASM (MIT), copied from node_modules/@duckdb/duckdb-wasm into public/wasm/duckdb by scripts/copy-assets.mjs at
-  build time, is an npm dependency, not a copy from these repositories; so is every other package in package.json.
+- livegraph's viewer comes from a zip, not a repository: this file records the origin, and src/vendor/livegraph holds
+  the licence (LICENSE), the patches (CHANGES.md, each with the sha256 it leaves) and our types (livegraph.d.ts).
+  viewer.css carries no origin header, so that it stays the zip's bytes; viewer.js, patched, carries one.
+- sbmlsim-core (MIT) is an npm dependency, not a copy from these repositories; so is every other package in
+  package.json. scripts/copy-assets.mjs copies its engine, its math library and its pool's worker scripts unchanged
+  from node_modules/sbmlsim-core into public/wasm/sbmlsim at build time.
 `
 if (process.argv.includes('--check')) {
   const cur = existsSync(join(here, 'COPIED.md')) ? readFileSync(join(here, 'COPIED.md'), 'utf8') : ''

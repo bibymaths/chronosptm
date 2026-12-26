@@ -5,7 +5,7 @@ origin (repository, tag, commit, path) and licence, except JSON files and fonts,
 vendor folder keeps its origin's LICENSE. "changed" for a copied file is computed by comparing it, without its
 one-line header, with `git show <commit>:<path>` of the origin. The built site ships the licence texts of everything
 it contains, this file included, in THIRD_PARTY-LICENSES.txt (written by the build, scripts/licenses.ts), linked from
-the About page and the footer of every page.
+the footer of Home and of every study page.
 
 ## Copied
 
@@ -51,11 +51,8 @@ the About page and the footer of every page.
 | src/vendor/pkv/lib/model/bundle.ts | phoskintime-vis:src/lib/model/bundle.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/model/check.ts | phoskintime-vis:src/lib/model/check.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/model/commit.ts | phoskintime-vis:src/lib/model/commit.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/model/provenance.ts | phoskintime-vis:src/lib/model/provenance.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/model/study.ts | phoskintime-vis:src/lib/model/study.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/model/types.ts | phoskintime-vis:src/lib/model/types.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/panels/Loading.svelte | phoskintime-vis:src/lib/panels/Loading.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/panels/PanelCard.svelte | phoskintime-vis:src/lib/panels/PanelCard.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes |
 | src/vendor/pkv/lib/panels/availability.ts | phoskintime-vis:src/lib/panels/availability.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/panels/common.ts | phoskintime-vis:src/lib/panels/common.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/panels/networkmodel/AllTrajectories.svelte | phoskintime-vis:src/lib/panels/networkmodel/AllTrajectories.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
@@ -151,7 +148,6 @@ the About page and the footer of every page.
 | src/vendor/pkv/lib/plot/zoom/views.ts | phoskintime-vis:src/lib/plot/zoom/views.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/plot/zoom/zoom.svelte.ts | phoskintime-vis:src/lib/plot/zoom/zoom.svelte.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/sources/types.ts | phoskintime-vis:src/lib/sources/types.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/sources/zip.ts | phoskintime-vis:src/lib/sources/zip.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/tikz/emit.ts | phoskintime-vis:src/lib/tikz/emit.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/tikz/escape.ts | phoskintime-vis:src/lib/tikz/escape.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/tikz/metrics.ts | phoskintime-vis:src/lib/tikz/metrics.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
@@ -173,13 +169,8 @@ the About page and the footer of every page.
 | src/vendor/pkv/lib/transforms/residuals.ts | phoskintime-vis:src/lib/transforms/residuals.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/transforms/stats.ts | phoskintime-vis:src/lib/transforms/stats.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/transforms/table.ts | phoskintime-vis:src/lib/transforms/table.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/CommandPalette.svelte | phoskintime-vis:src/lib/ui/CommandPalette.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/Compare.svelte | phoskintime-vis:src/lib/ui/Compare.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/ContextBar.svelte | phoskintime-vis:src/lib/ui/ContextBar.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/Overview.svelte | phoskintime-vis:src/lib/ui/Overview.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes |
 | src/vendor/pkv/lib/ui/RawRows.svelte | phoskintime-vis:src/lib/ui/RawRows.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/RunHeader.svelte | phoskintime-vis:src/lib/ui/RunHeader.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/RunProvenance.svelte | phoskintime-vis:src/lib/ui/RunProvenance.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/palette.ts | phoskintime-vis:src/lib/ui/palette.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/panelState.ts | phoskintime-vis:src/lib/ui/panelState.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/renderQueue.ts | phoskintime-vis:src/lib/ui/renderQueue.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
@@ -216,6 +207,9 @@ the About page and the footer of every page.
 | src/vendor/pkv/contracts/phoskintime/1.7/SOURCE.md | phoskintime-vis:contracts/phoskintime/1.7/SOURCE.md | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/THIRD_PARTY.md | phoskintime-vis:THIRD_PARTY.md | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/LICENSE | phoskintime-vis:LICENSE | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
+| src/vendor/livegraph/viewer.js | livegraph:livegraph/viewer/viewer.js | livegraph 1.0.0, zip supplied by the user on 2026-12-25, sha256 c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51 | MIT, Copyright (c) 2026 Aditya Mishra | yes (see src/vendor/livegraph/CHANGES.md) |
+| src/vendor/livegraph/viewer.css | livegraph:livegraph/viewer/viewer.css | livegraph 1.0.0, zip supplied by the user on 2026-12-25, sha256 c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51 | MIT, Copyright (c) 2026 Aditya Mishra | no |
+| tests/unit/fixtures/sw-v0.1.4.js | chronosptm:atlas/web/public/sw.js (this repository's own service worker of v0.1.4, itself adapted from coi-serviceworker v0.1.7) | v0.1.4, d5a0a695c9d8823f74f1b3821c8ec5b42794e98c | MIT, © 2026 Abhinav Mishra (this repository); the coi-serviceworker notice, MIT, © 2021 Guido Zuidhof and contributors, kept in the file | no: byte for byte, used only as a test fixture (tests/unit/speed.test.ts checks it against git show v0.1.4:atlas/web/public/sw.js where the tag is fetched) |
 
 ## Adapted
 
@@ -223,25 +217,18 @@ the About page and the footer of every page.
 |---|---|---|---|---|
 | public/sw.js | alignwave:web/public/coi-serviceworker.js (coi-serviceworker v0.1.7, MIT, © 2021 Guido Zuidhof and contributors, as vendored there) | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2021 Guido Zuidhof and contributors (notice kept in the file) | yes (adapted: the file header says how) |
 | scripts/build-validators.mjs | phoskintime-vis:scripts/build-validators.mjs | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
+| src/lib/data/opfs.ts | alignwave:web/src/lib/opfs.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 | src/lib/platform/caps.ts | alignwave:web/src/lib/isolation.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 | src/lib/platform/sw-register.ts | alignwave:web/public/coi-serviceworker.js (coi-serviceworker v0.1.7, MIT, © 2021 Guido Zuidhof and contributors, as vendored there) | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2021 Guido Zuidhof and contributors (notice kept in the file) | yes (adapted: the file header says how) |
-| src/lib/posterior/ptmcurve.ts | ptmcurve:src/plot/viewer.js | v0.6.0, fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e | BSD-3-Clause, © 2025 Abhinav Mishra | yes (adapted: the file header says how) |
-| src/lib/run/RunPanels.svelte | phoskintime-vis:src/lib/ui/SectionView.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
 | src/lib/similarity/pool.ts | alignwave:web/src/lib/pool.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
-| src/lib/ui/AtlasPanel.svelte | phoskintime-vis:src/lib/panels/PanelCard.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
 | src/lib/ui/Palette.svelte | phoskintime-vis:src/lib/ui/CommandPalette.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
 | tests/e2e/fixtures.ts | alignwave:web/tests/fixtures.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 
-## Built from a released source tree
-
-| file here | origin repo:path | tag, commit | licence | changed |
-|---|---|---|---|---|
-| public/wasm/ptmcurve/ptmcurve-scalar.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh) | ptmcurve:crates/ptmcurve-wasm (source tree of the tag) | v0.6.0, fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e | BSD-3-Clause, © 2025 Abhinav Mishra | no (compiled; RUSTFLAGS add --cfg getrandom_backend="unsupported", path remapping and, for simd128, +simd128) |
-| public/wasm/ptmcurve/ptmcurve-simd128.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh) | ptmcurve:crates/ptmcurve-wasm (source tree of the tag, +simd128) | v0.6.0, fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e | BSD-3-Clause, © 2025 Abhinav Mishra | no (compiled; RUSTFLAGS add --cfg getrandom_backend="unsupported", path remapping and, for simd128, +simd128) |
-
 ## Notes
 
-- tfopt-vis v0.3.0 is commit ad20baaa6a244b830512a1838f59b5a20520c6af. No file of kinopt-vis or tfopt-vis is copied: the
-  Run page offers their bundles for download and links their demos.
-- DuckDB-WASM (MIT), copied from node_modules/@duckdb/duckdb-wasm into public/wasm/duckdb by scripts/copy-assets.mjs at
-  build time, is an npm dependency, not a copy from these repositories; so is every other package in package.json.
+- livegraph's viewer comes from a zip, not a repository: this file records the origin, and src/vendor/livegraph holds
+  the licence (LICENSE), the patches (CHANGES.md, each with the sha256 it leaves) and our types (livegraph.d.ts).
+  viewer.css carries no origin header, so that it stays the zip's bytes; viewer.js, patched, carries one.
+- sbmlsim-core (MIT) is an npm dependency, not a copy from these repositories; so is every other package in
+  package.json. scripts/copy-assets.mjs copies its engine, its math library and its pool's worker scripts unchanged
+  from node_modules/sbmlsim-core into public/wasm/sbmlsim at build time.

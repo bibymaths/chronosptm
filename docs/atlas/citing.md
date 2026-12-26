@@ -26,8 +26,8 @@ It states a licence only when every licence in the snapshot is an SPDX id. Its `
 the whole snapshot has a single licence. Otherwise the field is left out on purpose, and the note says why: the atlas
 never invents a licence. Choose one on Zenodo by hand, in line with the licences listed.
 
-Every exported figure and table carries a provenance footer with the study, its DOI and source, its licence, the
-snapshot name and the sha256 of each data file it was drawn from.
+The CSV that the Explorer exports starts with lines that name the snapshot, the kinds of value, the study with its
+citation or source, DOI and licence, the run's licence, and the sha256 of each data file the values came from.
 
 ## Checking a snapshot
 
