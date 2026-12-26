@@ -85,7 +85,14 @@ export async function capabilities(): Promise<Caps> {
       what: 'cross-origin isolation (so no SharedArrayBuffer)',
       slower: '“Similar: top k” posts a copy of the curve rows to each worker instead of sharing one buffer (more memory, slower start).',
     })
-  if (!simd) missing.push({ what: 'WebAssembly SIMD', slower: 'The similarity kernels run their scalar builds (same numbers, slower).' })
+  // every atlas-core kernel has a scalar build; the model engine has none (engine.ts openModel, its 'no-simd' reason)
+  if (!simd)
+    missing.push({
+      what: 'WebAssembly SIMD',
+      slower:
+        'The atlas-core kernels run their scalar build (the same numbers, slower): the similarity search, the change points, the distance to the measured data, Zen mode’s layout and σ. ' +
+        'No model runs here: its engine, sbmlsim-core, needs WebAssembly fixed-width SIMD (Chrome 91, Firefox 89, Safari 16.4 or newer), so the Explorer draws each run’s stored trajectories as fitted, with no knobs to change.',
+    })
   if (!opfs)
     missing.push({ what: 'the origin private file system (OPFS)', slower: 'Verified files are kept in Cache Storage instead, by sha256, where the browser has it; else in memory for this tab only, and each visit downloads and checks them again.' })
   if (!workers) missing.push({ what: 'Web Workers', slower: 'Parquet decoding and the similarity search run on the page’s own thread, one at a time.' })
