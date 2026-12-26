@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Atlas } from '../../src/lib/data/atlas'
 import { Snapshot } from '../../src/lib/data/snapshot'
-import { landing, parseHash, MOVED_TO_DATA_SOURCES, MOVED_TO_EXPLORER } from '../../src/lib/route.svelte'
-import { bestModelFor, modelIndex, type ModelIndex } from '../../src/lib/search'
+import { landing, parseHash, MOVED_TO_DATA_SOURCES, MOVED_TO_EXPLORER, NO_MODEL_FITS } from '../../src/lib/route.svelte'
+import { bestModelFor, buildSearch, find, modelIndex, type ModelIndex } from '../../src/lib/search'
 import { SNAPSHOT, folderFetcher, haveSnapshot } from './helpers'
 
 describe('the routes', () => {
@@ -59,8 +59,19 @@ describe('the routes', () => {
     }
   })
 
-  it('an old link to an entity no model fits lands on Home with the notice', () => {
-    for (const old of ['#/protein/X00001', '#/site/X00001-S-5-phospho', '#/tf/X00009', '#/kinase/X00007']) expect(landing(parseHash(old).moved!, null), old).toEqual({ hash: '#/', notice: MOVED_TO_EXPLORER })
+  it('an old link to an entity no model fits lands on Home and says so, naming the entity, in search’s words', () => {
+    for (const [old, entity] of [['#/protein/X00001', 'X00001'], ['#/site/X00001-S-5-phospho', 'X00001-S-5-phospho'], ['#/tf/X00009', 'X00009'], ['#/kinase/X00007', 'X00007']]) {
+      const notice = `That page moved into the Explorer, which has nothing to open for ${entity}: no model of this snapshot fits it.`
+      expect(landing(parseHash(old).moved!, null), old).toEqual({ hash: '#/', notice })
+      expect(notice).toContain(NO_MODEL_FITS)
+      // where that is not known (a snapshot that does not list every model's entities, or models that could not be
+      // read), only where the page went
+      expect(landing(parseHash(old).moved!, null, false), old).toEqual({ hash: '#/', notice: MOVED_TO_EXPLORER })
+    }
+    // the words are search's own, for an entity of a snapshot no model fits
+    const idx: ModelIndex = { studies: ['INV-S1'], runs: [{ run_id: 'inv-run-a', study_key: 'INV-S1', entities: ['X00001'] }], rss: new Map(), unlisted: [] }
+    const search = buildSearch([['kinase', 'kinase/X9KIN', 'XK (X9KIN, kinase)', 'X9KIN XK']], idx)
+    expect(find(search, 'X9KIN').find((g) => g.group === 'entity')!.hits[0].item.nowhere).toBe(NO_MODEL_FITS)
   })
 })
 

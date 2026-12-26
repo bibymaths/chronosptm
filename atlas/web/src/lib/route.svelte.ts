@@ -6,8 +6,9 @@
 //
 // Old links keep working (the Zenodo release and the docs carry them): #/run/<id> lands on #/model/<id>; #/protein/<acc>,
 // #/site/<id>, #/tf/<id> and #/kinase/<id> on the Explorer of the entity's best model, at that entity (bestModelFor in
-// search.ts); every other link (about, files, sql, network, source, similar, or one the site never had) on Home, with
-// one line that says where the page went. The old link is replaced, not kept as a page to go back to.
+// search.ts), or, when no model of the snapshot fits it, on Home with a line that names it and says so; every other link
+// (about, files, sql, network, source, similar, or one the site never had) on Home, with one line that says where the
+// page went. The old link is replaced, not kept as a page to go back to.
 
 export const PAGES = ['home', 'study', 'model'] as const
 export type Page = (typeof PAGES)[number]
@@ -17,6 +18,10 @@ export type OldPage = (typeof OLD_PAGES)[number]
 
 export const MOVED_TO_EXPLORER = 'That page moved into the Explorer.'
 export const MOVED_TO_DATA_SOURCES = "That page moved into Home's Data sources."
+/** what search says of an entity no model of the snapshot fits (search.ts), and an old link to one */
+export const NO_MODEL_FITS = 'no model of this snapshot fits it'
+/** The line Home shows for an old link to an entity no model fits: where the page went, and why it opens nothing. */
+export const movedNowhere = (entity: string) => `That page moved into the Explorer, which has nothing to open for ${entity}: ${NO_MODEL_FITS}.`
 
 /** Where an old link goes: a run's model, the best model of an entity (once it is known), or Home with a notice. */
 export type Moved = { to: 'model'; id: string } | { to: 'entity'; entity: string } | { to: 'home'; notice: string }
@@ -63,10 +68,12 @@ export function href(page: Page | OldPage, id = '', params: Record<string, strin
 }
 
 /** Where an old link lands, and the line Home shows for it (null: none). `best` is the entity's best model
- *  (bestModelFor), null when no model fits it. */
-export function landing(m: Moved, best: string | null = null): { hash: string; notice: string | null } {
+ *  (bestModelFor), null when none is found; `known` false when that does not mean no model fits it (the snapshot does
+ *  not list every model's entities, or its models could not be read): Home then says only where the page went. */
+export function landing(m: Moved, best: string | null = null, known = true): { hash: string; notice: string | null } {
   if (m.to === 'model') return { hash: href('model', m.id), notice: null }
   if (m.to === 'entity' && best !== null) return { hash: href('model', best, { entity: m.entity }), notice: null }
+  if (m.to === 'entity') return { hash: '#/', notice: known ? movedNowhere(m.entity) : MOVED_TO_EXPLORER }
   return { hash: '#/', notice: m.to === 'home' ? m.notice : MOVED_TO_EXPLORER }
 }
 

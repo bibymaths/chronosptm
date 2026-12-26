@@ -59,9 +59,10 @@
     const atlas = site.atlas
     if (!atlas) return
     let gone = false
+    // no model found means none fits only where the snapshot lists every model's entities; not known otherwise
     modelIndex(atlas).then(
-      (idx) => !gone && router.land(landing(m, bestModelFor(m.entity, idx))),
-      () => !gone && router.land(landing(m, null)),
+      (idx) => !gone && router.land(landing(m, bestModelFor(m.entity, idx), idx.unlisted.length === 0)),
+      () => !gone && router.land(landing(m, null, false)),
     )
     return () => {
       gone = true
