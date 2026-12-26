@@ -556,6 +556,13 @@
       measuredOf={{ parity: data.parity, units, entities: data.entities, studyKey: data.run.study_key, measured: data.measured }}
       bind:open={() => s.zknobs === 'open', zenFold} bind:knobsW onsizes={keepSizes} onexit={exitZen} panel={knobsPanel} notes={headNotes}
     />
+  {:catch e}
+    <!-- Zen's own chunk did not load: said, with the way out Zen's own Exit Zen would have been -->
+    <div class="pad" data-testid="zen-failed">
+      <h1>{id}</h1>
+      <p class="alert" role="alert">{sentence(`Zen mode could not be loaded in this browser: ${String((e as Error | null)?.message ?? e).trim() || 'no reason was given'}`)}</p>
+      <button type="button" onclick={exitZen}>Leave Zen</button>
+    </div>
   {/await}
 {:else}
   <div class="explore" style:grid-template-columns="minmax(0, 1fr) auto {s.knobs === 'open' ? knobsW : PANEL.rail}px">

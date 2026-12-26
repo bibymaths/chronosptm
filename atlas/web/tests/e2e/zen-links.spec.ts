@@ -48,3 +48,25 @@ test.describe("Zen's link", () => {
     await expect(page.getByTestId('notice')).toHaveCount(0)
   })
 })
+
+// Where Zen cannot be shown, the page says why and keeps a way out. The files are answered by the test (no service
+// worker, so every request reaches page.route, as in atlas.spec.ts's tampered file).
+test.describe('where Zen cannot be shown', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test("zen's code that does not load is said in words, with Leave Zen", async ({ page, go, pageErrors }) => {
+    await page.route(/\/assets\/Zen-[^/]+\.js$/, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }))
+    await go(`${MODEL}?zen=1`)
+    const failed = page.getByTestId('zen-failed')
+    await expect(failed.getByRole('alert')).toHaveText(/^Zen mode could not be loaded in this browser: .+\.$/)
+    await expect(failed.locator('h1')).toHaveText('run-open-1')
+    await failed.getByRole('button', { name: 'Leave Zen' }).click()
+    await expect.poll(() => hash(page)).not.toContain('zen=1')
+    await expect(page.getByTestId('transport')).toBeVisible()
+    await expect(page.getByTestId('zen-failed')).toHaveCount(0)
+    await expect(page.getByTestId('zen-mode')).toBeFocused()
+    // the browser's own report of the module it could not load is expected here; any other error still fails
+    const expected = (e: string) => /Zen-[^/ ]+\.js|status of 404|dynamically imported module/.test(e)
+    pageErrors.splice(0, pageErrors.length, ...pageErrors.filter((e) => !expected(e)))
+  })
+})
