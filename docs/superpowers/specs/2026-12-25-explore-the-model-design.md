@@ -325,10 +325,12 @@ and nothing that phoskintime-vis, kinopt-vis or tfopt-vis already show.
 
 ### Flow: the entropy production rate σ
 
-- **Definition** (Qian and Beard 2005; every citation is checked against its DOI before it reaches the site):
+- **Definition** (the form Rao and Esposito 2016 give for reversible elementary mass-action reactions, applied here
+  to opposite pairs; every citation is checked against the paper before it reaches the site, docs/atlas/index.md):
   σ = Σ over pairs of (J⁺ − J⁻) · ln(J⁺ / J⁻).
-- **Pairs.** Every reaction in the models is one-way (`reversible="false"`), so opposite reactions are paired as each
-  other's reverse:
+- **Pairs.** The atlas reads every reaction as one-way (PhosKinTime writes `reversible="false"`; a site's
+  phosphorylation may be marked reversible where its fitted drive is negative, a flag the atlas does not read and a
+  negative rate that the bound counts as zero, see GAPS), so opposite reactions are paired as each other's reverse:
   - mRNA: transcription (J⁺) ⇌ mRNA decay (J⁻);
   - protein: translation (J⁺) ⇌ protein decay (J⁻);
   - site: phosphorylation (J⁺) ⇌ dephosphorylation (J⁻);
