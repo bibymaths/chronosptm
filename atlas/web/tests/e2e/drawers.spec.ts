@@ -390,7 +390,7 @@ test('the derived (ptmcurve) curves a page draws have their licence record in it
   await expect(drawer.getByTestId('derived-record')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByTestId('derived-toggle').check()
-  await expect(page.getByTestId('card').first().getByTestId('legend')).toContainText('derived (ptmcurve)')
+  await expect(page.getByTestId('card').first().getByTestId('legend-full')).toContainText('derived (ptmcurve)')
   await open.click()
   const record = drawer.getByTestId('derived-record')
   await expect(record).toHaveCount(1)

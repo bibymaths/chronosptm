@@ -49,7 +49,9 @@ offers no knobs.
   both returning you to the button.
   Each card draws **measured** values (points, every replicate), the model **as fitted** and **your change**, with a
   playhead at the time shown. A **derived (ptmcurve)** curve is added by its tickbox. A card also states the distance
-  to the measured data, as fitted and with your change, computed by the atlas.
+  to the measured data, as fitted and with your change, computed by the atlas. Its legend is one short row and its
+  y axis names the scale; the card's **ⓘ** holds the legend in full (what simulated each line), the scale in words
+  and the card's notes (values not drawn and why), and is marked when it holds notes.
 - **Scale.** Fold change by default; **log2 fold change** is an option at the foot of the knobs panel. It applies to
   the curves, the network band and the CSV export, not to the distance to measured, and an edge's weight is the same
   on both. Measured values stored as log2 fold change are drawn as 2^value in the fold-change view, and the card says

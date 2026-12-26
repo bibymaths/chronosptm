@@ -19,6 +19,7 @@
   import { fmtDistance, type Distance } from './distance'
   import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels, tickWords } from './dosefan'
   import SimilarLines from './SimilarLines.svelte'
+  import Info from '../ui/Info.svelte'
   import { logLine, logTicks, timeTicks } from './axes'
   import { timeMap } from './transport'
   import { unseenWords, type CardSimilar } from './topk'
@@ -78,7 +79,7 @@
   })
   const width = $derived(box.w)
   const boxH = $derived(box.h)
-  const ML = 46, MT = 8, MB = 22
+  const ML = 50, MT = 8, MB = 22
   /** the time axis's labels: their baseline below the plot */
   const TICK_Y = 15
   /** a dose label as this browser lays it out (a hidden probe): its height and the width of a character, in the
@@ -234,9 +235,14 @@
   const head = $derived(Math.min(Math.max(t, t0), t1))
   /** "N %" kept on one line */
   const nb = (s: string | null) => (s ?? '').replace(/ %/g, '\u00a0%')
-  /** words with the tokens a browser would break at their hyphen ("1e-8)", "sbmlsim-core") apart, to keep them whole */
-  const pieces = (s: string | null) => (s ?? '').split(/(\S*\w-\w\S*)/).map((t, i) => ({ t, whole: i % 2 === 1 })).filter((p) => p.t)
   const doseWords = $derived(nb(card.labels.doses))
+  /** the y axis's words along it: the card's scale where short, else the page's scale; the whole under ⓘ */
+  const yShort = $derived(`${card.scale.length <= 26 ? card.scale : card.view === 'log2' ? 'log2 fold change' : 'fold change'}${ly ? ' (log)' : ''}`)
+  /** the dose lines drawn, as a range ("25–100 %") */
+  const doseRange = $derived.by(() => {
+    const p = (card.deltas ?? card.doses ?? []).map((d) => d.pct)
+    return p.length ? `${Math.min(...p)}–${Math.max(...p)}\u00a0%` : ''
+  })
 
   // ---------------------------------------------------------------- change points
   /** shown: the tickbox is on, and this is not the Δ view (which draws none) */
@@ -321,15 +327,6 @@
   /** what of the similar curves cannot be seen apart where they are drawn: those under as fitted, and those that
    *  coincide (in px of the drawing, so of the plot's box) */
   const simUnseen = $derived(domain && sims.length ? unseenWords(sims, drawn.fitted, y) : [])
-  /** the room those words are set in, while similar curves are drawn: their longest (both, every count as wide as the
-   *  number of curves can be, each word in its longer form), laid out unseen under them. The room comes from the
-   *  number of curves and the card's width alone, never from the plot's box, so the words follow the box in the same
-   *  rendering update without resizing the plot its ResizeObserver has just reported (no loop, nothing a frame late) */
-  const unseenRoom = $derived.by(() => {
-    if (!sims.length) return null
-    const n = 'W'.repeat(String(sims.length).length)
-    return `${n} similar curves lies under as fitted · ${n} similar curves are drawn as ${n} lines (they coincide)`
-  })
   /** the line under the legend: in the Δ view what it leaves out first, then only the notes of the lines it draws */
   const notes = $derived(
     dview
@@ -344,45 +341,50 @@
   )
 </script>
 
-{#snippet words(text: string | null)}{#each pieces(text) as p, i (i)}{#if p.whole}<span class="nb">{p.t}</span>{:else}{p.t}{/if}{/each}{/snippet}
-
 <article class="card" data-testid="card" bind:this={article} style:min-height="{height}px" style:--plot-min="{plotMin}px" aria-labelledby="card-{card.key}">
   <header>
     <div class="head-text">
       <h3 id="card-{card.key}">{card.title}</h3>
-      {#if dview}
-        <span class="scale" data-testid="delta-axis">{@render words(card.deltaAxis)}</span>
-      {:else}
-        <span class="scale">{@render words(card.scale)}{#if ly}<span data-testid="log-y"> · log axis</span>{/if}{#if logUnit !== null}<span data-testid="log-x"> · log time</span>{/if}</span>
-      {/if}
     </div>
     {#if !dview && chip?.fitted}
       <span class="chip" data-testid="distance" title={chipTitle}>distance {rss(chip.fitted)}{chip.changed ? ' → ' : ''}{#if chip.changed}<b>{rss(chip.changed)}</b>{/if}</span>
     {/if}
+    <!-- what each line is in full, how the card is drawn, and its notes: in the page, shown on demand -->
+    <Info label="About {card.long}" mark={notes.length > 0 || simUnseen.length > 0} testid="card-info">
+      <p class="axis-words">{#if dview}<span data-testid="delta-axis">{card.deltaAxis}</span>{:else}<span class="scale">{card.scale}</span>{#if ly}<span data-testid="log-y"> · log axis</span>{/if}{#if logUnit !== null}<span data-testid="log-x"> · log time</span>{/if}{/if}</p>
+      <ul data-testid="legend-full">
+        {#if dview}
+          {#if card.fitted}<li>{card.labels.fitted}: the zero line</li>{/if}
+          <li>{doseWords}: each dose as change from as fitted · {nb(card.doseNote)}</li>
+        {:else}
+          {#if card.measured.length}<li>{card.labels.measured}</li>{/if}
+          {#if card.fitted}<li>{card.labels.fitted}</li>{/if}
+          {#if card.changed}<li>{card.labels.changed}</li>{/if}
+          {#if card.doses}<li>{doseWords} · {nb(card.doseNote)}</li>{/if}
+          {#if card.derived}<li>{card.labels.derived}</li>{/if}
+          {#if sims.length}<li>similar (computed by the atlas, top k): {(similar?.kinds ?? []).map((k) => SIM_KIND[k]).join(', ')}</li>{/if}
+        {/if}
+      </ul>
+      {#if notes.length}<p class="note" data-testid="card-note">{notes.join(' · ')}</p>{/if}
+      {#if simUnseen.length}<p data-testid="card-unseen">{simUnseen.join(' · ')}</p>{/if}
+    </Info>
   </header>
+  <!-- the legend in short words, each line named (never told apart by colour alone); in full under ⓘ -->
   <ul class="legend" data-testid="legend">
     {#if dview}
-      {#if card.fitted}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="fitted" /></svg><span>{@render words(card.labels.fitted)}: the zero line</span></li>{/if}
-      <li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="dose" /></svg><span>{@render words(doseWords)}: each dose as change from as fitted <span class="dnote">· {@render words(nb(card.doseNote))}</span></span></li>
+      {#if card.fitted}<li title={card.labels.fitted}><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="fitted" /></svg><span>as fitted (model): 0</span></li>{/if}
+      <li title={card.labels.doses ?? ''}><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="dose" /></svg><span>Δ dose {doseRange} (model)</span></li>
     {:else}
-      {#if card.measured.length}<li><svg width="14" height="10" aria-hidden="true"><circle cx="7" cy="5" r="3" class="meas" /></svg><span>{@render words(card.labels.measured)}</span></li>{/if}
-      {#if card.fitted}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="fitted" /></svg><span>{@render words(card.labels.fitted)}</span></li>{/if}
-      {#if card.changed}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="changed" /></svg><span>{@render words(card.labels.changed)}</span></li>{/if}
-      {#if card.doses}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="dose" /></svg><span>{@render words(doseWords)} <span class="dnote">· {@render words(nb(card.doseNote))}</span></span></li>{/if}
-      {#if card.derived}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="derived" /></svg><span>{@render words(card.labels.derived)}</span></li>{/if}
+      {#if card.measured.length}<li title={card.labels.measured}><svg width="14" height="10" aria-hidden="true"><circle cx="7" cy="5" r="3" class="meas" /></svg><span>measured</span></li>{/if}
+      {#if card.fitted}<li title={card.labels.fitted}><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="fitted" /></svg><span>as fitted <i>(model)</i></span></li>{/if}
+      {#if card.changed}<li title={card.labels.changed}><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="changed" /></svg><span>your change <i>(model)</i></span></li>{/if}
+      {#if card.doses}<li title={card.labels.doses ?? ''}><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="dose" /></svg><span>dose {doseRange} <i>(model)</i></span></li>{/if}
+      {#if card.derived}<li title={card.labels.derived}><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="derived" /></svg><span>derived (ptmcurve)</span></li>{/if}
       {#if sims.length}
-        {#each similar?.kinds ?? [] as k (k)}<li data-testid="sim-legend"><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="sim-key {k}" /></svg><span>similar (computed by the atlas, top k): {SIM_KIND[k]}</span></li>{/each}
+        {#each similar?.kinds ?? [] as k (k)}<li data-testid="sim-legend" title="similar (computed by the atlas, top k): {SIM_KIND[k]}"><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="sim-key {k}" /></svg><span>similar, top k ({k})</span></li>{/each}
       {/if}
     {/if}
   </ul>
-  {#if notes.length}
-    <p class="note" data-testid="card-note">{@render words(notes.join(' · '))}</p>
-  {/if}
-  {#if unseenRoom}
-    <div class="unseen" data-room={unseenRoom}>
-      {#if simUnseen.length}<p data-testid="card-unseen">{simUnseen.join(' · ')}</p>{/if}
-    </div>
-  {/if}
   <div class="plot" bind:this={plotEl}>
     {#if !domain}
       <p class="empty-card">{card.empty ?? 'No value to draw.'}</p>
@@ -395,6 +397,8 @@
           <line class="grid" x1={ML} x2={ML + iw} y1={y(v)} y2={y(v)} />
           <text class="tick" x={ML - 6} y={y(v) + 3} text-anchor="end">{tickWords(+unY(v).toPrecision(6))}</text>
         {/each}
+        <!-- the y axis's words (the card's scale), along it -->
+        <text class="y-title" data-testid="y-title" transform="translate(9 {MTd + ih / 2}) rotate(-90)" text-anchor="middle">{dview ? 'Δ from as fitted' : yShort}</text>
         {#each xTicks as v, i (i)}
           <text class="tick" data-testid="x-tick" x={x(v)} y={MTd + ih + TICK_Y} text-anchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}>{fmtNum(v)}{i === xTicks.length - 1 && timeUnit ? ` ${timeUnit}` : ''}</text>
         {/each}
@@ -467,15 +471,10 @@
   h3 { display: inline; margin: 0 4px 0 0; font-size: var(--pkv-text-md, 0.95rem); overflow-wrap: normal; word-break: normal; }
   /* the axis words: on the title's line where they fit, else under it as a whole (an inline block goes to the next
      line), wrapping between words only, never inside one; never cut, so "(computed by the atlas)" is always read whole */
-  .scale { display: inline-block; max-width: 100%; vertical-align: baseline; color: var(--atlas-ink-3); font-size: var(--pkv-text-xs); line-height: 1.25; overflow-wrap: normal; word-break: normal; }
   .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); }
   .legend li { display: inline-flex; align-items: center; gap: 4px; }
-  .note, .unseen { margin: 2px 0 0; font-size: 0.7rem; line-height: 1.3; color: var(--atlas-ink-3); }
-  /* the words on similar curves not seen apart, over their room: the longest they can be (data-room), laid out unseen
-     in the same cell, so the words never change the card's layout */
-  .unseen { display: grid; }
-  .unseen::before { content: attr(data-room); grid-area: 1 / 1; visibility: hidden; }
-  .unseen > p { grid-area: 1 / 1; margin: 0; }
+  .legend i { font-style: normal; color: var(--atlas-ink-3); }
+  .y-title { font-size: 9.5px; fill: var(--atlas-ink-3); }
   /* a basis of 0 (not 0 %): the drawing never sizes its own box; the box keeps the plot's minimum, the card grows */
   /* the drawing out of the flow: what the card asks of its row is the plot's least height, never the drawing's (which
      follows the plot, and would keep a stretched row from shrinking back) */

@@ -24,13 +24,14 @@
     <button type="button" aria-pressed={!on} onclick={() => onsim(null)}>off</button>
     <button type="button" aria-pressed={on} onclick={() => !on && set({})}>top k</button>
   </span>
-  <span class="kstep" class:dis={!on}>
+  {#if on}
+  <span class="kstep">
     <span class="word">k</span>
     <button type="button" class="step" aria-label="Fewer similar curves (k − 1)" title="Fewer similar curves (k − 1)" disabled={!on || k <= K_MIN} onclick={() => set({ k: k - 1 })}>◀</button>
     <output data-testid="sim-k" aria-label="k, the number of similar curves per card">{k}</output>
     <button type="button" class="step" aria-label="More similar curves (k + 1)" title="More similar curves (k + 1)" disabled={!on || k >= K_MAX} onclick={() => set({ k: k + 1 })}>▶</button>
   </span>
-  <span class="kstep" class:dis={!on}>
+  <span class="kstep">
     <span class="word" id="sim-pool-label">pool:</span>
     <span class="seg" role="group" aria-labelledby="sim-pool-label">
       {#each POOLS as p (p)}
@@ -38,13 +39,13 @@
       {/each}
     </span>
   </span>
+  {/if}
 </span>
 
 <style>
   .sim, .kstep { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
   .sim { gap: 4px 8px; flex-wrap: wrap; }
   .word { color: var(--atlas-ink-2); }
-  .kstep.dis .word, .kstep.dis output { color: var(--atlas-ink-3); }
   .seg > button { padding: 1px 8px; font-size: var(--pkv-text-xs); }
   .step { padding: 0 5px; font-size: 0.65rem; line-height: 1.4; }
   output { min-width: 1.6em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--atlas-ink); }

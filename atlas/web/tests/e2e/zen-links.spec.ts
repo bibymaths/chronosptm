@@ -89,7 +89,7 @@ test.describe('the dose response in Zen', () => {
     await page.getByTestId('zen-exit').click()
     const card = page.getByTestId('card').first()
     await expect(card.locator('path.dose')).toHaveCount(4)
-    await expect(card.getByTestId('delta-axis')).toBeVisible()
+    await expect(card.getByTestId('delta-axis')).toBeAttached()
     expect(await jobs()).toBe(6)
     // in the Explorer they are live
     await knobs.getByRole('button', { name: 'Options of Inhibit K10001' }).click()

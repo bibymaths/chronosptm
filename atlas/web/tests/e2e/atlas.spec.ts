@@ -321,7 +321,7 @@ test.describe('a tampered file', () => {
 })
 
 test('works offline after the first load', async ({ page, go, context }) => {
-  const measured = () => expect(page.getByTestId('card').first().getByTestId('legend')).toContainText('measured')
+  const measured = () => expect(page.getByTestId('card').first().getByTestId('legend-full')).toContainText('measured')
   await go('/')
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 30_000 })
   await go(ROUTES.study)
@@ -412,7 +412,7 @@ test('the site serves sbmlsim-core’s worker and modules as wasm/manifest.json 
   await expect(page.getByTestId('engine-status')).toContainText(label)
   const card = page.getByTestId('card')
   await expect(card.locator('h3')).toHaveText(['Kinase activity'])
-  await expect(card.getByTestId('legend')).toContainText(`as fitted, ${label}`)
+  await expect(card.getByTestId('legend-full')).toContainText(`as fitted, ${label}`)
   await expect(card.locator('path.fitted')).toHaveAttribute('d', /^M/)
   // a point per output of the run's grid (241 from 0 to t_end, and its measured times)
   expect(((await card.locator('path.fitted').getAttribute('d')) ?? '').split(/[ML]/).filter(Boolean).length).toBeGreaterThanOrEqual(241)

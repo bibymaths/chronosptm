@@ -36,6 +36,11 @@ All notable changes to this project are documented here.
   ("σ = …", "σ ≥ …" for a lower bound, "missing") sits at the top right; a node's card gives its σ term.
 - One theme, Muted Pastels on dark grey (#2C2C2C, ink #E4E4E4): measured #A8DADC, as fitted #FFC1CC, network edges and
   highlights #B39CD0, your change peach #FFD6A5; greys for borders and axes. It replaces Slate and Midnight and the toggle.
+- Plot cards carry less text: a one-row legend ("measured · as fitted (model) · your change (model)"), the scale as the
+  y axis's title, and the full legend, how the card is drawn and its notes under an ⓘ (marked when it holds notes).
+  One "Show where the dynamics change" tickbox (the band's only while the curves are hidden); k and pool only while
+  top k is on; the entity bar's "your change: simulated by…" line goes. The footer's status reads "sbmlsim-core
+  0.106.0 · 17 ms" (in full in its title and to a screen reader); the scrubber's "ticks:" words are read, not shown.
 - Log x and log y tickboxes under Scale (`lx=1`, `ly=1`); log x replaces the transport's Linear/Log time.
 - The atlas's Home and Study pages, rebuilt: Home's one search over studies, models and entities, the snapshot's
   studies and how to cite it; a study's design, its models with their distance to measured, and the entities it

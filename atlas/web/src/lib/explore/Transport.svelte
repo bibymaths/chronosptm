@@ -47,6 +47,10 @@
       curves.length ? `change points (computed by the atlas, cpdust): ${curves.map((c) => CP_MARK[c].words).join(', ')}` : '',
     ].filter(Boolean).join(' · ')
   })
+  /** what is shown of them: the change points' key alone (the ticks speak for themselves; their words are read) */
+  const keyShown = $derived(CURVES.filter((c) => changes.some((m) => m.curve === c)).map((c) => CP_MARK[c].words).join('  '))
+  /** the engine's state, short: the engine's name and the time, the whole in its title and to a reader */
+  const statusShort = $derived(status.replace('simulated by the atlas (', '').replace(/\) · /, ' · ').replace(/\)$/, ''))
 
   let playing = $state(false)
   let loop = $state(false)
@@ -140,14 +144,14 @@
     </div>
   </div>
   <!-- the marks are unnamed shapes without these words (the range takes every hover, so no tooltip could say it) -->
-  {#if tickWords}<span class="tick-words" id="tick-words" data-testid="tick-words">{tickWords}</span>{/if}
+  {#if tickWords}<span class="tick-words" id="tick-words"><span class="visually-hidden" data-testid="tick-words">{tickWords}</span>{#if keyShown}<span class="key" aria-hidden="true" title={tickWords} data-testid="tick-key">{keyShown}</span>{/if}</span>{/if}
   <!-- in the row of controls where the transport is wide; a row of their own where it is narrow -->
   <div class="tools">
     <select class="speed" aria-label="Speed" title="Speed: at 1× the time course takes 8 s" bind:value={speed}>
       {#each SPEEDS as s (s)}<option value={s}>{s}×</option>{/each}
     </select>
     <div class="end">
-      <span class="status" data-testid="engine-status">{status}</span>
+      <span class="status" title={status}><span class="visually-hidden" data-testid="engine-status">{status}</span><span class="short" aria-hidden="true" data-testid="engine-short">{statusShort}</span></span>
       <button type="button" class="ghost sources" aria-haspopup="dialog" data-testid="data-sources-open" onclick={onsources}>Data sources</button>
     </div>
   </div>
@@ -184,6 +188,7 @@
   .scrub-col { grid-area: scrub; min-width: 0; }
   .scrubber { --thumb: 18px; position: relative; height: 30px; }
   .tick-words { grid-area: words; padding-left: calc(18px / 2); font-size: var(--pkv-text-xs); line-height: 13px; white-space: nowrap; color: var(--atlas-ink-2); }
+  .tick-words > .key, .status > .short { display: inline-block; }
   .track { position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); top: 12px; height: 6px; border-radius: 3px; background: var(--atlas-surface-2); border: 1px solid var(--atlas-border); box-sizing: border-box; overflow: hidden; }
   .done { height: 100%; background: var(--atlas-accent); }
   .marks { position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); top: 0; bottom: 0; }

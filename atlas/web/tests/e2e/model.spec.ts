@@ -85,7 +85,10 @@ test.describe('the Explorer', () => {
     await expect(page.getByTestId('entity-name')).toHaveText('GENEP1')
     await expect(page.getByTestId('card').locator('h3')).toHaveText(['S5 phospho', 'T9 phospho', 'mRNA', 'Protein'])
     await expect(page.getByTestId('engine-status')).toContainText(LABEL)
-    const legend = page.getByTestId('card').first().getByTestId('legend')
+    // the legend in short words, each line named; in full under the card's ⓘ
+    const card = page.getByTestId('card').first()
+    await expect(card.getByTestId('legend').locator('li')).toHaveText(['measured', 'as fitted (model)'])
+    const legend = card.getByTestId('legend-full')
     await expect(legend).toContainText('measured')
     await expect(legend).toContainText(`as fitted, ${LABEL}`)
     await expect(legend).not.toContainText('your change')
@@ -323,7 +326,7 @@ test.describe('a model that cannot run here', () => {
     await answered(page)
     await expect(page.getByTestId('unavailable')).toHaveText("The compiled model was not shown to reproduce this run's stored trajectories, so it is not run: 3 of 69 stored points differ beyond the tolerance (invented for this test).")
     const card = page.getByTestId('card').first()
-    await expect(card.getByTestId('legend')).toContainText('as fitted, stored trajectories')
+    await expect(card.getByTestId('legend-full')).toContainText('as fitted, stored trajectories')
     await expect(card.locator('path.fitted')).toHaveAttribute('d', /^M.+L/)
     await expect(page.getByText(LABEL)).toHaveCount(0)
     const knobs = page.getByTestId('knobs')
@@ -359,7 +362,7 @@ test.describe('a model that cannot run here', () => {
     await go(MODEL)
     await answered(page)
     await expect(page.getByTestId('unavailable')).toHaveText('This browser cannot run the model: sbmlsim-core 0.106.0 needs WebAssembly fixed-width SIMD (Chrome 91, Firefox 89, Safari 16.4 or newer).')
-    await expect(page.getByTestId('card').first().getByTestId('legend')).toContainText('as fitted, stored trajectories')
+    await expect(page.getByTestId('card').first().getByTestId('legend-full')).toContainText('as fitted, stored trajectories')
     await expect(page.getByTestId('knobs').getByRole('tab')).toHaveCount(0)
     // the Model card: parity reproduced, and this browser does not run the model; it never says the Explorer simulates it
     await page.getByTestId('model-card').click()
@@ -384,7 +387,7 @@ test.describe('a model that cannot run here', () => {
       await expect(page.locator('main h1')).toHaveText('run-open-1')
       await expect(page.getByTestId('failed')).toHaveCount(0)
       const card = page.getByTestId('card').first()
-      await expect(card.getByTestId('legend')).toContainText('as fitted, stored trajectories')
+      await expect(card.getByTestId('legend-full')).toContainText('as fitted, stored trajectories')
       await expect(card.locator('path.fitted')).toHaveAttribute('d', /^M.+L/)
       await expect(page.getByTestId('knobs').getByRole('tab')).toHaveCount(0)
       await expect(page.getByTestId('knobs')).toContainText('No knobs')
@@ -465,7 +468,7 @@ test.describe('the knobs', () => {
     await expect(status(page, 'inhibit:K10001')).toHaveText('80 %')
     await expect.poll(() => link(page)).toContain('x=[["inhibit","K10001",0.8]]')
     // the curves: your change drawn and named
-    await expect(card.getByTestId('legend')).toContainText(`your change, ${LABEL}`)
+    await expect(card.getByTestId('legend-full')).toContainText(`your change, ${LABEL}`)
     await expect(card.locator('path.changed')).toHaveAttribute('d', /^M.+L/)
     // the band: one change, and a halo on a node it moves
     await expect(page.getByTestId('net-changes')).toHaveText('1 change')
@@ -558,7 +561,7 @@ test.describe('the knobs', () => {
     await expect(page).not.toHaveURL(/x=/)
     await expect(knobs.getByTestId('change-text')).toHaveCount(0)
     await expect(page.getByTestId('net-changes')).toHaveText('no change')
-    await expect(card.getByTestId('legend')).not.toContainText('your change')
+    await expect(card.getByTestId('legend-full')).not.toContainText('your change')
     await expect(card.locator('path.changed')).toHaveAttribute('d', '')
     await expect(card.locator('path.fitted')).toHaveAttribute('d', asFitted!)
     await knobs.getByRole('tab', { name: 'Experiments' }).click()
@@ -592,8 +595,8 @@ test.describe('the knobs', () => {
     expect(await card.locator('path.dose').evaluateAll((els) => els.map((e) => e.getAttribute('data-pct')))).toEqual(['25', '50', '75', '100'])
     for (const p of await card.locator('path.dose').all()) await expect(p).toHaveAttribute('d', /^M.+L/)
     // named by their row: that row alone on the model as fitted
-    await expect(card.getByTestId('legend')).toContainText('dose response of K10001 inhibited alone on the model as fitted')
-    await expect(card.getByTestId('legend')).toContainText('dose 0 % is the model as fitted')
+    await expect(card.getByTestId('legend-full')).toContainText('dose response of K10001 inhibited alone on the model as fitted')
+    await expect(card.getByTestId('legend-full')).toContainText('dose 0 % is the model as fitted')
     expect(await card.locator('path.dose title').allTextContents()).toEqual([25, 50, 75, 100].map((p) => `K10001 inhibited, dose ${p} %`))
     // the row's own fraction is still your change
     await expect(card.locator('path.changed')).toHaveAttribute('d', /^M.+L/)
@@ -648,13 +651,13 @@ test.describe('the knobs', () => {
     // (fold change by default), its words whole
     const axis = card.getByTestId('delta-axis')
     await expect(axis).toHaveText('Δ fold change from as fitted (computed by the atlas)')
-    // (nothing clips it, and it fits its width: it wraps)
-    expect(await axis.evaluate((e) => getComputedStyle(e).overflowX === 'visible' && e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= e.closest('article')!.getBoundingClientRect().right)).toBe(true)
+    // in full under the card's ⓘ; along the y axis in short
+    await expect(card.getByTestId('y-title')).toHaveText('Δ from as fitted')
     await expect(card.locator('path.dose')).toHaveCount(4)
     for (const p of await card.locator('path.dose').all()) await expect(p).toHaveAttribute('d', /^M.+L/)
     const zero = await card.getByTestId('zero-line').getAttribute('d')
     expect(new Set([...zero!.matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((m) => m[1])).size).toBe(1)
-    await expect(card.getByTestId('legend')).toContainText('as change from as fitted')
+    await expect(card.getByTestId('legend-full')).toContainText('as change from as fitted')
     await expect(card.getByTestId('card-note')).toContainText('Δ view: only the dose response is drawn, as change from as fitted; your change, measured values and change points are not shown')
     // your change, the measured values and the distance (residuals) are not drawn
     await expect(card.locator('path.changed')).toHaveCount(0)
@@ -965,7 +968,7 @@ test('the CSV says the similar curves and the change points drawn are not in it,
   const card = page.getByTestId('card').first()
   await expect(card.getByTestId('sim-line').first()).toBeVisible()
   await expect(card.locator('[data-testid=cp-mark]').first()).toBeAttached()
-  await expect(card.getByTestId('legend')).toContainText('derived (ptmcurve)')
+  await expect(card.getByTestId('legend-full')).toContainText('derived (ptmcurve)')
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export').click()])
   const text = readFileSync(await csv.path(), 'utf8')
   const lines = text.trimEnd().split('\n')
@@ -990,7 +993,7 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   await expect(card.locator('path.changed')).toHaveAttribute('d', /^M/)
   // the cards: measured log2 values drawn as 2^value, named so; the solver's noise drawn as it is (no gap), said once
   await expect(card.locator('header .scale')).toHaveText('fold change over t = 0')
-  await expect(card.getByTestId('legend')).toContainText('measured, as fold change from its log2 values (computed by the atlas)')
+  await expect(card.getByTestId('legend-full')).toContainText('measured, as fold change from its log2 values (computed by the atlas)')
   await expect(card.getByText(/no log2 drawn there/)).toHaveCount(0)
   await expect(card.getByTestId('card-note')).toContainText("values at the solver's floor (≤ atol 1e-8) are drawn as they are, not as measured values")
   const fcPath = await card.locator('path.changed').getAttribute('d')
@@ -1044,7 +1047,7 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   await expect.poll(link).toContain('scale=log2')
   await expect(lg).toHaveAttribute('aria-pressed', 'true')
   await expect(card.locator('header .scale')).toHaveText('log2 fold change')
-  await expect(card.getByTestId('legend')).not.toContainText('as fold change from its log2 values')
+  await expect(card.getByTestId('legend-full')).not.toContainText('as fold change from its log2 values')
   await expect(card.getByTestId('card-note')).toContainText(/your change is at or below the solver's tolerance \(atol 1e-8\) .*: no log2 drawn there/)
   expect(await card.locator('path.changed').getAttribute('d')).not.toBe(fcPath)
   // the distance stays on its own comparison scale
@@ -1419,8 +1422,10 @@ test.describe('the transport', () => {
     await go(MODEL)
     await answered(page)
     const words = 'ticks: 9 measured times'
-    await expect(page.getByTestId('tick-words')).toBeVisible()
+    // to a reader in full; to the eye the ticks alone (no change point: no key)
+    await expect(page.getByTestId('tick-words')).toBeAttached()
     await expect(page.getByTestId('tick-words')).toHaveText(words)
+    await expect(page.getByTestId('tick-key')).toHaveCount(0)
     await expect(page.getByTestId('scrubber')).toHaveAccessibleDescription(words)
     // no hover text under the range, which takes every hover
     await expect(page.getByTestId('measured-tick').first()).not.toHaveAttribute('title')
@@ -1518,7 +1523,7 @@ test('at 1024 px the transport keeps the scrubber wide and every control inside 
   expect((await box(page, 'scrubber')).width).toBeGreaterThanOrEqual(220)
   const bar = await box(page, 'transport')
   expect(bar.height).toBe(PANEL.transportNarrow)
-  const status = await box(page, 'engine-status')
+  const status = await box(page, 'engine-short')
   expect(status.height).toBeLessThanOrEqual(36)
   expect(status.x + status.width).toBeLessThanOrEqual(bar.x + bar.width)
   // the transport as narrow as it was beside the old sidebar (794 px) and the longest words (change points of all three
@@ -1526,9 +1531,9 @@ test('at 1024 px the transport keeps the scrubber wide and every control inside 
   await narrowByOldSidebar(page)
   expect((await box(page, 'transport')).width).toBe(1024 - OLD_SIDEBAR)
   await page.evaluate((h) => (location.hash = h), `#${MODEL}?cp=1&x=${KNOCKOUT}`)
-  await expect(page.getByTestId('tick-words')).toContainText('▽ measured')
+  await expect(page.getByTestId('tick-key')).toContainText('▽ measured')
   expect((await box(page, 'transport')).height).toBe(PANEL.transportNarrow)
-  const fits = await page.getByTestId('tick-words').evaluate((w) => {
+  const fits = await page.getByTestId('tick-key').evaluate((w) => {
     const r = w.getBoundingClientRect(), t = w.closest('[data-testid=transport]')!.getBoundingClientRect()
     return { over: w.scrollWidth - w.clientWidth, inside: r.left >= t.left - 0.5 && r.right <= t.right + 0.5 && r.bottom <= t.bottom + 0.5 }
   })
@@ -1548,8 +1553,8 @@ test.describe('the transport with the time unit not stated', () => {
       const tr = q('transport'), cs = getComputedStyle(tr), b = tr.getBoundingClientRect()
       const inner = { left: b.left + parseFloat(cs.paddingLeft), right: b.right - parseFloat(cs.paddingRight), top: b.top + parseFloat(cs.paddingTop), bottom: b.bottom - parseFloat(cs.paddingBottom) }
       const row = parseFloat(cs.gridTemplateRows.split(' ')[0])
-      const time = q('time'), tb = time.getBoundingClientRect(), status = q('engine-status').getBoundingClientRect()
-      const words = q('tick-words')?.getBoundingClientRect() ?? null, scrub = q('scrubber').getBoundingClientRect()
+      const time = q('time'), tb = time.getBoundingClientRect(), status = q('engine-short').getBoundingClientRect()
+      const words = q('tick-key')?.getBoundingClientRect() ?? null, scrub = q('scrubber').getBoundingClientRect()
       const range = document.createRange()
       range.selectNodeContents(time)
       const runs = [...range.getClientRects()].filter((r) => r.width > 0)
@@ -1696,7 +1701,7 @@ test.describe('the cards at 1024 and 1280 px', () => {
     for (const [name, query] of VIEWS) {
       await page.evaluate((h) => (location.hash = h), `#${MODEL}${query ? `?${query}` : ''}`)
       const card = page.getByTestId('card').first()
-      if (name === 'Δ') await expect(card.getByTestId('delta-axis')).toBeVisible()
+      if (name === 'Δ') await expect(card.getByTestId('delta-axis')).toBeAttached()
       else if (query.includes('sim=')) await expect(card.getByTestId('sim-line')).toHaveCount(9)
       else if (query) await expect(card.locator('path.dose')).toHaveCount(4)
       if (query.includes('log2')) await expect(card.locator('header .scale')).toContainText('log2')
@@ -1767,7 +1772,7 @@ test.describe('the cards at 1024 and 1280 px', () => {
       location.hash = h
     }), { h: `#${MODEL}${to}`, gone })
     // from Δ to fold change: the Δ note goes, the Protein card's box shrinks by 41 px
-    await expect(page.getByTestId('card').first().getByTestId('delta-axis')).toBeVisible()
+    await expect(page.getByTestId('card').first().getByTestId('delta-axis')).toBeAttached()
     await frames(page)
     expect(await change('', '[data-testid=delta-axis]'), 'fold change after Δ').toEqual([])
     await readable(page, '1024, widest knobs, fold change after Δ')
@@ -1876,11 +1881,11 @@ test.describe('change points', () => {
     expect(fitted.fill).toBe(fitted.stroke)
     expect(measured.fill).not.toBe(measured.stroke)
     await expect(page.getByTestId('tick-words')).toHaveText('ticks: 9 measured times · change points (computed by the atlas, cpdust): ▼ as fitted, ◆ your change, ▽ measured')
-    // the band's tickbox is the same switch; its sparklines tick (as fitted on the foot, your change from the top) and its
-    // legend names them
+    // one tickbox for the page: the band shows none while the curves are open; its sparklines tick (as fitted on the
+    // foot, your change from the top) and its legend names them
     await page.getByTestId('net-toggle').click()
     const bandTick = page.getByTestId('net-band').getByRole('checkbox', { name: 'Show where the dynamics change' })
-    await expect(bandTick).toBeChecked()
+    await expect(bandTick).toHaveCount(0)
     await expect(page.locator('[data-testid=net-cascade] line.tick.fitted').first()).toBeAttached()
     await expect(page.locator('[data-testid=net-cascade] line.tick.changed').first()).toBeAttached()
     await expect(page.getByTestId('net-cp-legend')).toHaveText(LEGEND.slice(0, 2))
@@ -1891,8 +1896,8 @@ test.describe('change points', () => {
     await expect.poll(() => link(page)).toContain('scale=log2')
     await expect(card.locator('header .scale')).toContainText('log2')
     await expect.poll(() => placed(page)).toEqual(before)
-    // off on the band: off everywhere, and cp leaves the link
-    await bandTick.uncheck()
+    // off: off everywhere, the band too, and cp leaves the link
+    await tick.uncheck()
     await expect.poll(() => link(page)).not.toContain('cp=1')
     await expect(tick).not.toBeChecked()
     await expect(page.getByTestId('cp-mark')).toHaveCount(0)
@@ -1924,7 +1929,8 @@ test.describe('change points', () => {
     const bad = await page.evaluate(() => {
       const out: string[] = []
       const bar = document.querySelector('[data-testid=net-band] .bar')!.getBoundingClientRect()
-      const label = document.querySelector('[data-testid=net-band] .bar label')!.getBoundingClientRect()
+      // the band's tickbox is there only while the curves are hidden (the curves' line holds the page's one)
+      const label = document.querySelector('[data-testid=net-band] .bar label')?.getBoundingClientRect() ?? bar
       if (label.top < bar.top - 0.5 || label.bottom > bar.bottom + 0.5 || label.right > bar.right + 0.5) out.push(`the bar's label (${Math.round(label.height)} px tall) leaves the bar (${Math.round(bar.height)} px)`)
       for (const el of document.querySelectorAll('[data-testid=net-band] .bar label, [data-testid=net-cp-legend], [data-testid=cp-legend] li, [data-testid=curves] .line label')) {
         const box = el.getBoundingClientRect()
@@ -1997,7 +2003,7 @@ test.describe('change points', () => {
     await expect(page.locator('[data-testid=net-cascade] line.tick.fitted').first()).toBeAttached()
     await expect(page.getByTestId('net-cp-legend').first()).toHaveText('as fitted — change point (computed by the atlas, cpdust)')
     const card = page.getByTestId('card').first()
-    await expect(card.getByTestId('delta-axis')).toBeVisible()
+    await expect(card.getByTestId('delta-axis')).toBeAttached()
     await expect(card.locator('path.dose')).toHaveCount(4)
     await expect(card.getByTestId('card-note')).toContainText('change points are not shown')
     await expect(page.getByTestId('curves').getByRole('checkbox', { name: 'Show where the dynamics change' })).toBeChecked()
@@ -2042,7 +2048,7 @@ test.describe('similar curves, top k', () => {
     const ink3 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--atlas-ink-3').trim())
     expect(await line.evaluate((e) => parseFloat(getComputedStyle(e).strokeWidth))).toBeLessThanOrEqual(1.2)
     expect(await line.evaluate((e) => getComputedStyle(e).stroke)).toBe(await page.evaluate((c) => { const d = document.createElement('div'); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v }, ink3))
-    await expect(card.getByTestId('sim-legend')).toHaveText(['similar (computed by the atlas, top k): measured curves'])
+    await expect(card.getByTestId('sim-legend')).toHaveText(['similar, top k (measured)'])
     await expect(card.getByTestId('card-note')).toContainText('similar measured curves: to the card’s measured values (2 replicates), from the index; your change does not change them')
     // the band: the cards' own nodes bright, the model's nodes no match is of dimmed, and its legend says so
     for (const k of BANDS_OWN) await expect(node(page, k)).toHaveAttribute('opacity', '1')
@@ -2070,11 +2076,10 @@ test.describe('similar curves, top k', () => {
     // room kept for the longest such words, so saying them never resizes a plot (no ResizeObserver loop, no late frame)
     const unseen = (i: number) => page.getByTestId('card').nth(i).getByTestId('card-unseen')
     await expect(unseen(0)).toHaveText('4 similar curves are drawn as 2 lines (they coincide)')
-    await expect(unseen(2)).toHaveText('2 similar curves lie under as fitted')
+    await expect(unseen(2)).toHaveText('2 similar curves are drawn as 1 line (they coincide)')
     await expect(unseen(3)).toHaveText('2 similar curves are drawn as 1 line (they coincide)')
-    const fits = await page.getByTestId('card').locator('.unseen').evaluateAll((els) =>
-      els.map((el) => { const p = el.querySelector('p'); return !p || p.getBoundingClientRect().height <= el.getBoundingClientRect().height + 0.5 }))
-    expect(fits).toEqual([true, true, true, true])
+    // the words are the card's ⓘ's, which says it holds notes
+    await expect(page.getByTestId('card').nth(2).getByTestId('card-info')).toHaveAccessibleName(/notes on what is drawn/)
     await expect(page.getByTestId('sim').getByRole('button', { name: 'model', exact: true })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -2092,7 +2097,9 @@ test.describe('similar curves, top k', () => {
     await answered(page)
     const sim = page.getByTestId('sim')
     await expect(sim.getByRole('button', { name: 'off', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(sim.getByRole('button', { name: 'More similar curves (k + 1)' })).toBeDisabled()
+    // k and the pool only while top k is on
+    await expect(sim.getByRole('button', { name: 'More similar curves (k + 1)' })).toHaveCount(0)
+    await expect(sim.getByRole('group', { name: 'pool:' })).toHaveCount(0)
     await expect(page.getByTestId('sim-line')).toHaveCount(0)
     await sim.getByRole('button', { name: 'top k', exact: true }).click()
     await expect.poll(() => link(page)).toContain('sim=5')
@@ -2110,7 +2117,7 @@ test.describe('similar curves, top k', () => {
     const card = page.getByTestId('card').first()
     const dash = (kind: string) => card.locator(`[data-testid=sim-path][data-kind=${kind}]`).first().evaluate((e) => getComputedStyle(e).strokeDasharray)
     expect(await dash('model')).not.toBe(await dash('measured'))
-    await expect(card.getByTestId('sim-legend')).toHaveText(['similar (computed by the atlas, top k): model curves', 'similar (computed by the atlas, top k): measured curves'])
+    await expect(card.getByTestId('sim-legend')).toHaveText(['similar, top k (model)', 'similar, top k (measured)'])
     await sim.getByRole('button', { name: 'model', exact: true }).click()
     await expect.poll(() => link(page)).toMatch(/sim=4(&|$)/)
   })
@@ -2238,7 +2245,7 @@ test.describe('similar curves, top k', () => {
     const DOSE = x(['dose', ['inhibit', 'K10001', 0.8]])
     await go(`${MODEL}?sim=5&x=${DOSE}&dd=1`)
     await answered(page)
-    await expect(page.getByTestId('card').first().getByTestId('delta-axis')).toBeVisible()
+    await expect(page.getByTestId('card').first().getByTestId('delta-axis')).toBeAttached()
     await expect(page.getByTestId('sim-why')).toHaveText('Similar curves are not drawn in the Δ view: Δ is the dose response’s change from as fitted, not a curve to compare.')
     await expect(page.getByTestId('sim-line')).toHaveCount(0)
     await page.evaluate((h) => (location.hash = h), `#${MODEL}?sim=5&x=${DOSE}`)

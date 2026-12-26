@@ -73,7 +73,8 @@
       <button type="button" aria-pressed={style === 'sbgn'} onclick={() => onstyle('sbgn')}>SBGN</button>
     </span>
     <span class="count" class:some={changes > 0} data-testid="net-changes">{count}</span>
-    <label class="cp-toggle"><input type="checkbox" checked={cp} onchange={(e) => oncp(e.currentTarget.checked)} data-testid="net-cp-toggle" /> Show where the dynamics change</label>
+    <!-- one tickbox for the page (the curves' line holds it); here only while the curves are hidden -->
+    {#if fill}<label class="cp-toggle"><input type="checkbox" checked={cp} onchange={(e) => oncp(e.currentTarget.checked)} data-testid="net-cp-toggle" /> Show where the dynamics change</label>{/if}
   </div>
   {#if open}
     <p class="legend" data-testid="net-legend">
