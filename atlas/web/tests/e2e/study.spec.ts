@@ -79,7 +79,7 @@ test.describe('the models of a study', () => {
       await expect(card.getByTestId('model-distance')).toHaveText(`distance to measured: ${fmt(d.total.rss!)} (${d.total.n} points)`)
       // counted by entity id (the table above counts an id measured as protein and as mRNA twice): the unit is named
       await expect(card).toContainText(`fits ${r.entities!.length} measured entity ids`)
-      // the primary button: a link to the model's Explorer, filled with the accent (Slate)
+      // the primary button: a link to the model's Explorer, filled with the accent
       const explore = card.getByTestId('explore')
       await expect(explore).toHaveText(/^Explore the model/)
       await expect(explore).toHaveAttribute('href', `#/model/${r.run_id}`)
@@ -258,7 +258,7 @@ test.describe('accessibility of the Study’s drawer (axe)', () => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.goto(`/${String(info.project.metadata.query ?? '')}#${ROUTE}`)
       await settledWithoutExpect(page)
-      await page.locator(`html[data-theme=${scheme}]`).waitFor()
+      await page.locator(`html[data-theme=dark]`).waitFor()
       await page.getByTestId('data-sources-open').click()
       await page.locator('dialog[open] [data-testid=forge]').waitFor()
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

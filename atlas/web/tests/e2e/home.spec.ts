@@ -286,7 +286,7 @@ test.describe('accessibility of Home’s search and drawer (axe)', () => {
         await page.emulateMedia({ colorScheme: scheme })
         await page.goto(`/${String(info.project.metadata.query ?? '')}#/`)
         await settledWithoutExpect(page)
-        await page.locator(`html[data-theme=${scheme}]`).waitFor()
+        await page.locator(`html[data-theme=dark]`).waitFor()
         if (what === 'search results') {
           await page.getByTestId('search').fill('GENEP')
           await page.getByTestId('hits-model').waitFor()

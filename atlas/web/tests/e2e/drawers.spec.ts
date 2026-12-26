@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { DISTANCE_WORDS } from '../../src/lib/data/words'
 import { test, expect, settledWithoutExpect, clean } from './fixtures'
-import { MIDNIGHT, SLATE } from '../tokens'
+import { PASTEL } from '../tokens'
 
 const MODEL = '/model/run-open-1'
 const STUDY = 'Synthetic2026_atlas_open'
@@ -464,10 +464,10 @@ test.describe('the words of the drawers', () => {
 
 test.describe('the dialogs’ backdrop', () => {
   for (const scheme of ['light', 'dark'] as const)
-    test(`the backdrop is the theme’s scrim token (${scheme})`, async ({ page, go }) => {
+    test(`the backdrop is the scrim token, whatever the system’s scheme (${scheme})`, async ({ page, go }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await go(MODEL)
-      await expect(page.locator(`html[data-theme=${scheme}]`)).toHaveCount(1)
+      await expect(page.locator(`html[data-theme=dark]`)).toHaveCount(1)
       await answered(page)
       // a colour as the browser computes it: the token's value (tests/tokens.ts) and the token itself (atlas.css)
       const computed = (c: string) => page.evaluate((c) => {
@@ -478,7 +478,7 @@ test.describe('the dialogs’ backdrop', () => {
         p.remove()
         return v
       }, c)
-      const want = await computed((scheme === 'light' ? SLATE : MIDNIGHT).scrim)
+      const want = await computed(PASTEL.scrim)
       expect(await computed('var(--atlas-scrim)')).toBe(want)
       const backdrop = (sel: string) => page.locator(sel).evaluate((d) => getComputedStyle(d, '::backdrop').backgroundColor)
       // the Model card's drawer, the keyboard help and the command palette
@@ -516,7 +516,7 @@ test.describe('the simulation’s failure line', () => {
     // 40 steps between outputs: not enough for an inhibition that starts at t = 30 (model.spec.ts, a solver stop)
     await patchJson(page, 'runs/run-open-1/engine/parity.json', (p) => (p.settings.maximum_num_steps = 40))
     await go(`${MODEL}?x=${x(['inhibit', 'K10001', 1, 30, 60])}`)
-    await expect(page.getByTestId('sim-failure')).toHaveText(/^The solver stopped at t = 30\.6 min: /)
+    await expect(page.getByTestId('sim-failure')).toHaveText(/^The solver stopped at t = 60\.4 min: /)
     await page.getByRole('button', { name: 'Changed', exact: true }).click()
     await expect.poll(() => decodeURIComponent(new URL(page.url()).hash)).toContain('view=changed')
     const empty = page.getByRole('region', { name: 'Curve cards' }).locator('p.empty')
@@ -540,7 +540,7 @@ test.describe('accessibility of the drawers (axe)', () => {
         await page.emulateMedia({ colorScheme: scheme })
         await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}`)
         await settledWithoutExpect(page)
-        await page.locator(`html[data-theme=${scheme}]`).waitFor()
+        await page.locator(`html[data-theme=dark]`).waitFor()
         await page.waitForFunction(() => /simulated by the atlas|stored trajectories/.test(document.querySelector('[data-testid=engine-status]')?.textContent ?? ''))
         await page.getByTestId(button).click()
         await page.locator(name === 'switcher' ? '[data-testid=model-menu]' : 'dialog[open]').waitFor()

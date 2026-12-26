@@ -270,12 +270,11 @@ test.describe('the Explorer', () => {
     await expect(page.getByTestId('card').locator('h3')).toHaveText(['T9 phospho', 'S5 phospho', 'mRNA', 'Protein'])
   })
 
-  test('the segmented controls show the selected choice in both themes', async ({ page, go }) => {
-    await page.emulateMedia({ colorScheme: 'light' })
+  test('the segmented controls show the selected choice', async ({ page, go }) => {
     await go(MODEL)
-    for (const [scheme, accent, surface] of [['light', 'rgb(15, 118, 110)', 'rgb(255, 255, 255)'], ['dark', 'rgb(157, 153, 255)', 'rgb(18, 24, 41)']] as const) {
-      if (scheme === 'dark') await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+    // the accent (#B39CD0) on its soft fill (#3D3745)
+    for (const [accent, surface] of [['rgb(179, 156, 208)', 'rgb(61, 55, 69)']] as const) {
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
       for (const [on, off] of [['Cascade', 'SBGN'], ['Chosen', 'All']]) {
         const pressed = page.getByRole('button', { name: on, exact: true })
         const other = page.getByRole('button', { name: off, exact: true })
@@ -287,14 +286,11 @@ test.describe('the Explorer', () => {
       }
     }
   })
-  test('a filled button shows its hover and its keyboard focus in both themes', async ({ page, go }) => {
-    await page.emulateMedia({ colorScheme: 'light' })
+  test('a filled button shows its hover and its keyboard focus', async ({ page, go }) => {
     await go(MODEL)
     await answered(page)
     const play = page.getByTestId('play')
-    for (const scheme of ['light', 'dark'] as const) {
-      if (scheme === 'dark') await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+    {
       await page.mouse.move(0, 0)
       await page.locator('main h1').click()
       const fill = await play.evaluate((e) => getComputedStyle(e).backgroundColor)
@@ -409,7 +405,7 @@ test.describe('a model that cannot run here', () => {
     const last = await changed.getAttribute('d')
     await expect(page.getByTestId('net-changes')).toHaveText('1 change')
     await page.evaluate((h) => (location.hash = h), `#${MODEL}?x=${x(['inhibit', 'K10001', 1, 30, 60])}`)
-    await expect(page.getByTestId('sim-failure')).toHaveText(/^The solver stopped at t = 30\.6 min: .+\. The dashed curve is your last change the solver finished\.$/)
+    await expect(page.getByTestId('sim-failure')).toHaveText(/^The solver stopped at t = 60\.4 min: .+\. The dashed curve is your last change the solver finished\.$/)
     // the same curve (the note above the panels makes the cards a little shorter, so not the same pixels)
     const before = shape(last), after = shape(await changed.getAttribute('d'))
     expect(before.length).toBeGreaterThan(200)
@@ -924,27 +920,6 @@ test.describe('the network band', () => {
       expect(await card.evaluate((e) => e.scrollHeight <= e.clientHeight + 1), style).toBe(true)
       expect(c.y, style).toBeGreaterThanOrEqual(-1)
       expect(c.y + c.height, style).toBeLessThanOrEqual(await page.evaluate(() => innerHeight) + 1)
-    }
-  })
-
-  test('midnight keeps the same node positions as slate', async ({ page, go }) => {
-    await page.emulateMedia({ colorScheme: 'light' })
-    for (const style of ['cascade', 'sbgn']) {
-      await go(`${MODEL}?net=open&style=${style}`)
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-      const boxes = () => page.locator(`[data-testid=net-${style}] g.net-node`).evaluateAll((gs) => {
-        const svg = (gs[0] as SVGGraphicsElement).ownerSVGElement!.getBoundingClientRect()
-        return gs.map((g) => {
-          const r = g.getBoundingClientRect()
-          return [g.getAttribute('aria-label'), r.x - svg.x, r.y - svg.y, r.width, r.height]
-        })
-      })
-      const slate = await boxes()
-      expect(slate.length).toBe(11)
-      await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-      expect(await boxes(), style).toEqual(slate)
-      await page.getByRole('button', { name: 'Switch to light theme' }).click()
     }
   })
 })
@@ -1847,7 +1822,9 @@ test.describe('change points', () => {
     expect(await style('fitted')).toEqual({ stroke: ink, dash: 'none', caps: 0, circles: 0 })
     expect(await style('changed')).toMatchObject({ stroke: change, caps: 0, circles: 0 })
     expect((await style('changed')).dash).not.toBe('none')
-    expect(await style('measured')).toMatchObject({ stroke: ink, caps: 2, circles: 0 })
+    // measured's in its own colour, as its circles are drawn
+    const meas = await card.locator('circle.meas').first().evaluate((e) => getComputedStyle(e).stroke)
+    expect(await style('measured')).toMatchObject({ stroke: meas, caps: 2, circles: 0 })
     expect((await style('measured')).dash).not.toBe('none')
     // measured's spans are outside the data: under the time axis and its words, inside the drawing, which is inside its
     // card
@@ -2195,7 +2172,7 @@ test.describe('similar curves, top k', () => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}`)
       await settledWithoutExpect(page)
-      await page.locator(`html[data-theme=${scheme}]`).waitFor()
+      await page.locator(`html[data-theme=dark]`).waitFor()
       await page.getByTestId('entity-picker').click()
       await page.getByTestId('entity-search').waitFor()
       const axe = async () => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)
@@ -2211,7 +2188,7 @@ test.describe('similar curves, top k', () => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}?sim=5:both&net=open`)
       await settledWithoutExpect(page)
-      await page.locator(`html[data-theme=${scheme}]`).waitFor()
+      await page.locator(`html[data-theme=dark]`).waitFor()
       await page.getByTestId('net-sim').waitFor()
       await page.locator('[data-testid=card] [data-testid=sim-line]').first().waitFor()
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

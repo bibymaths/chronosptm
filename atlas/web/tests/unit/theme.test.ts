@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { MIDNIGHT, SLATE, type TokenName } from '../tokens'
+import { PASTEL, type TokenName } from '../tokens'
 
-// the spec's Look section, written out again: the test does not take its expectations from ../tokens.ts
-const NAMES: TokenName[] = ['bg', 'surface', 'surface-2', 'border', 'border-strong', 'ink', 'ink-2', 'ink-3', 'accent', 'accent-ink', 'accent-soft', 'change', 'change-soft', 'up', 'down', 'net-bg', 'glyph', 'level-1', 'level-2', 'ring', 'halo-up', 'halo-down', 'grid', 'scrim']
-const spec = (values: string) => Object.fromEntries(values.split(' ').map((v, i) => [NAMES[i], v]))
-// the scrim, behind a dialog or a drawer: the v3 mockup's --scrim
-const SPEC_SLATE = { ...spec('#eef1f5 #ffffff #f3f5f8 #dfe4ea #c3cbd5 #0f172a #3d4a5c #606f86 #0f766e #ffffff #dcf2ef #be185d #fbe2ee #b45309 #1d4ed8 #ffffff #1e293b #14b8a6 #99e6dc #0d9488 #f2a541 #6ea8fe #edf1f5'), scrim: 'rgba(15, 23, 42, 0.3)' }
-const SPEC_MIDNIGHT = { ...spec('#0b0f1a #121829 #182036 #232c45 #33405f #e7eaf6 #b4bcd3 #8e97b2 #9d99ff #12113a #25264d #ff9e57 #3d2a1c #ffb45c #6cc4ff #080b14 #c9d1e8 #7f7bff #5ad1ff #5ad1ff #ff9a3c #3cb4ff #1a2236'), scrim: 'rgba(0, 0, 0, 0.5)' }
+// the palette the user chose (Muted Pastels: #2C2C2C, #E4E4E4, #A8DADC, #FFC1CC, #B39CD0; greys #444444, #888888,
+// #B0B0B0 for the interface), written out again: the test does not take its expectations from ../tokens.ts
+const CHOSEN = { bg: '#2c2c2c', ink: '#e4e4e4', meas: '#a8dadc', fit: '#ffc1cc', accent: '#b39cd0', glyph: '#b39cd0', border: '#444444', axis: '#888888' }
 
 const css = readFileSync(new URL('../../src/atlas.css', import.meta.url), 'utf8')
 /** The declarations of the rule whose whole selector is `selector` (the print rule's selector list does not match). */
@@ -30,30 +27,21 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-const PAIRS: [TokenName, TokenName][] = [
-  ['ink', 'bg'], ['ink-2', 'surface'], ['ink-3', 'surface'], ['accent', 'accent-soft'], ['accent-ink', 'accent'], ['change', 'surface'], ['up', 'surface'], ['down', 'surface'],
-  // muted text also sits on the page and on the sunken surface
-  ['ink-3', 'bg'], ['ink-3', 'surface-2'],
+const TEXT: [TokenName, TokenName][] = [
+  ['ink', 'bg'], ['ink-2', 'surface'], ['ink-3', 'surface'], ['ink-3', 'bg'], ['ink-3', 'surface-2'], ['accent', 'accent-soft'], ['accent-ink', 'accent'], ['change', 'surface'], ['up', 'surface'], ['down', 'surface'],
 ]
+// the data marks on the cards and the network: a graphic (WCAG 2.1 1.4.11, 3:1) on the surface they are drawn on
+const MARKS: TokenName[] = ['meas', 'fit', 'change', 'glyph', 'up', 'down', 'accent', 'mint']
 
-describe('theme tokens', () => {
-  it('tokens match the spec', () => {
-    expect(SLATE.accent).toBe('#0f766e')
-    expect(MIDNIGHT.bg).toBe('#0b0f1a')
-    expect(SLATE).toEqual(SPEC_SLATE)
-    expect(MIDNIGHT).toEqual(SPEC_MIDNIGHT)
+describe('theme tokens: one theme, Muted Pastels', () => {
+  it('the tokens hold the chosen palette', () => {
+    for (const [k, v] of Object.entries(CHOSEN)) expect(PASTEL[k as TokenName], k).toBe(v)
   })
 
-  // the transport's loop button, pressed: its icon in the surface colour on the accent (a graphic: WCAG 2.1 1.4.11, 3:1)
-  it('the pressed loop button’s icon stands out in both themes', () => {
-    for (const t of [SLATE, MIDNIGHT]) expect(contrast(t.surface, t.accent)).toBeGreaterThanOrEqual(3)
-  })
-
-  it('atlas.css carries every token', () => {
-    for (const [selector, tokens] of [[':root', SLATE], ["[data-theme='dark']", MIDNIGHT]] as const) {
-      const declared = block(selector)
-      for (const name of NAMES) expect(declared[`--atlas-${name}`], `${selector} --atlas-${name}`).toBe(tokens[name])
-    }
+  it('atlas.css carries every token, once, on :root; there is no second theme', () => {
+    const declared = block(':root')
+    for (const name of Object.keys(PASTEL) as TokenName[]) expect(declared[`--atlas-${name}`], `--atlas-${name}`).toBe(PASTEL[name])
+    expect(css).not.toMatch(/^\s*\[data-theme='dark'\]\s*\{/m)
   })
 
   it('the vendored --pkv-* tokens follow the atlas tokens', () => {
@@ -63,9 +51,11 @@ describe('theme tokens', () => {
     expect(declared['--pkv-focus']).toBe('var(--atlas-accent)')
   })
 
-  it('text pairs meet WCAG AA', () => {
-    for (const [scheme, t] of [['Slate', SLATE], ['Midnight', MIDNIGHT]] as const)
-      for (const [fg, bg] of PAIRS) expect(contrast(t[fg], t[bg]), `${scheme}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+  it('text pairs meet WCAG AA, and the marks stand out on their surfaces', () => {
+    for (const [fg, bg] of TEXT) expect(contrast(PASTEL[fg], PASTEL[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+    for (const m of MARKS) for (const bg of ['surface', 'net-bg', 'bg'] as const) expect(contrast(PASTEL[m], PASTEL[bg]), `${m} on ${bg}`).toBeGreaterThanOrEqual(3)
+    // the pressed loop button's icon, in the surface colour on the accent
+    expect(contrast(PASTEL.surface, PASTEL.accent)).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -82,7 +72,7 @@ describe('segmented control', () => {
     const hover = rules.find((r) => r.selectors.includes('.seg > button:hover'))!
     for (const state of ['.on', "[aria-pressed='true']"]) {
       // the selected rule that applies to a button must beat the hover rule: more specific, or as specific and later
-      const wins = rules.some((r) => /var\(--atlas-surface\)/.test(r.body) && r.selectors.some((s) => (s === `.seg > button${state}`) && (specificity(s) > specificity('.seg > button:hover') || (specificity(s) === specificity('.seg > button:hover') && r.order > hover.order))))
+      const wins = rules.some((r) => /var\(--atlas-accent-soft\)/.test(r.body) && r.selectors.some((s) => (s === `.seg > button${state}`) && (specificity(s) > specificity('.seg > button:hover') || (specificity(s) === specificity('.seg > button:hover') && r.order > hover.order))))
       expect(wins, `.seg > button${state}`).toBe(true)
     }
   })

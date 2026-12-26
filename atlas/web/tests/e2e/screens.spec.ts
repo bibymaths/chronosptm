@@ -1,5 +1,5 @@
 // The screenshots of the atlas's pages (plan task I1), written where SCREENS names (scratchpad), never asserted: Home,
-// Study and the Explorer in Slate and Midnight, Cascade and SBGN, the band closed and open, top k, Zen Orbit and Flow.
+// Study and the Explorer (one theme, Muted Pastels), Cascade and SBGN, the band closed and open, top k, Zen Orbit and Flow.
 // Runs only when SCREENS is set.
 import { test, settled } from './fixtures'
 
@@ -11,8 +11,8 @@ const KO = `x=${x(['knockout', 'K10001'])}`
 test.describe('screenshots', () => {
   test.skip(!DIR, 'SCREENS is not set')
   test.use({ viewport: { width: 1440, height: 900 } })
-  for (const scheme of ['light', 'dark'] as const) {
-    const name = scheme === 'light' ? 'slate' : 'midnight'
+  for (const scheme of ['dark'] as const) {
+    const name = 'pastel'
     test(`pages in ${name}`, async ({ page, go }) => {
       await page.emulateMedia({ colorScheme: scheme })
       const shot = async (file: string, route: string, wait?: () => Promise<unknown>) => {

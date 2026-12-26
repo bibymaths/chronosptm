@@ -96,7 +96,7 @@
   :global(.net-node:hover) .tile, :global(.net-node:focus-visible) .tile { stroke: var(--atlas-accent); stroke-width: 2; }
   .none { font-size: 10px; fill: var(--atlas-ink-3); }
   /* the sparklines are drawn under scale(1 / SPARK_SCALE): 10 units to the px */
-  .fit { fill: none; stroke: var(--atlas-ink-3); stroke-width: 12; }
+  .fit { fill: none; stroke: var(--atlas-fit); stroke-width: 12; }
   .chg { fill: none; stroke: var(--atlas-change); stroke-width: 15; stroke-dasharray: 40 20; }
   .tick { stroke-width: 1.2; }
   .tick.fitted { stroke: var(--atlas-ink-3); }

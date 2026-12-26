@@ -55,6 +55,11 @@ offers no knobs.
   on both. Measured values stored as log2 fold change are drawn as 2^value in the fold-change view, and the card says
   so. A value at or below the solver's tolerance is never shown as a number: the card says "at the solver's floor".
   A missing value is a gap, never zero.
+- **Log axes.** Under Scale, **log x** puts time on a log axis, log(1 + t / t₁) with t₁ the first measured time, for
+  the curves and the scrubber; **log y** puts the values on a log10 axis (fold change only: log2 fold change is a log
+  already, and not in the Δ view). On log y a value ≤ 0 has no place and is not drawn, nor is a value at the solver's
+  floor (below its tolerance the solver returns noise, down to 1e-47 or a little below 0); each card counts both. The
+  simulation's output grid has points evenly spaced on log time as well, so log x has early times.
 - **Network.** A band above the curves, closed to one bar until you open it, drawn as **Cascade** (lanes: Kinases,
   Sites, TF activity, mRNA, Protein) or **SBGN**. A changed node is marked ▲ or ▼. A node's hover card gives its
   values as fitted and with your change, and the measured values nearest in time on the cards' scale, each with its
@@ -64,7 +69,7 @@ offers no knobs.
   many more.
 - **Dose response.** On an inhibition or a knockdown, the ⋯ menu draws the model at 25, 50, 75 and 100 % of that row
   alone (0 % is the model as fitted). Its **Δ** tickbox draws each dose as its change from as fitted.
-- **Time.** Play, loop, scrubber with a tick at each measured time, speed, and linear or log time, at the foot.
+- **Time.** Play, loop, scrubber with a tick at each measured time, and speed, at the foot (log time is Scale's log x).
 - The network band, the curves and the knobs panel can each be hidden, and resized with their splitters.
 
 ### The knobs
@@ -170,8 +175,8 @@ view is **Orbit**: the groups drift, and sparks run along the links.
   (Experiments, Parameters, Changes). The panel simulates your change as it does in the Explorer, and it can be
   hidden and resized the same way. Where the model cannot run in this browser, the network draws the run's stored
   trajectories as fitted and there are no knobs.
-- **Always dark.** Zen is drawn in livegraph's midnight palette whatever the site's theme, Slate too. Its header and
-  knobs panel take livegraph's glass panels and type, and the viewer has no theme switch.
+- **Dark, like the site.** The atlas has one theme, Muted Pastels on dark grey; Zen keeps livegraph's layout in it, its
+  lanes in the same pastels. Its header and knobs panel take livegraph's glass panels and type.
 - **The network.** The groups are Kinases, Sites, TF activity, mRNA and Protein, each drawn in its own shape. The
   links are the model's edges (a kinase on a site, a TF on a gene) and each mRNA to its protein, signed
   "+ activates" or "− inhibits". The network is shown once its layout has been computed, by atlas-core's force

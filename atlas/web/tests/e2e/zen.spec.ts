@@ -54,11 +54,11 @@ async function pauseAt(page: Page, at: number) {
 const FLOOR = /^fill · your change at the solver's floor \(≤ atol [0-9.e+-]+\)/
 
 test.describe('Zen mode', () => {
-  test('zen hides the band, the curves and the transport, keeps the knobs, and is dark in slate', async ({ page, go }) => {
+  test('zen hides the band, the curves and the transport, keeps the knobs, and is dark', async ({ page, go }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await go(`${MODEL}?net=open`)
     await expect(page.getByTestId('engine-status')).toHaveText(/simulated by the atlas/)
-    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
     // the button, immediately left of Model card
     const actions = page.locator('header .actions > *')
     await expect(actions.nth(0)).toHaveText('Zen mode')
@@ -72,7 +72,7 @@ test.describe('Zen mode', () => {
     await expect(page.getByTestId('zen-head')).toContainText('run-open-1')
     await expect(page.getByTestId('zen-head')).toContainText('Zen mode')
     await laidOut(page)
-    // always dark, in Slate too: livegraph's midnight, light words on a dark ground
+    // dark whatever the system's scheme: livegraph's midnight layout in the atlas's theme, light words on a dark ground
     const look = await page.evaluate(() => {
       const z = document.querySelector('[data-testid=zen]')!
       const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
@@ -81,7 +81,7 @@ test.describe('Zen mode', () => {
     })
     expect(look).toMatchObject({ theme: 'midnight', scheme: 'dark' })
     expect(look.ink).toBeGreaterThan(200)
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid=zen]')!).getPropertyValue('--card').trim())).toBe('#0a0f15')
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid=zen]')!).getPropertyValue('--card').trim())).toMatch(/^#333(333)?$/)
     // the legend: the exact line, the groups and the link signs; Zen opens in Orbit, with livegraph's own Orbit | Flow switch
     const legend = page.locator('.lg-left')
     await expect(legend.locator('.lg-key')).toContainText('ring: as fitted · fill: your change · dashed: measured')
@@ -112,9 +112,9 @@ test.describe('Zen mode', () => {
     await expect(page.getByTestId('zen')).toHaveCount(0)
   })
 
-  test('zen\'s header and knobs take livegraph\'s palette, glass panels and font in both themes', async ({ page, go }) => {
+  test('zen\'s header and knobs take livegraph\'s palette, glass panels and font, whatever the system\'s scheme', async ({ page, go }) => {
     for (const scheme of ['light', 'dark'] as const) {
-      // the atlas takes the system's scheme when the page opens (Slate: light, Midnight: dark): opened again for each
+      // one theme: the system's scheme changes nothing (opened again for each)
       await page.emulateMedia({ colorScheme: scheme })
       if (scheme === 'light') await go(`${MODEL}?zen=1`)
       else {
@@ -122,7 +122,7 @@ test.describe('Zen mode', () => {
         await settled(page)
       }
       await laidOut(page)
-      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(scheme)
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
       const r = await page.evaluate(() => {
         const lg = document.querySelector('.lg') as HTMLElement
         const z = document.querySelector('[data-testid=zen]') as HTMLElement
@@ -557,7 +557,7 @@ test.describe('accessibility (axe) in zen', () => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}?zen=1`)
       await settledWithoutExpect(page)
-      await page.locator(`html[data-theme=${scheme}]`).waitFor()
+      await page.locator(`html[data-theme=dark]`).waitFor()
       await page.locator('[data-testid=zen-net][data-laid=true]').waitFor()
       // a knob changed, so the Changes tab's count and a changed row are on the page too
       await page.getByRole('slider', { name: 'Inhibit K10001' }).fill('60')

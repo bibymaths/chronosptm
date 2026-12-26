@@ -23,7 +23,9 @@
     if (app.export.open) exportEver = true
   })
   $effect(() => {
-    document.documentElement.dataset.theme = app.theme
+    // one theme (atlas.css): always dark, whatever the system's scheme or a stored choice
+    app.theme = 'dark'
+    document.documentElement.dataset.theme = 'dark'
     document.documentElement.dataset.density = app.density
   })
   $effect(() => {

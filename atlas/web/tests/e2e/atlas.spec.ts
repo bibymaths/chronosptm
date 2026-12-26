@@ -51,12 +51,12 @@ test.describe('every page type', () => {
       await clean(page)
       // the demo snapshot is invented (atlas.json invented): every page says so
       await expect(page.getByTestId('invented')).toContainText('Invented data.')
-      // the top bar: the atlas name, search and the theme toggle; no sidebar of pages
+      // the top bar: the atlas name and search (one theme, so no toggle); no sidebar of pages
       const top = page.locator('header.top')
-      await expect(top.locator('a, button, input')).toHaveCount(3)
+      await expect(top.locator('a, button, input')).toHaveCount(2)
       await expect(top.getByRole('link', { name: 'chronosptm atlas' })).toHaveAttribute('href', '#/')
       await expect(top.getByTestId('open-palette')).toBeVisible()
-      await expect(top.getByRole('button', { name: /^Switch to (light|dark) theme$/ })).toBeVisible()
+      await expect(top.getByRole('button', { name: /theme/ })).toHaveCount(0)
       await expect(page.locator('nav#side-nav, nav[aria-label=Site]')).toHaveCount(0)
       await oneScroller(page)
     })
@@ -355,24 +355,23 @@ test.describe('accessibility (axe)', () => {
         await page.emulateMedia({ colorScheme: scheme })
         await page.goto(`/${String(info.project.metadata.query ?? '')}#${route}`)
         await settledWithoutExpect(page)
-        await page.locator(`html[data-theme=${scheme}]`).waitFor()
+        await page.locator(`html[data-theme=dark]`).waitFor()
         const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
         expect(r.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)).toEqual([])
       })
     }
 })
 
-test('the first visit follows the system colour scheme; the toggle’s choice is kept', async ({ page, go }) => {
+test('one theme, Muted Pastels on dark grey, whatever the system’s scheme or a choice stored before', async ({ page, go }) => {
   const theme = page.locator('html')
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await go('/')
-  await expect(theme).toHaveAttribute('data-theme', 'dark')
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(11, 15, 26)')   // Midnight bg
-  await page.getByRole('button', { name: 'Switch to light theme' }).click()
-  await page.reload()
-  await settled(page)
-  await expect(theme).toHaveAttribute('data-theme', 'light')
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(238, 241, 245)')   // Slate bg
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.addInitScript(() => localStorage.setItem('pkv.theme', 'light'))
+    await go('/')
+    await expect(theme).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(44, 44, 44)')   // #2C2C2C
+    await expect(page.locator('body')).toHaveCSS('color', 'rgb(228, 228, 228)')   // #E4E4E4
+  }
 })
 
 // The run's model files offered to the external viewers (moved here with #/run/<id>, which lands on the Explorer).

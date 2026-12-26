@@ -1,29 +1,24 @@
 /* The atlas's own layout, on phoskintime-vis's tokens (src/vendor/pkv/app.css): the same family as the three viewers. */
-/* Slate (light) and Midnight (dark); the values are tests/tokens.ts, checked by tests/unit/theme.test.ts.
-   Midnight is for screens only, so print keeps Slate. The vendored --pkv-* tokens follow, on the same element as
-   data-theme (<html>); .pkv-light (exports) keeps the vendored light values. */
+/* One theme, Muted Pastels on dark grey (the user's choice, 2026-12-26): a data viewer read for a long time, so soft,
+   low-saturation marks that stay apart on #2C2C2C without glowing. #A8DADC measured, #FFC1CC model fits (as fitted),
+   #B39CD0 network edges and highlights; greys #444444, #888888 and #B0B0B0 for borders, axes and controls; further
+   pastels of the same lightness (peach #FFD6A5 for your change, coral and sky for higher and lower) where three are not
+   enough. The values are tests/tokens.ts, checked by tests/unit/theme.test.ts (contrast too). Print keeps light ink on
+   white (below). The vendored --pkv-* tokens follow, on <html>, whose data-theme is always dark. */
 :root {
-  --atlas-bg: #eef1f5; --atlas-surface: #ffffff; --atlas-surface-2: #f3f5f8; --atlas-border: #dfe4ea;
-  --atlas-border-strong: #c3cbd5; --atlas-ink: #0f172a; --atlas-ink-2: #3d4a5c; --atlas-ink-3: #606f86;
-  --atlas-accent: #0f766e; --atlas-accent-ink: #ffffff; --atlas-accent-soft: #dcf2ef; --atlas-change: #be185d;
-  --atlas-change-soft: #fbe2ee; --atlas-up: #b45309; --atlas-down: #1d4ed8; --atlas-net-bg: #ffffff;
-  --atlas-glyph: #1e293b; --atlas-level-1: #14b8a6; --atlas-level-2: #99e6dc; --atlas-ring: #0d9488;
-  --atlas-halo-up: #f2a541; --atlas-halo-down: #6ea8fe; --atlas-grid: #edf1f5; --atlas-scrim: rgba(15, 23, 42, 0.3);
+  --atlas-bg: #2c2c2c; --atlas-surface: #333333; --atlas-surface-2: #393939; --atlas-border: #444444;
+  --atlas-border-strong: #5a5a5a; --atlas-ink: #e4e4e4; --atlas-ink-2: #c4c4c4; --atlas-ink-3: #a8a8a8;
+  --atlas-accent: #b39cd0; --atlas-accent-ink: #2c2c2c; --atlas-accent-soft: #3d3745; --atlas-change: #ffd6a5;
+  --atlas-change-soft: #4a3f31; --atlas-up: #ffadad; --atlas-down: #a0c4ff; --atlas-net-bg: #292929;
+  --atlas-glyph: #b39cd0; --atlas-level-1: #a8dadc; --atlas-level-2: #b39cd0; --atlas-ring: #a8dadc;
+  --atlas-halo-up: #ffadad; --atlas-halo-down: #a0c4ff; --atlas-grid: #3a3a3a; --atlas-scrim: rgba(0, 0, 0, 0.55);
+  --atlas-meas: #a8dadc; --atlas-fit: #ffc1cc; --atlas-axis: #888888; --atlas-mint: #b9e4c9;
   --pkv-bg: var(--atlas-bg); --pkv-surface: var(--atlas-surface); --pkv-surface-2: var(--atlas-surface-2);
   --pkv-border: var(--atlas-border); --pkv-border-strong: var(--atlas-border-strong);
   --pkv-ink: var(--atlas-ink); --pkv-ink-2: var(--atlas-ink-2); --pkv-ink-3: var(--atlas-ink-3);
   --pkv-accent: var(--atlas-accent); --pkv-accent-ink: var(--atlas-accent-ink); --pkv-accent-soft: var(--atlas-accent-soft);
   --pkv-focus: var(--atlas-accent);
-}
-@media screen {
-  [data-theme='dark'] {
-    --atlas-bg: #0b0f1a; --atlas-surface: #121829; --atlas-surface-2: #182036; --atlas-border: #232c45;
-    --atlas-border-strong: #33405f; --atlas-ink: #e7eaf6; --atlas-ink-2: #b4bcd3; --atlas-ink-3: #8e97b2;
-    --atlas-accent: #9d99ff; --atlas-accent-ink: #12113a; --atlas-accent-soft: #25264d; --atlas-change: #ff9e57;
-    --atlas-change-soft: #3d2a1c; --atlas-up: #ffb45c; --atlas-down: #6cc4ff; --atlas-net-bg: #080b14;
-    --atlas-glyph: #c9d1e8; --atlas-level-1: #7f7bff; --atlas-level-2: #5ad1ff; --atlas-ring: #5ad1ff;
-    --atlas-halo-up: #ff9a3c; --atlas-halo-down: #3cb4ff; --atlas-grid: #1a2236; --atlas-scrim: rgba(0, 0, 0, 0.5);
-  }
+  color-scheme: dark;
 }
 
 /* Tonal buttons: no visible border (a transparent one keeps the size), soft accent fill, accent text. The order
@@ -45,7 +40,7 @@ a.button { border: 1px solid transparent; padding: 3px 10px; font-size: var(--pk
 /* segmented control: a sunken track with a raised selected chip */
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--atlas-surface-2); }
 .seg > *, .seg > button:hover { border: 0; border-radius: 8px; background: transparent; color: var(--atlas-ink-2); }
-.seg > .on, .seg > [aria-pressed='true'], .seg > button.on, .seg > button[aria-pressed='true'] { background: var(--atlas-surface); color: var(--atlas-accent); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.seg > .on, .seg > [aria-pressed='true'], .seg > button.on, .seg > button[aria-pressed='true'] { background: var(--atlas-accent-soft); color: var(--atlas-accent); font-weight: 700; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--atlas-accent) 45%, transparent); }
 /* tabs: a soft pill */
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--pkv-space-3); }
 .tabs > button { background: transparent; color: var(--atlas-ink-2); font-weight: 400; border-radius: 9px; padding: 6px 11px; }
@@ -123,7 +118,7 @@ pre.text { background: var(--pkv-surface-2); border: 1px solid var(--pkv-border)
 .net-card .more { margin-top: 4px; color: var(--atlas-ink-2); font-weight: 700; }
 
 @media print {
-  :root, [data-theme='dark'] { --pkv-bg: #fff; --pkv-surface: #fff; --pkv-surface-2: #f1f3f6; --pkv-ink: #1b1f27; --pkv-ink-2: #48505e; --pkv-ink-3: #5f6776; --pkv-border: #dde1e7; color-scheme: light; }
+  :root, [data-theme='dark'] { --atlas-bg: #fff; --atlas-surface: #fff; --atlas-surface-2: #f1f3f6; --atlas-ink: #1b1f27; --atlas-ink-2: #48505e; --atlas-ink-3: #5f6776; --atlas-border: #dde1e7; --atlas-fit: #b0405a; --atlas-meas: #1f6f73; --pkv-bg: #fff; --pkv-surface: #fff; --pkv-surface-2: #f1f3f6; --pkv-ink: #1b1f27; --pkv-ink-2: #48505e; --pkv-ink-3: #5f6776; --pkv-border: #dde1e7; color-scheme: light; }
   .shell { display: block !important; height: auto !important; }
   .top, .banners .dismiss, [data-testid='panel-menu'], .no-print { display: none !important; }
   main { overflow: visible !important; padding: 0 !important; }
