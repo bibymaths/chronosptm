@@ -6,8 +6,8 @@
   // the viewer has its own slim time bar. Always dark: livegraph's midnight, in Slate too (zen.css maps the atlas's
   // tokens to it, so the header and the knobs take its look). The layout runs in a worker (layout.ts); the network is
   // shown once it has landed, never as the seeded cloud snapping into place. Space plays and pauses, unless the focus
-  // is in a field, a button or a slider; Escape leaves Zen (but where the canvas takes it, a node's card is open or a
-  // field has the focus). Opened, Zen gives the focus to its heading.
+  // is in a field, a button or a slider; Escape leaves Zen (but where the canvas or an open dialog takes it, a node's
+  // card is open or a field has the focus). Opened, Zen gives the focus to its heading.
   import { untrack, type Snippet } from 'svelte'
   import type { Measurement } from '../data/types'
   import type { Knobs, SimResult } from '../engine/types'
@@ -147,12 +147,14 @@
     (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image'].includes(el.type))
 
   /** Space plays and pauses the network's time, but in a field, on a button or a slider (theirs). Escape leaves Zen,
-   *  but where something took it first (the canvas: its camera goes home), a node's card is open (the card is closed
-   *  first, with its own ×) or the focus is in a field (a search clears) */
+   *  but where something took it first (the canvas: its camera goes home), a dialog is open (the keyboard help, the
+   *  palette: Escape is the dialog's, which closes), a node's card is open (the card is closed first, with its own ×)
+   *  or the focus is in a field (a search clears) */
   function onkeydown(e: KeyboardEvent) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
     const at = e.target as HTMLElement | null
     if (e.key === 'Escape') {
+      if (at?.closest?.('dialog') || document.querySelector('dialog[open]')) return
       if ((view && view.state().picked !== null) || textField(at)) return
       e.preventDefault()
       onexit()

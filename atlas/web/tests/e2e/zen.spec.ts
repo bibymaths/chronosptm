@@ -462,6 +462,25 @@ test.describe('Zen mode', () => {
     await expect(button).toBeFocused()
   })
 
+  test('Escape with a dialog open (the keyboard help) closes the dialog and stays in zen; the next Escape leaves zen', async ({ page, go }) => {
+    await go(`${MODEL}?zen=1`)
+    await laidOut(page)
+    const heading = page.getByTestId('zen-head').locator('h1')
+    await expect(heading).toBeFocused()
+    const help = page.locator('dialog[aria-labelledby=help-title]')
+    await page.keyboard.press('?')
+    await expect(help).toHaveAttribute('open', '')
+    await page.keyboard.press('Escape')
+    // the dialog took Escape: it closed, gave the focus back where it was (the heading) and Zen stays
+    await expect(help).not.toHaveAttribute('open', '')
+    await expect(page.getByTestId('zen')).toBeVisible()
+    expect(hash(page)).toContain('zen=1')
+    await expect(heading).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('zen')).toHaveCount(0)
+    await expect(page.getByTestId('zen-mode')).toBeFocused()
+  })
+
   test('similar and change points are absent in zen', async ({ page, go }) => {
     await go(`${MODEL}?zen=1&cp=1&sim=5`)
     await laidOut(page)
