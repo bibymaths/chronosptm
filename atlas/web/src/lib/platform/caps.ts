@@ -1,8 +1,8 @@
 // chronosptm atlas: adapted from alignwave v0.1.0 (6efffdedec4e36e7e1b41f4ee7a652b83284ed32), web/src/lib/isolation.ts; MIT, © 2026 Abhinav Mishra. See COPIED.md.
 // Changed: the atlas's own list of capabilities (relaxed SIMD, WebCrypto, service worker added), and for each missing
 // one the words of the limited-mode banner: what is missing and what is slower because of it. The site's one SIMD
-// detection is here (wasmSimd): atlas-core's module, ptmcurve's module, whether sbmlsim-core runs, and the variants
-// the service worker precaches all read it.
+// detection is here (wasmSimd): atlas-core's module, whether sbmlsim-core runs, and the variant the service worker
+// precaches all read it.
 import { opfsUsable } from '../data/opfs'
 import { webCryptoAvailable } from '../data/sha256'
 
@@ -17,9 +17,8 @@ export const RELAXED_SIMD_PROBE = new Uint8Array([
   0, 0, 0, 0, 0, 0, 0, 0, 253, 129, 2, 11,
 ])
 
-/** The instruction-set builds of atlas-core and ptmcurve (public/wasm, scripts/copy-assets.mjs). */
+/** The instruction-set builds of atlas-core (public/wasm, scripts/copy-assets.mjs). */
 export type AtlasCoreModule = 'relaxed' | 'simd128' | 'scalar'
-export type PtmcurveModule = 'simd128' | 'scalar'
 
 let detected: { simd: boolean; relaxed: boolean } | null = null
 
@@ -43,14 +42,9 @@ export function atlasCoreModule(): AtlasCoreModule {
   return s.relaxed ? 'relaxed' : s.simd ? 'simd128' : 'scalar'
 }
 
-/** ptmcurve's posterior module for this engine. */
-export function ptmcurveModule(): PtmcurveModule {
-  return wasmSimd().simd ? 'simd128' : 'scalar'
-}
-
 /** The wasm variants this page validated, as dist/shell.json names them: the only ones the service worker keeps. */
 export function validatedVariants(): string[] {
-  return [`wasm/atlas/atlas-core-${atlasCoreModule()}.wasm`, `wasm/ptmcurve/ptmcurve-${ptmcurveModule()}.wasm`]
+  return [`wasm/atlas/atlas-core-${atlasCoreModule()}.wasm`]
 }
 
 export interface Missing {

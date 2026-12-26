@@ -400,7 +400,7 @@ and nothing that phoskintime-vis, kinopt-vis or tfopt-vis already show.
   by sha256; Cache Storage is not a second copy.
 - The main chunk does not pull the AJV validators or `tables.ts`; the Explorer chunk loads them. livegraph loads only
   with Zen mode.
-- Precache only the atlas-core and ptmcurve variants the page validated.
+- Precache only the atlas-core variants the page validated.
 - Parquet decodes in a worker.
 - One SIMD detection (`platform/caps.ts`); search tokens built once; one search UI; one Data sources drawer per page;
   menus close on an outside click.

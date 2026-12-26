@@ -232,13 +232,6 @@ the footer of Home and of every study page.
 | src/lib/ui/Palette.svelte | phoskintime-vis:src/lib/ui/CommandPalette.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
 | tests/e2e/fixtures.ts | alignwave:web/tests/fixtures.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 
-## Built from a released source tree
-
-| file here | origin repo:path | tag, commit | licence | changed |
-|---|---|---|---|---|
-| public/wasm/ptmcurve/ptmcurve-scalar.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh) | ptmcurve:crates/ptmcurve-wasm (source tree of the tag) | v0.6.0, fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e | BSD-3-Clause, © 2025 Abhinav Mishra | no (compiled; RUSTFLAGS add --cfg getrandom_backend="unsupported", path remapping and, for simd128, +simd128) |
-| public/wasm/ptmcurve/ptmcurve-simd128.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh) | ptmcurve:crates/ptmcurve-wasm (source tree of the tag, +simd128) | v0.6.0, fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e | BSD-3-Clause, © 2025 Abhinav Mishra | no (compiled; RUSTFLAGS add --cfg getrandom_backend="unsupported", path remapping and, for simd128, +simd128) |
-
 ## Notes
 
 - livegraph's viewer comes from a zip, not a repository: this file records the origin, and src/vendor/livegraph holds

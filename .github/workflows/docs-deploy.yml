@@ -67,12 +67,9 @@ jobs:
           test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["snapshot"])' "$TAG/atlas.json")" = "$TAG"
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
         with: { toolchain: "1.100.1", targets: wasm32-unknown-unknown }
-      - name: Build the WebAssembly modules (atlas-core; ptmcurve's posterior from its v0.6.0 tag)
+      - name: Build the WebAssembly modules (atlas-core)
         run: |
           bash scripts/build-atlas-wasm.sh
-          git clone --quiet --depth 1 --branch v0.6.0 https://github.com/bibymaths/ptmcurve "$RUNNER_TEMP/ptmcurve"
-          test "$(git -C "$RUNNER_TEMP/ptmcurve" rev-parse HEAD)" = "fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e"
-          PTMCURVE_REPO="$RUNNER_TEMP/ptmcurve" bash atlas/web/scripts/build-ptmcurve-wasm.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: "26", cache: npm, cache-dependency-path: atlas/web/package-lock.json }
       - name: Build the site with the snapshot

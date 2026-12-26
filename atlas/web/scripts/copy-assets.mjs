@@ -3,7 +3,6 @@
 //
 //   public/wasm/atlas/      atlas-core: scalar, simd128, relaxed (scripts/build-atlas-wasm.sh at the repository root,
 //                           ATLAS_WASM_DIR, default <repo>/target/atlas-wasm/dist)
-//   public/wasm/ptmcurve/   ptmcurve's posterior: scalar, simd128 (scripts/build-ptmcurve-wasm.sh)
 //   public/wasm/sbmlsim/    sbmlsim-core (node_modules), the engine and math library that simulate a run's compiled
 //                           model, and the script of a worker of its pool with the modules it imports, unchanged
 //                           (the Explore page; never the compiler)
@@ -39,8 +38,9 @@ function put(group, name, from, to) {
   return true
 }
 
-// the site ships no DuckDB-WASM any more: a copy an older build left in public/wasm/duckdb would reach dist/ unlisted
-rmSync(join(pub, 'duckdb'), { recursive: true, force: true })
+// the site ships no DuckDB-WASM and no ptmcurve module any more: copies an older build left in public/wasm would reach
+// dist/ unlisted
+for (const gone of ['duckdb', 'ptmcurve']) rmSync(join(pub, gone), { recursive: true, force: true })
 
 // a worker of sbmlsim-core's pool loads worker.mjs and imports the modules next to it: loader.mjs, which imports
 // calls.mjs and stepper.mjs; calls.mjs imports compile.mjs
@@ -53,10 +53,6 @@ const atlasDir = resolve(process.env.ATLAS_WASM_DIR ?? join(repo, 'target/atlas-
 let haveAtlas = true
 for (const v of ['scalar', 'simd128', 'relaxed']) haveAtlas = put('atlas', `atlas-core ${v}`, join(atlasDir, `atlas-core-${v}.wasm`), `atlas-core-${v}.wasm`) && haveAtlas
 if (!haveAtlas) console.warn(`atlas-core wasm not found in ${atlasDir}: run \`bash scripts/build-atlas-wasm.sh\` at the repository root (or set ATLAS_WASM_DIR).`)
-
-let havePtm = true
-for (const v of ['scalar', 'simd128']) havePtm = put('ptmcurve', `ptmcurve v0.6.0 posterior ${v}`, join(pub, 'ptmcurve', `ptmcurve-${v}.wasm`), `ptmcurve-${v}.wasm`) && havePtm
-if (!havePtm) console.warn('ptmcurve wasm not built: run `bash scripts/build-ptmcurve-wasm.sh` in atlas/web.')
 
 mkdirSync(pub, { recursive: true })
 writeFileSync(join(pub, 'manifest.json'), JSON.stringify(manifest, null, 1))

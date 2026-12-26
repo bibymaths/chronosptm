@@ -27,7 +27,7 @@
  *
  * Changed from coi-serviceworker: the worker also keeps the site for offline use, and hashes nothing.
  *  - app shell: the files ./shell.json (written by the build) lists under `files` are cached on install and on
- *    request; of its `variants` (the instruction-set builds of atlas-core and ptmcurve) only those the page names, the
+ *    request; of its `variants` (the instruction-set builds of atlas-core) only those the page names, the
  *    ones it validated (precache-variants). A page navigation is answered from the network when it can be, else from
  *    the cache.
  *  - data: the page checks each file's sha256 once and keeps it itself, by sha256 (OPFS, or this worker's data cache

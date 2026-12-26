@@ -6,7 +6,6 @@
 //    "Adapted from"); these are changed by definition, and their header says how.
 //  - livegraph: the viewer of a zip the user supplied, not a repository: "changed" is computed against the sha256 of
 //    the zip's files.
-//  - built: the WebAssembly modules built from a released source tree (scripts/build-ptmcurve-wasm.sh).
 //   node scripts/copied.mjs            write COPIED.md
 //   node scripts/copied.mjs --check    exit 1 if COPIED.md is not what this would write
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs'
@@ -73,10 +72,7 @@ const walk = (d) => readdirSync(d).flatMap((f) => {
 const files = ['src', 'scripts', 'tests', 'public'].flatMap((d) => (existsSync(join(here, d)) ? walk(join(here, d)) : [])).filter((p) => /\.(ts|js|mjs|svelte|css)$/.test(p))
 const REPOS = {
   'phoskintime-vis': { licence: 'BSD-3-Clause, © 2026 BioVisForge', commit: 'e6263a3b8163899a9e857c7a75c7bf3b79773404', tag: 'v0.6.0' },
-  'kinopt-vis': { licence: 'BSD-3-Clause, © 2026 Abhinav Mishra', commit: '3d99228b6a05a2cafe4905691efc8b2ab55c4e83', tag: 'v0.12.0' },
-  'tfopt-vis': { licence: 'BSD-3-Clause, © 2026 Abhinav Mishra', commit: 'ad20baaa6a244b830512a1838f59b5a20520c6af', tag: 'v0.3.0' },
   alignwave: { licence: 'MIT, © 2026 Abhinav Mishra', commit: '6efffdedec4e36e7e1b41f4ee7a652b83284ed32', tag: 'v0.1.0' },
-  ptmcurve: { licence: 'BSD-3-Clause, © 2025 Abhinav Mishra', commit: 'fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e', tag: 'v0.6.0' },
 }
 for (const p of files.sort()) {
   const rel = relative(here, p)
@@ -98,10 +94,6 @@ for (const p of files.sort()) {
   })
 }
 
-const built = [
-  ['public/wasm/ptmcurve/ptmcurve-scalar.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh)', 'ptmcurve:crates/ptmcurve-wasm (source tree of the tag)'],
-  ['public/wasm/ptmcurve/ptmcurve-simd128.wasm (not committed; built by scripts/build-ptmcurve-wasm.sh)', 'ptmcurve:crates/ptmcurve-wasm (source tree of the tag, +simd128)'],
-]
 const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|')   // a Markdown table cell: backslash first, then the pipe
 const line = (r) => `| ${esc(r.here)} | ${esc(r.origin)} | ${esc(r.tag)} | ${esc(r.licence)} | ${esc(r.changed)} |`
 const out = `# Copied and adapted files
@@ -124,12 +116,6 @@ ${rows.filter((r) => !r.changed.startsWith('yes (adapted')).map(line).join('\n')
 | file here | origin repo:path | tag, commit | licence | changed |
 |---|---|---|---|---|
 ${rows.filter((r) => r.changed.startsWith('yes (adapted')).map(line).join('\n')}
-
-## Built from a released source tree
-
-| file here | origin repo:path | tag, commit | licence | changed |
-|---|---|---|---|---|
-${built.map(([h, o]) => line({ here: h, origin: o, tag: `${REPOS.ptmcurve.tag}, ${REPOS.ptmcurve.commit}`, licence: REPOS.ptmcurve.licence, changed: 'no (compiled; RUSTFLAGS add --cfg getrandom_backend="unsupported", path remapping and, for simd128, +simd128)' })).join('\n')}
 
 ## Notes
 

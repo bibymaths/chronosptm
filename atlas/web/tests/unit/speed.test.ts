@@ -244,12 +244,12 @@ describe.skipIf(!haveSnapshot)('a verified file is hashed once', () => {
 })
 
 describe('the service worker precaches only the wasm variants the page validated', () => {
-  const files = ['assets/index-a.js', 'wasm/atlas/atlas-core-relaxed.wasm', 'wasm/atlas/atlas-core-scalar.wasm', 'wasm/atlas/atlas-core-simd128.wasm', 'wasm/manifest.json', 'wasm/ptmcurve/ptmcurve-scalar.wasm', 'wasm/ptmcurve/ptmcurve-simd128.wasm', 'wasm/sbmlsim/engine.wasm']
+  const files = ['assets/index-a.js', 'wasm/atlas/atlas-core-relaxed.wasm', 'wasm/atlas/atlas-core-scalar.wasm', 'wasm/atlas/atlas-core-simd128.wasm', 'wasm/manifest.json', 'wasm/sbmlsim/engine.wasm']
   it('shell.json keeps the variants apart', () => {
     expect(shellManifest(files, 'v1')).toEqual({
       version: 'v1',
       files: ['./', 'assets/index-a.js', 'wasm/manifest.json', 'wasm/sbmlsim/engine.wasm'],
-      variants: ['wasm/atlas/atlas-core-relaxed.wasm', 'wasm/atlas/atlas-core-scalar.wasm', 'wasm/atlas/atlas-core-simd128.wasm', 'wasm/ptmcurve/ptmcurve-scalar.wasm', 'wasm/ptmcurve/ptmcurve-simd128.wasm'],
+      variants: ['wasm/atlas/atlas-core-relaxed.wasm', 'wasm/atlas/atlas-core-scalar.wasm', 'wasm/atlas/atlas-core-simd128.wasm'],
     })
   })
   it('installs without them, then keeps the ones the page names and no other', async () => {
@@ -266,9 +266,8 @@ describe('the service worker precaches only the wasm variants the page validated
     expect(asked.filter((f) => f.endsWith('.wasm'))).toEqual(['wasm/sbmlsim/engine.wasm'])
     const { validatedVariants } = await import('../../src/lib/platform/caps')
     const mine = validatedVariants()
-    expect(mine).toHaveLength(2)
+    expect(mine).toHaveLength(1)
     expect(mine[0]).toMatch(/^wasm\/atlas\/atlas-core-(relaxed|simd128|scalar)\.wasm$/)
-    expect(mine[1]).toMatch(/^wasm\/ptmcurve\/ptmcurve-(simd128|scalar)\.wasm$/)
     await sw.message({ type: 'precache-variants', files: [...mine, 'wasm/atlas/atlas-core-not-built.wasm', 'data/atlas.json'] })
     const kept = [...caches.c.get('atlas-shell')!.m.keys()].map((u) => u.slice(SCOPE.length)).filter((f) => f.endsWith('.wasm')).sort()
     expect(kept).toEqual(['wasm/sbmlsim/engine.wasm', ...mine.filter((f) => files.includes(f))].sort())
@@ -276,7 +275,7 @@ describe('the service worker precaches only the wasm variants the page validated
 })
 
 describe('one SIMD detection', () => {
-  it('atlas-core, ptmcurve, sbmlsim-core and the capabilities read the same one, made once', async () => {
+  it('atlas-core, sbmlsim-core and the capabilities read the same one, made once', async () => {
     vi.resetModules()
     const validate = vi.spyOn(WebAssembly, 'validate')
     const caps = await import('../../src/lib/platform/caps')
@@ -285,10 +284,8 @@ describe('one SIMD detection', () => {
     const c = await caps.capabilities()
     const isa = core.bestIsa()
     await expect(engine.openModel('run-open-1', null)).rejects.toThrow(/not read yet/)
-    const ptm = caps.ptmcurveModule()
-    expect(caps.validatedVariants()).toEqual([`wasm/atlas/atlas-core-${isa}.wasm`, `wasm/ptmcurve/ptmcurve-${ptm}.wasm`])
+    expect(caps.validatedVariants()).toEqual([`wasm/atlas/atlas-core-${isa}.wasm`])
     expect(isa).toBe(c.relaxedSimd ? 'relaxed' : c.simd ? 'simd128' : 'scalar')
-    expect(ptm).toBe(c.simd ? 'simd128' : 'scalar')
     const probes = validate.mock.calls.map(([b]) => (b as Uint8Array).length)
     expect(probes.sort()).toEqual([caps.SIMD_PROBE.length, caps.RELAXED_SIMD_PROBE.length].sort())
   })

@@ -94,9 +94,6 @@ jobs:
       - name: The WebAssembly modules
         run: |
           bash scripts/build-atlas-wasm.sh
-          git clone --quiet --depth 1 --branch v0.6.0 https://github.com/bibymaths/ptmcurve "$RUNNER_TEMP/ptmcurve"
-          test "$(git -C "$RUNNER_TEMP/ptmcurve" rev-parse HEAD)" = "fbd3979c074ffd6564ba7d063a6e5496ba0c0e5e"
-          PTMCURVE_REPO="$RUNNER_TEMP/ptmcurve" bash atlas/web/scripts/build-ptmcurve-wasm.sh
       - name: Unit tests, checks and build
         working-directory: atlas/web
         run: |

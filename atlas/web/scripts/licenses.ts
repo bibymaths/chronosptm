@@ -171,7 +171,7 @@ export function render(packages: BundledPackage[], web: string, version: string)
   out += '  3. the PKV Sans font;\n  4. the npm packages bundled into the site;\n  5. the WebAssembly modules;\n  6. notes;\n  7. COPIED.md.\n\n'
   out += section('1. The chronosptm atlas site (atlas/web) and atlas-core: MIT', `${read(join(repoRoot, 'LICENSE'))}`)
   let part2 = ''
-  for (const r of ['phoskintime-vis', 'kinopt-vis', 'tfopt-vis', 'alignwave', 'ptmcurve'].filter((x) => repos.has(x))) {
+  for (const r of ['phoskintime-vis', 'alignwave'].filter((x) => repos.has(x))) {
     part2 += `${sub}\n${r} ${tags[r] ?? ''} (LICENSE at that tag, from atlas/LICENSES/${r}.txt)\n${sub}\n${read(join(repoRoot, 'atlas/LICENSES', `${r}.txt`))}\n\n`
   }
   part2 += `${sub}\ncoi-serviceworker v0.1.7 (https://github.com/gzuidhof/coi-serviceworker), adapted in sw.js from the copy vendored in\nalignwave v0.1.0 (web/public/coi-serviceworker.js), whose banner reads "Guido Zuidhof and contributors, licensed under MIT"\n${sub}\n${read(join(web, 'licenses/coi-serviceworker.LICENSE'))}\n`
@@ -202,10 +202,8 @@ export function render(packages: BundledPackage[], web: string, version: string)
   part5 += '  Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.\n\n  Developed at SunSoft, a Sun Microsystems, Inc. business.\n'
   part5 += '  Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice\n  is preserved.\n\n'
   part5 += `libm's LICENSE.txt (atlas/LICENSES/libm.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/libm.txt'))}\n\n`
-  const ptm = shipped('ptmcurve')
-  part5 += `${sub}\nptmcurve's posterior (${ptm.join(', ') || 'not shipped in this build'})\n${sub}\nBuilt from ptmcurve ${tags.ptmcurve ?? 'v0.6.0'}, crate ptmcurve-wasm (scripts/build-ptmcurve-wasm.sh): ptmcurve's licence is in part 2${repos.has('ptmcurve') ? '' : ' (below)'}.\n`
-  if (!repos.has('ptmcurve')) part5 += `\n${read(join(repoRoot, 'atlas/LICENSES/ptmcurve.txt'))}\n`
-  part5 += `\nThe Rust crates compiled into it:\n\n${read(join(web, 'licenses/ptmcurve-wasm-crates.txt'))}\n\n`
+  part5 += 'Its alloc and free exports (src/wasm_abi.rs) are adapted from ptmcurve v0.6.0, ptmcurve-wasm/src/lib.rs, under\n'
+  part5 += `ptmcurve's licence (atlas/LICENSES/ptmcurve.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/ptmcurve.txt'))}\n\n`
   part5 += sbmlsimCore(web)
   out += section('5. WebAssembly modules (dist/wasm/, and the compiled models of the snapshot)', part5)
   out += section('6. Notes', 'The snapshot data (dist/data/) carries its own licences: see Data sources on Home and each study and run.')
