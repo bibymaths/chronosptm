@@ -1,5 +1,13 @@
 # Handoff: Explore the model, resume at Flow (σ in Zen)
 
+> **Update, 2026-12-26 evening: everything listed below as remaining is done** and on develop (87e3d12):
+> Flow (σ in Zen: dots, heartbeat, σ(t) readout, legend, card, `zen=flow`), the Firefox frame bound (p95 34.2 ms,
+> all 200 valued), the camera fit, the Zen minors, the switcher badge, the two checks (ruled in the ledger), docs
+> part 2, and the screenshots (`tests/e2e/screens.spec.ts`, zip sent to the user). The final review part 2 was a
+> self-review (no subagents, the user's instruction). The worktrees are removed. **Open: only the user's decisions**
+> on a snapshot release (triggers Zenodo) and on merging PR #39; the SDD workspace (ledger with 110 rulings) is kept
+> until then.
+
 Written 2026-12-26 at the end of the implementation session. Everything is on `develop` and pushed. HEAD is `eea19ca`
 plus this file. PR #39 (develop → main) is still a draft: do not merge it, tag, release or deploy unless the user asks.
 
