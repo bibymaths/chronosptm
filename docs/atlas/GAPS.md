@@ -23,6 +23,7 @@ computes.
 | withdrawing a kinase's stimulus (PhosKinTime's `pulse`) | as PhosKinTime v0.8.0's `docs/Documentation/experiments.md` states it, and as its code (`sim/experiments.py`, `data/conditions.py`) computes it: the drive is its fitted curve before `t_off`, then relaxes back to the unstimulated fold change 1, `1 + (K(t_off) - 1)·exp(-(t - t_off)/tau)`. The task's brief wrote `K(t_off)·exp(...)`, which relaxes to 0; the documentation wins. PhosKinTime requires `tau > 0`; the atlas takes `tau = 0` as its limit, a drop to 1 at `t_off` |
 | removing an edge | its weight (`atlas_w_K__S`, `atlas_w_TF__G`) is set to 0; everything else is held as fitted. PhosKinTime's `remove_edge` can also renormalise a gene's TF input over the edges left; the atlas does not offer that |
 | a kinase's knockout | `ck_K = 0`: a site that only K phosphorylates gets no inflow, and its phosphorylated form decays from its fitted initial value, `X(0)·exp(-(E + D + Dp)·t)`; it is not 0 at every t > 0 |
+| the entropy production rate σ (Zen mode's Flow view) | σ = Σ over pairs of (J⁺ − J⁻)·ln(J⁺/J⁻), from the engine's reaction rates, with opposite reactions paired as each other's reverse (transcription and mRNA decay, translation and protein decay, phosphorylation and dephosphorylation; phospho-decay has no opposite and is left out). A term with one rate at or below the solver's atol is the lower bound 2(J⁺ − J⁻)²/(J⁺ + J⁻), marked "≥"; with both there it is 0; a missing term is never counted as 0. Labelled "σ, opposite reactions paired (computed by the atlas)"; the rules and references are in [σ, the entropy production rate](index.md) |
 
 ## Missing in the sources
 
@@ -43,6 +44,7 @@ computes.
 | the bundle labels no parameter, kinase or gene for display | the labels of `knobs.json` are null (a site's label is its psite id) |
 | a gene's dephosphorylation rate `E_i` is fitted even when the gene has no site, and then no reaction uses it | it is listed in `knobs.json` with `used: false` and its group's layer: setting it changes nothing |
 | a model whose layout is not PhosKinTime's (no `ck_K`, a drive that is not an assignment rule, an edge term that is not one `(number)·driver` equal to the matrix entry) | only what the model has is lifted; each experiment it cannot offer is listed in `knobs.json` (`omitted`) with the reason |
+| the models state no free energy of ATP hydrolysis, nor any species' chemical potential, and every reaction is one-way: a phosphorylation and its dephosphorylation form a cycle that ATP hydrolysis drives, not one reversible reaction | the true dissipation (heat output) of a model is not computed: it would need those free energies. σ pairs opposite reactions as each other's reverse and is shown as a model-based estimate, "σ, opposite reactions paired (computed by the atlas)", never as the true heat output |
 
 ## What the site does not do
 

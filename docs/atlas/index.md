@@ -151,3 +151,77 @@ listed in [Gaps](GAPS.md).
 ## Zen mode
 
 (described when Zen mode lands)
+
+## σ, the entropy production rate
+
+Zen mode's Flow view shows the entropy production rate σ of a model, labelled "σ, opposite reactions paired
+(computed by the atlas)". It is a model-based estimate from the reaction rates, not the true heat output of the cell
+(see [Gaps](GAPS.md)).
+
+**Definition** (Qian and Beard 2005):
+
+  σ = Σ over pairs of (J⁺ − J⁻) · ln(J⁺ / J⁻),
+
+where J⁺ is the rate of a pair's forward reaction and J⁻ the rate of its reverse. Each term is at least 0. For one
+reaction with forward and backward fluxes J⁺ and J⁻, Δμ = RT ln(J⁻ / J⁺), and −(J⁺ − J⁻) · Δμ is its isothermal
+heat dissipation rate, which the second law keeps at or above 0 (Qian, Beard and Liang 2003). The same form is the
+entropy production of open chemical reaction networks of elementary reactions with mass-action kinetics, whose
+reactions come in forward and backward pairs (Rao and Esposito 2016). The unit is k_B times
+the reactions' rate unit, read from the run's `fluxes.json`: `k_B/min` when every paired reaction's rate is in 1/min.
+When the rate units disagree or are not stated, no unit is given and the readout says "in the model's units".
+
+**Pairs.** Every reaction of the models is one-way (`reversible="false"`), so opposite reactions are paired as each
+other's reverse. Two reactions pair when the net stoichiometry of one (products minus reactants) is exactly the
+negative of the other's. In the order of the model's reactions, each reaction takes the first later one that is its
+negative. Of a pair, the forward reaction is the one that produces a species:
+
+- mRNA: transcription (J⁺) and mRNA decay (J⁻);
+- protein: translation (J⁺) and protein decay (J⁻);
+- site: phosphorylation (J⁺) and dephosphorylation (J⁻).
+
+The decay of a phosphorylated form has no opposite. It is left out of σ, and the legend says "phospho-decay left out".
+`knobs.json` lists the pairs (`reaction_pairs`) and the reactions left out (`unpaired`).
+
+Paired this way, each pair is read as one reversible reaction. In the cell, a phosphorylation and its
+dephosphorylation are not each other's reverse: together they are a cycle that ATP hydrolysis drives (Qian 2007), and
+the models do not have its free energy. That is why σ here is an estimate from the model's rates and not the true
+heat output.
+
+**Fluxes.** σ uses the engine's reaction rates from the "your change" simulation (equal to the model as fitted when
+nothing is changed), on the simulated grid. Where the browser cannot run the engine, Zen shows the stored σ of the
+model as fitted (`engine/sigma.json`, at the times of the parity simulation). The two are never mixed on one grid.
+
+**Each pair, at each time**, with the absolute tolerance atol of the run's solver (the parity simulation's, in
+`fluxes.json`):
+
+- both rates above atol: the exact term;
+- exactly one rate at or below atol, where its logarithm is not resolved: the lower bound
+  2 (J⁺ − J⁻)² / (J⁺ + J⁻), which follows from ln x ≥ 2(x − 1)/(x + 1) for x ≥ 1. The term is marked "≥", and a
+  node's card says "σ ≥ … (one-way, lower bound)". The rate at or below atol enters the bound as it is, and a
+  negative rate counts as zero;
+- both rates at or below atol: 0;
+- a rate that is not a finite number: the term is missing, never 0.
+
+**Total.** σ is the sum of the terms. It reads "σ = … k_B/min", or "σ ≥ … k_B/min" when any term is a bound. A missing
+term is never counted as zero. Every term is at least 0, so the sum of the terms present is a lower bound, shown
+"σ ≥ … (n terms missing)", with how many pairs it sums ("over n of m pairs"). When every term at a time is missing, σ
+at that time is missing, never 0.
+
+The terms and their sums are computed by atlas-core's kernels (`sigma_terms`, `sigma_total`; `atlas/FORMAT.md`). The
+browser and the precompute that writes `engine/sigma.json` give the same bits for the same rates.
+
+**References.** Each one was checked against its DOI record (Crossref and doi.org, and PubMed where it is indexed) on
+2026-12-26.
+
+- Qian H, Beard DA (2005). Thermodynamics of stoichiometric biochemical networks in living systems far from
+  equilibrium. *Biophysical Chemistry* 114(2–3):213–220.
+  [doi:10.1016/j.bpc.2004.12.001](https://doi.org/10.1016/j.bpc.2004.12.001)
+- Qian H, Beard DA, Liang SD (2003). Stoichiometric network theory for nonequilibrium biochemical systems. *European
+  Journal of Biochemistry* 270(3):415–421.
+  [doi:10.1046/j.1432-1033.2003.03357.x](https://doi.org/10.1046/j.1432-1033.2003.03357.x)
+- Qian H (2007). Phosphorylation energy hypothesis: open chemical systems and their biological functions. *Annual
+  Review of Physical Chemistry* 58:113–142.
+  [doi:10.1146/annurev.physchem.58.032806.104550](https://doi.org/10.1146/annurev.physchem.58.032806.104550)
+- Rao R, Esposito M (2016). Nonequilibrium thermodynamics of chemical reaction networks: wisdom from stochastic
+  thermodynamics. *Physical Review X* 6:041064.
+  [doi:10.1103/PhysRevX.6.041064](https://doi.org/10.1103/PhysRevX.6.041064)
