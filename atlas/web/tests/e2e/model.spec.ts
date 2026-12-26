@@ -1050,6 +1050,63 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   await expect(card.locator('header .scale')).toHaveText('fold change over t = 0')
 })
 
+// An edge with more evidence rows than the band has room for: the card shows those that fit, whole, and says how many
+// more. The snapshot's network gets 12 invented rows for K10001 → P10001 S_5 (knobs.json then gives the kinase its
+// network id), sealed into atlas.json as a snapshot holding them would be.
+test.describe('an edge card with more evidence than fits', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('ends with "N more" and cuts no row', async ({ page, go }) => {
+    const { parquetReadObjects } = await import('hyparquet')
+    const { parquetWriteBuffer } = await import('hyparquet-writer')
+    const { decompress } = await import('fzstd')
+    const raw = readFileSync('dist/data/network/edges.parquet')
+    const rows = (await parquetReadObjects({ file: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, compressors: { ZSTD: (b: Uint8Array) => decompress(b) } })) as Record<string, unknown>[]
+    const more = Array.from({ length: 12 }, (_, i) => ({ ...rows[0], source_id: 'K10001', target_id: 'P10001-S-5-phospho', edge_type: 'kinase->site', reference: `PMID:00000${40 + i} (invented)` }))
+    const all = [...rows, ...more]
+    const col = (name: string, type: 'STRING' | 'INT64' | 'DOUBLE') => ({ name, type, data: all.map((r) => (r[name] === null || r[name] === undefined ? null : type === 'INT64' ? BigInt(r[name] as number) : r[name])) })
+    const edges = Buffer.from(parquetWriteBuffer({ columnData: [col('network_key', 'STRING'), col('source_id', 'STRING'), col('target_id', 'STRING'), col('edge_type', 'STRING'), col('sign', 'INT64'), col('score', 'DOUBLE'), col('evidence_class', 'STRING'), col('source_db', 'STRING'), col('db_version', 'STRING'), col('reference', 'STRING'), col('licence', 'STRING')] }))
+    const knobs = JSON.parse(readFileSync('dist/data/runs/run-open-1/engine/knobs.json', 'utf8'))
+    knobs.species.find((x: { kind: string }) => x.kind === 'kinase').entity_id = 'K10001'
+    const bodies = new Map([['network/edges.parquet', edges], ['runs/run-open-1/engine/knobs.json', Buffer.from(JSON.stringify(knobs))]])
+    await page.route('**/data/atlas.json', async (route) => {
+      const res = await route.fetch()
+      const a = await res.json()
+      for (const [path, body] of bodies) Object.assign(a.files.find((f: { path: string }) => f.path === path), { sha256: createHash('sha256').update(body).digest('hex'), bytes: body.byteLength })
+      await route.fulfill({ response: res, body: JSON.stringify(a) })
+    })
+    for (const [path, body] of bodies) await page.route(`**/data/${path}`, (route) => route.fulfill({ status: 200, body }))
+    await go(`${MODEL}?net=open`)
+    await answered(page)
+    // the edge, found by its card's heading (near its head: kinase → site edges share a channel from the kinase)
+    const card = page.getByTestId('net-edge-card')
+    const hits = page.locator('[data-testid=net-cascade] path.net-hit')
+    for (let i = 0, n = await hits.count(); i < n; i++) {
+      const at = await hits.nth(i).evaluate((p: SVGPathElement) => {
+        const q = p.getPointAtLength(p.getTotalLength() - 10)
+        const m = p.getScreenCTM()!
+        return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f }
+      })
+      await page.mouse.move(at.x, at.y)
+      if (/K10001 → P10001 S_5/.test((await card.locator('h5').textContent()) ?? '')) break
+    }
+    await expect(card.locator('h5')).toContainText('K10001 → P10001 S_5')
+    const shown = card.getByTestId('edge-evidence')
+    await expect(card.getByTestId('edge-more')).toHaveText(/^\d+ more$/)
+    const n = await shown.count()
+    await expect(card.getByTestId('edge-more')).toHaveText(`${12 - n} more`)
+    expect(n).toBeLessThan(12)
+    // every row shown is whole, and so is "N more": nothing is cut at the card's edge
+    const c = (await card.boundingBox())!
+    for (let i = 0; i < n; i++) expect((await shown.nth(i).boundingBox())!.y + (await shown.nth(i).boundingBox())!.height).toBeLessThanOrEqual(c.y + c.height)
+    const m = (await card.getByTestId('edge-more').boundingBox())!
+    expect(m.y + m.height).toBeLessThanOrEqual(c.y + c.height - 1)
+    expect(await card.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true)
+    // the card stays inside the open band
+    const b = await box(page, 'net-scroll')
+    expect(c.y + c.height).toBeLessThanOrEqual(b.y + b.height + 1)
+  })
+})
+
 // The transport at the foot: play and pause, the arrows between measured times, linear or log time, and `t` in the link.
 test.describe('the transport', () => {
   const link = (page: Page) => decodeURIComponent(new URL(page.url()).hash)

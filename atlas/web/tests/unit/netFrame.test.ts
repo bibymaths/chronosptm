@@ -12,7 +12,7 @@ import { scaledCurves } from '../../src/lib/explore/cards'
 import type { ViewScale } from '../../src/lib/explore/scale'
 import { buildGraph, cascadeLayout, sbgnLayout, type Graph, type Layout } from '../../src/lib/explore/graph'
 import {
-  applyFrame, cardStyle, DIM, EDGE_DIM, edgeId, frameAttrs, levelBar, nearest, nodeCard, nodeId, SPARK_SCALE, sparkArea, sparkPath, tickXs, tickY,
+  applyFrame, cardStyle, DIM, EDGE_DIM, edgeId, frameAttrs, levelBar, nearest, nodeCard, nodeId, rowsThatFit, SPARK_SCALE, sparkArea, sparkPath, tickXs, tickY,
   type Frame, type FrameOptions,
 } from '../../src/lib/explore/netFrame'
 import { entityIds, evidenceLookup, evidenceOf, indexEvidence } from '../../src/lib/explore/evidence'
@@ -509,5 +509,19 @@ describe('evidence', () => {
     expect((await atlas.edges()).length).toBeGreaterThan(0)
     const of = evidenceLookup(atlas, g, knobs)
     for (const e of g.edges) expect(await of(e), `${e.from} ${e.to}`).toEqual([])
+  })
+})
+
+describe('an edge card cut at the band’s edge says how many rows it leaves out', () => {
+  it('shows every row that fits, and with fewer, room for "N more" after the last shown', () => {
+    // all fit: all, and no "N more"
+    expect(rowsThatFit([100, 180, 260], 260, 16)).toBe(3)
+    expect(rowsThatFit([], 50, 16)).toBe(0)
+    // the third does not fit: two, if "N more" fits after the second
+    expect(rowsThatFit([100, 180, 260], 259, 16)).toBe(2)
+    // the second fits, but not with "N more" after it: one
+    expect(rowsThatFit([100, 180, 260], 190, 16)).toBe(1)
+    // no row fits with it: none, the card says only how many there are
+    expect(rowsThatFit([100, 180], 90, 16)).toBe(0)
   })
 })

@@ -118,6 +118,7 @@ pre.text { background: var(--pkv-surface-2); border: 1px solid var(--pkv-border)
 .net-card .sub { margin: 6px 0 2px; color: var(--atlas-ink-3); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.68rem; }
 .net-card p { margin: 0; }
 .net-card .row + .row { border-top: 1px solid var(--atlas-border); margin-top: 4px; padding-top: 4px; }
+.net-card .more { margin-top: 4px; color: var(--atlas-ink-2); font-weight: 700; }
 
 @media print {
   :root, [data-theme='dark'] { --pkv-bg: #fff; --pkv-surface: #fff; --pkv-surface-2: #f1f3f6; --pkv-ink: #1b1f27; --pkv-ink-2: #48505e; --pkv-ink-3: #5f6776; --pkv-border: #dde1e7; color-scheme: light; }

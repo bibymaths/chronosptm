@@ -283,13 +283,23 @@ export function tickY(a: Area, curve: 'fitted' | 'changed'): [number, number] {
 }
 
 /** Where a card goes in the drawing: right of its anchor and level with its top where it fits, else left; above it
- *  in the lower half. It is never taller than the drawing has room for on that side (a card with many evidence rows
- *  is cut at the drawing's edge, .net-card in atlas.css), so it stays inside the band. */
+ *  in the lower half. It is never taller than the drawing has room for on that side, so it stays inside the band: an
+ *  edge card shows the evidence rows that fit and ends with how many more there are (rowsThatFit). */
 export function cardStyle(a: Area, width: number, height: number, cardWidth = 280): string {
   const x = a.x + a.w + 8 + cardWidth <= width ? `left: ${a.x + a.w + 8}px` : `right: ${width - a.x + 8}px`
   const upper = a.y < height / 2
   const y = upper ? `top: ${a.y}px` : `bottom: ${height - a.y - a.h}px`
   return `${x}; ${y}; max-height: ${Math.max(0, upper ? height - a.y : a.y + a.h)}px`
+}
+
+/** How many of an edge card's evidence rows it shows: all where the last ends within `limit` (the card's room, from its
+ *  top to the inside of its bottom edge); else as many whole rows as leave room for the "N more" line (`more` px)
+ *  after them. `bottoms`: each row's bottom from the card's top, in order (px). */
+export function rowsThatFit(bottoms: readonly number[], limit: number, more: number): number {
+  if (!bottoms.length || bottoms[bottoms.length - 1] <= limit) return bottoms.length
+  let n = 0
+  while (n < bottoms.length && bottoms[n] + more <= limit) n++
+  return n
 }
 
 // ------------------------------------------------------------------ the node's hover card
