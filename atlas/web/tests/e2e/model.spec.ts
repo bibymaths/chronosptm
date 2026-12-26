@@ -673,6 +673,44 @@ test.describe('the knobs, with a slow solver', () => {
     await expect(status(page, 'inhibit:K10001')).toHaveText('30 %')
   })
 
+  // The cards are the curves panel's height less its header. The header's line (the model's phase, derived, Similar,
+  // the change points) wraps the same way while the model opens as once it runs, so the curves drawn when the engine
+  // first answers are the ones kept, never resized a frame later ('reset all restores the fitted curves' reads them then)
+  test('the curves keep their size when the model answers', async ({ page, go }) => {
+    // from the first frame on: the model's phase, the header line's height and the first card's fitted curve, each time
+    // one of them changes
+    await page.addInitScript(() => {
+      const w = window as unknown as { seen: { phase: string; line: number; d: string }[] }
+      w.seen = []
+      const look = () => {
+        const line = document.querySelector('[data-testid=curves] .line')
+        if (line) {
+          const now = {
+            phase: document.querySelector('[data-testid=engine-status]')?.textContent ?? '',
+            line: line.getBoundingClientRect().height,
+            d: document.querySelector('[data-testid=card] path.fitted')?.getAttribute('d') ?? '',
+          }
+          const last = w.seen.at(-1)
+          if (!last || last.phase !== now.phase || last.line !== now.line || last.d !== now.d) w.seen.push(now)
+        }
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    // each simulation about a second (as above): the model is seen opening for a while
+    await patchParity(page, (p) => Object.assign(p.settings, { maximum_time_step: 2e-4, maximum_num_steps: 10_000_000 }))
+    await go(MODEL)
+    await answered(page)
+    await expect(page.getByTestId('card').first().locator('path.fitted')).toHaveAttribute('d', /^M.+L/)
+    // two frames on: a resize the page saw is drawn by then
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const seen = await page.evaluate(() => (window as unknown as { seen: { phase: string; line: number; d: string }[] }).seen)
+    expect(seen.some((x) => x.phase === 'opening the model…'), 'the model was seen opening').toBe(true)
+    expect(seen.some((x) => x.d !== ''), 'the fitted curve was seen').toBe(true)
+    expect([...new Set(seen.map((x) => x.line))], 'one height of the header line, opening and running').toHaveLength(1)
+    expect([...new Set(seen.map((x) => x.d).filter((d) => d !== ''))], 'one drawing of the fitted curve').toHaveLength(1)
+  })
+
   const status = (page: Page, row: string) => page.getByTestId('knobs').locator(`[data-row="${row}"]`).getByTestId('knob-status')
 })
 

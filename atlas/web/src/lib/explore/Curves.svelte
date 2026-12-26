@@ -110,6 +110,12 @@
     cp && !delta ? (['fitted', 'changed', 'measured'] as const).filter((c) => cards.some((k) => (c === 'measured' ? k.measured.length > 0 : k[c] !== null))) : [],
   )
 
+  /** the model's phase in words. Its place on the header's line keeps the room of the longest of them (.phase): the
+   *  line wraps the same way while the model opens as once it runs, so the cards (the panel less its header) keep their
+   *  size when the engine answers, and the curves first drawn are not drawn again a frame later at another height */
+  const PHASE_WORDS = { opening: 'opening the model…', runs: `your change: ${ENGINE_LABEL}`, unavailable: 'the model does not run here: the stored trajectories only' } as const
+  const phaseRoom = $derived((['opening', 'runs', 'unavailable'] as const).filter((p) => p !== phase).map((p) => PHASE_WORDS[p]))
+
   let areaH = $state(0)
   const rowH = $derived(Math.max(220, Math.floor((areaH - 12 - 10) / 2)))
 </script>
@@ -162,7 +168,7 @@
       </span>
     </div>
     <div class="line">
-      <span class:change={phase === 'runs'}>{phase === 'runs' ? `your change: ${ENGINE_LABEL}` : phase === 'opening' ? 'opening the model…' : 'the model does not run here: the stored trajectories only'}</span>
+      <span class="phase" class:change={phase === 'runs'} data-room-a={phaseRoom[0]} data-room-b={phaseRoom[1]}><span>{PHASE_WORDS[phase]}</span></span>
       <label class="chip-toggle"><input type="checkbox" checked={ptm} onchange={(e) => onptm(e.currentTarget.checked)} data-testid="derived-toggle" /> derived (ptmcurve)</label>
       <span class="later">
         {#if similar}<SimilarControls sim={similar.sim} onsim={similar.onsim} />{/if}
@@ -218,6 +224,12 @@
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 12px 0; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); min-width: 0; }
   .line > label { white-space: nowrap; }
   .line .change { color: var(--atlas-change); }
+  /* the phase's words, over the two it is not (hidden: no reader reads them, and they are no text of the page): its
+     place is as wide as the longest of the three, and as tall where the line is narrow */
+  .phase { display: inline-grid; }
+  .phase > span, .phase::before, .phase::after { grid-area: 1 / 1; }
+  .phase::before { content: attr(data-room-a); visibility: hidden; }
+  .phase::after { content: attr(data-room-b); visibility: hidden; }
   .chip-toggle { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--atlas-border-strong); border-radius: 999px; padding: 1px 8px; }
   .later { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .cp-toggle { display: inline-flex; align-items: center; gap: 4px; }
