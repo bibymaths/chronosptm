@@ -505,6 +505,24 @@ describe('a deploy replaces the shell the service worker holds', () => {
     }
   })
 
+  it('(h) a worker restarted while shell.json lags still serves the newest page its own version, and keeps its modules', async () => {
+    const caches = new MemCaches()
+    const h = host()
+    await firstVisit(caches, h)
+    h.live = deploy('v2')
+    const old = deploy('v1').shell
+    const lagging = async (url: string) => (url.startsWith(`${SCOPE}shell.json`) ? new Response(JSON.stringify(old)) : h.fetch(url))
+    const world: World = { open: ['B'], told: [] }
+    const sw = serviceWorker(caches, lagging, undefined, world)
+    expect(await text(await sw.navigate(SCOPE, 'B'))).toBe('index.html of v2')
+    await sw.idle()
+    const restarted = serviceWorker(caches, lagging, undefined, world) // the browser stopped the worker; B is open
+    for (const f of [LICENCE, 'assets/only-in-v2.js']) expect(await text(await restarted.fetch(SCOPE + f, 'B')), f).toBe(`${f} of v2`)
+    expect(world.told).toEqual([])
+    // v2's shell.json is not known yet: of its files, only the build's hashed modules are kept under v2
+    expect(held(caches, 'atlas-shell-v2')).toEqual(['assets/only-in-v2.js'])
+  })
+
   it('an install from before G5 (one cache, every wasm variant) is pruned once the new worker holds its version', async () => {
     const caches = new MemCaches()
     const old = (await caches.open('atlas-shell')) as unknown as MemCache

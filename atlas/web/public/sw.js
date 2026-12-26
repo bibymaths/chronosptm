@@ -89,8 +89,13 @@ async function currentManifest() {
 const PAGES = 'atlas-pages'; // the version of each page (by client id), and the newest complete version
 const pageBase = new URL('__atlas/page/', scope).href;
 const latestUrl = new URL('__atlas/latest', scope).href;
+const navUrl = new URL('__atlas/nav', scope).href;
+const assetsBase = new URL('assets/', scope).href; // the build's modules, a hash in each name
 let listed = null; // { version, json, files: Set<url>, variants: Set<url> } of the latest shell.json the network sent
-let navVersion = null; // the version of the latest index.html the network sent
+// { version, listed }: the version of the latest index.html the network sent, and of the shell.json seen with it;
+// persisted in PAGES (undefined: not read yet), so a worker restarted while shell.json lags behind (a CDN) still knows
+let nav;
+let answered = null; // the version of the latest navigation this worker answered, from the network or (offline) a cache
 let latest = null; // the newest complete version ('' none), as PAGES records it
 let checking = null; // the check in flight
 const filling = new Map(); // cache name -> its fill in flight
@@ -191,17 +196,48 @@ function checkShell() {
     return checking;
 }
 
+async function readNav() {
+    if (nav === undefined) {
+        const cache = await openIfAny(PAGES);
+        const hit = cache && (await cache.match(navUrl));
+        try {
+            nav = hit ? await hit.json() : null;
+        } catch (e) {
+            nav = null;
+        }
+    }
+    return nav;
+}
+
+async function setNav(n) {
+    nav = n;
+    const cache = await caches.open(PAGES);
+    if (n) await cache.put(navUrl, new Response(JSON.stringify(n)));
+    else await cache.delete(navUrl);
+}
+
+/** The versions the network serves: of the latest index.html it sent and of the latest shell.json (which may lag
+ *  behind it), shell.json checked if neither is known. */
+async function networkVersions() {
+    if (checking) await checking.catch(() => {});
+    const n = await readNav();
+    if (!n && !listed) await checkShell();
+    return new Set([n && n.version, listed && listed.version].filter(Boolean));
+}
+
 /** The version the network serves: of the latest index.html it sent, else of shell.json (checked if need be). */
 async function networkVersion() {
     if (checking) await checking.catch(() => {});
-    if (navVersion) return navVersion;
+    const n = await readNav();
+    if (n) return n.version;
     const s = listed || (await checkShell());
     return s ? s.version : null;
 }
 
-/** The version of a page the worker knows none for (another worker answered its navigation): the network's, else
- *  the newest complete one. */
+/** The version of a page the worker knows none for (another worker answered its navigation): that of the latest
+ *  navigation this worker answered, else the network's, else the newest complete one. */
 async function currentVersion() {
+    if (answered) return answered;
     const v = await networkVersion();
     if (v) return v;
     const s = await latestShell();
@@ -279,7 +315,7 @@ async function precacheVariants(files, id) {
     if (!s) return { held: 0, total: 0 };
     const want = (files || []).map((f) => new URL(f, scope).href).filter((u) => s.variants.has(u));
     const cache = await caches.open(cacheName(s));
-    const online = v === (await networkVersion());
+    const online = (await networkVersions()).has(v);
     let held = 0;
     for (const url of want) {
         if (await cache.match(url)) { held++; continue; }
@@ -370,8 +406,9 @@ async function shellResponse(request, event) {
             const res = await fetch(pastHttpCache(request));
             const v = res.ok ? pageVersion(await res.clone().text()) : null;
             if (v) {
-                navVersion = v;
-                const kept = remember(id, v).catch(() => {});
+                nav = { version: v, listed: null };
+                answered = v;
+                const kept = Promise.all([remember(id, v), check.then((s) => setNav({ version: v, listed: s ? s.version : null }))]).catch(() => {});
                 if (event) event.waitUntil(kept);
             }
             return res;
@@ -380,6 +417,7 @@ async function shellResponse(request, event) {
             const cache = s && (await openIfAny(cacheName(s)));
             const hit = cache && ((await cache.match(request, { ignoreSearch: true })) || (await cache.match(scope)));
             if (hit) {
+                answered = s.version;
                 const kept = remember(id, s.version).catch(() => {});
                 if (event) event.waitUntil(kept);
                 return hit;
@@ -395,14 +433,17 @@ async function shellResponse(request, event) {
     const cache = v && (await openIfAny(SHELL + v));
     const hit = cache && (await cache.match(request, { ignoreSearch: true }));
     if (hit) return hit;
-    const nv = await networkVersion();
-    if (own && nv && nv !== own) return gone(id);
+    // a page whose version the network no longer serves (neither the latest index.html's nor shell.json's) gets none
+    const served = await networkVersions();
+    if (own && served.size && !served.has(own)) return gone(id);
     const url = bare(request.url);
     const s = v && shells.get(v);
     const listedFile = !!s && (s.files.has(url) || s.variants.has(url));
     const res = await fetch(listedFile ? pastHttpCache(request) : request);
     // a file of the page's version that its cache did not hold yet (a page's module, the variant it validated) is kept
-    if (cache && listedFile && v === nv && res.ok && res.status === 200 && !request.headers.has('range')) await cache.put(url, res.clone());
+    // there; while that version's shell.json is not known (it lags), only the build's hashed modules are
+    const keep = v && served.has(v) && (s ? listedFile : url.startsWith(assetsBase));
+    if (keep && res.ok && res.status === 200 && !request.headers.has('range')) await (await caches.open(SHELL + v)).put(url, res.clone());
     return res;
 }
 
