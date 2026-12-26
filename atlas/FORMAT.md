@@ -208,16 +208,17 @@ observed ones, both of the rows parity compares (scenario `fit`, sample `best`, 
 `provenance/config_resolved.yaml` (at its top or in `raw_config`); a value it does not state is null, never invented.
 Any field the bundle lacks is null; `label`s are null because the bundle states none.
 
-`reaction_pairs` are the fitted model's opposite reactions, for σ (below). Every reaction of the models is one-way, and
-two reactions are each other's reverse when the net stoichiometry of one (its products' stoichiometries minus its
-reactants'; modifiers are not counted, and a species whose net is 0 is left out) is exactly the negative of the
-other's. In the order of `listOfReactions`, each reaction not yet paired takes the first later one that is its
-negative. Of a pair, `forward` is the reaction that produces a species (a net above 0), the earlier one when both do,
-and `node` is the first species it produces, in its `listOfProducts` (null when it produces none). A reaction whose
-net is empty, or not known (a stoichiometry not stated as a number), pairs with nothing. `unpaired` lists, in the order
-of `listOfReactions`, every reaction of no pair. In a PhosKinTime model, transcription and mRNA decay pair (node
-`R_<G>`), translation and protein decay (`P_<G>`), and the phosphorylation and dephosphorylation of a site
-(`X_<G>_<S>`); the decay of a phosphorylated form is unpaired.
+`reaction_pairs` are the fitted model's opposite reactions, for σ (below). Every reaction is read as one-way (the
+SBML `reversible` flag is not read), and two reactions are each other's reverse when the net stoichiometry of one (its
+products' stoichiometries minus its reactants'; modifiers are not counted, and a species whose net is 0 is left out)
+is exactly the negative of the other's. In the order of `listOfReactions`, each reaction not yet paired takes the
+first later one, not yet paired, that is its negative. Of a pair, `forward` is the reaction that produces a species (a
+net above 0), the earlier one when both do, and `node` is the first species it produces, in its `listOfProducts`
+(null when it produces none). A reaction whose net is empty, or not known (a stoichiometry not stated as a number),
+pairs with nothing. `unpaired` lists, in the order of `listOfReactions`, every reaction of no pair. In a PhosKinTime
+model, transcription and mRNA decay pair (node `R_<G>`), translation and protein decay (`P_<G>`), and the
+phosphorylation and dephosphorylation of a site (`X_<G>_<S>` when the phosphorylation is listed first: both produce a
+species); the decay of a phosphorylated form is unpaired.
 
 `parity.json`:
 
@@ -353,10 +354,8 @@ bytes otherwise. The site labels these "computed by the atlas (distance to measu
 
 `atlas-build precompute <snapshot>` reads the fluxes of every run whose `engine/` holds `fluxes.json` (the run
 reproduces) and the pairs of its `knobs.json`, and writes `engine/sigma.json`, the entropy production rate σ of the
-model as fitted, at the times of the parity simulation. Zen mode's Flow view reads it where the browser cannot run the
-engine, and while the engine warms up; the page computes the same numbers with the same kernels for a scenario. A
-run without `fluxes.json` gets no σ (a `sigma.json` an earlier precompute left there is removed), and that is not an
-error.
+model as fitted, at the times of the parity simulation. A run without `fluxes.json` gets no σ (a `sigma.json` an
+earlier precompute left there is removed), and that is not an error.
 
 `runs/<run_id>/engine/sigma.json`:
 
@@ -388,6 +387,14 @@ false. With no pair at all, every `total` is null. Where the terms present add u
 null `value` is always counted in `missing`. Nothing is imputed. The reactions of `unpaired` are
 not in σ. `isa` names the instruction set that ran; every instruction set gives the same bytes otherwise. The site and
 `atlas.json` label these "σ, opposite reactions paired (computed by the atlas)".
+
+The site reads it with `sigmaStored` (`atlas/web/src/lib/zen/sigma.ts`), for Zen mode's σ where the browser cannot
+run the engine, into the shape of the σ it computes for a simulation (`sigmaWith`, the same kernels, so the same bits
+for the same rates). A file of another `format`, or whose series are not `n_pairs` pairs (`nodes`) at the times of
+`t`, is refused. A null is missing. `total`, `bound`, `missing` and `unit` are taken as they are. Each pair's term
+goes to its node as Zen draws it (translation's pair, on `P_<G>`, to the total protein `Ptotal_<G>`; a pair with a
+null `node` counts in `total` only), and the terms of two pairs on one node are summed by the rules of `total`, a
+sum too large for a float64 being missing.
 
 ## forge/releases.json
 
