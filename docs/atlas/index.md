@@ -188,8 +188,9 @@ view is **Orbit**: the groups drift, and sparks run along the links.
 - **Time.** livegraph's slim time bar sits inside the viewer: play and pause, a time slider, the time shown and the
   speed (0.25× to 4×). It plays by itself, unless the browser asks for reduced motion. Space plays and pauses, except
   when the focus is in a field, on a button or on a slider.
-- **Labels, hover and the node card.** Node labels show when you tap a node; the legend's **Node labels** row also
-  offers All and Off. Hovering a node names its values as fitted and with your change. Clicking it opens its card,
+- **Labels, hover and the node card.** At first (**On tap**), a node's label shows when you hover or tap it, beside
+  the groups' names; the legend's **Node labels** row also offers All and Off. Hovering a node names its values as
+  fitted and with your change. Clicking it opens its card,
   which gives the three layers at the time shown, what the measured values are and where as fitted and your change
   come from. It also has a small plot of as fitted (solid), your change (dashed) and the measured means, with their
   SD where a time has two or more replicates. A value at or below the solver's tolerance is never shown as a number:
