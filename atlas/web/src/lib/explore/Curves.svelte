@@ -18,7 +18,7 @@
   import type { MatchSource } from './url'
   import type { SimPool } from './url'
 
-  let { open, ontoggle, entities, entity, onentity, view, onview, cards, empty, t, t0, t1, timeUnit, ptm, onptm, phase, chips = null, drawn = '', cp = false, oncp = () => {}, marks = null, delta = false, cpWhy = null, similar = null }: {
+  let { open, ontoggle, entities, entity, onentity, view, onview, cards, empty, t, t0, t1, timeUnit, ptm, onptm, phase, chips = null, drawn = '', cp = false, oncp = () => {}, marks = null, delta = false, cpWhy = null, similar = null, logUnit = null, logy = false }: {
     open: boolean
     ontoggle: () => void
     entities: ModelEntity[]
@@ -67,6 +67,10 @@
       onbright: (nodes: ReadonlySet<string> | null) => void
       onsources: (sources: MatchSource[]) => void
     } | null
+    /** log x: the unit t₁ (CurveCard.svelte); null: linear */
+    logUnit?: number | null
+    /** log y (CurveCard.svelte) */
+    logy?: boolean
   } = $props()
   /** the cards' similar curves, as SimilarTopK found them; null: off */
   let simFound = $state.raw<SimFound | null>(null)
@@ -207,7 +211,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="cards" role="region" aria-label="Curve cards" tabindex="0" data-scroll-panel bind:clientHeight={areaH}>
       {#each cards as card (card.key)}
-        <CurveCard {card} {t} {t0} {t1} {timeUnit} height={rowH} chip={chips?.(card) ?? null} marks={marksOf(card.key)} similar={similar?.sim ? (simFound?.cards.get(card.key) ?? null) : null} />
+        <CurveCard {card} {t} {t0} {t1} {timeUnit} height={rowH} chip={chips?.(card) ?? null} marks={marksOf(card.key)} similar={similar?.sim ? (simFound?.cards.get(card.key) ?? null) : null} {logUnit} {logy} />
       {:else}
         <p class="empty" role="status">{empty}</p>
       {/each}

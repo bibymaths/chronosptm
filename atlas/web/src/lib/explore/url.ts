@@ -8,6 +8,8 @@
 //   cp      1                          change points shown (F8)
 //   dd      1                          the dose response as change from as fitted (Δ); only with a dose response on
 //   scale   log2                       the page's scale (scale.ts): log2 fold change; fold change is the default, left out
+//   lx      1                          log x: the curves' and the scrubber's time on a log axis, log(1 + (t − t0) / t₁)
+//   ly      1                          log y: the curves' values on a log10 axis (fold change only; a value ≤ 0 is not drawn)
 //   entity  an entity id of the export, or a model id   the entity whose curves are chosen
 //   view    changed | all              the cards: of the nodes your change moved, or of every node (default chosen:
 //                                      the chosen entity's, left out)
@@ -45,6 +47,10 @@ export interface ExploreState {
   dd: boolean
   /** the scale of every curve the page draws (scale.ts) */
   scale: ViewScale
+  /** log x: time on a log axis (the curves and the scrubber) */
+  lx: boolean
+  /** log y: the curves' values on a log axis; only on fold change (log2 fold change is already a log) */
+  ly: boolean
   entity: string | null
   /** whose cards the curves show: the chosen entity's, the nodes your change moved, or every node */
   view: CurveView
@@ -61,7 +67,7 @@ export interface ExploreState {
   x: string | null
 }
 
-export const DEFAULT_STATE: ExploreState = { style: 'cascade', net: 'closed', plots: 'open', knobs: 'open', t: null, cp: false, dd: false, scale: DEFAULT_SCALE, entity: null, view: 'chosen', derived: false, sim: null, zen: false, flow: false, zknobs: 'open', x: null }
+export const DEFAULT_STATE: ExploreState = { style: 'cascade', net: 'closed', plots: 'open', knobs: 'open', t: null, cp: false, dd: false, scale: DEFAULT_SCALE, lx: false, ly: false, entity: null, view: 'chosen', derived: false, sim: null, zen: false, flow: false, zknobs: 'open', x: null }
 export const K_MIN = 1
 export const K_MAX = 20
 export const POOLS: readonly SimPool[] = ['model', 'measured', 'both']
@@ -101,6 +107,12 @@ export function readState(params: Record<string, string>, dropped: string[] = []
   s.cp = flag('cp')
   s.dd = flag('dd')
   s.scale = choose('scale', ['fc', 'log2'] as const, 'fc or log2') ?? s.scale
+  s.lx = flag('lx')
+  s.ly = flag('ly')
+  if (s.ly && s.scale === 'log2') {
+    s.ly = false
+    dropped.push('ly=1 (log2 fold change is already on a log scale)')
+  }
   if (has('entity') && params.entity !== '') s.entity = params.entity
   s.view = choose('view', ['chosen', 'changed', 'all'] as const, 'chosen, changed or all') ?? s.view
   s.derived = flag('derived')
@@ -176,6 +188,8 @@ export function writeState(s: ExploreState): string {
   if (s.cp) q.set('cp', '1')
   if (s.dd) q.set('dd', '1')
   if (s.scale !== DEFAULT_STATE.scale) q.set('scale', s.scale)
+  if (s.lx) q.set('lx', '1')
+  if (s.ly) q.set('ly', '1')
   if (s.sim) q.set('sim', s.sim.pool === DEFAULT_POOL ? String(s.sim.k) : `${s.sim.k}:${s.sim.pool}`)
   if (s.zen) q.set('zen', s.flow ? 'flow' : '1')
   if (s.zknobs !== DEFAULT_STATE.zknobs) q.set('zknobs', s.zknobs)

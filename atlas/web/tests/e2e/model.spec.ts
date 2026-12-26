@@ -1300,16 +1300,38 @@ test.describe('the transport', () => {
     expect(link(page)).toContain('t=1&')
   })
 
-  test('measured-time ticks, linear or log time, the speeds and loop', async ({ page, go }) => {
+  test('log y: the curves on a log10 axis, said on each card; not on log2 fold change, which is already a log', async ({ page, go }) => {
+    await go(`${MODEL}?x=${encodeURIComponent(JSON.stringify([['knockout', 'K10001']]))}`)
+    await answered(page)
+    const logY = page.getByTestId('scale').getByTestId('log-y')
+    await logY.check()
+    await expect.poll(() => link(page)).toContain('ly=1')
+    const card = page.getByTestId('card').first()
+    await expect(card.getByTestId('log-y')).toHaveText(' · log axis')
+    // the y axis's words are the values, never their logs
+    const ticks = await card.locator('svg text.tick:not([data-testid=x-tick])').allTextContents()
+    expect(ticks.length).toBeGreaterThan(1)
+    for (const v of ticks) expect(Number(v.replace('−', '-'))).toBeGreaterThan(0)
+    await page.getByTestId('scale').locator('[data-scale=log2]').click()
+    await expect(logY).toBeDisabled()
+    await expect(logY).not.toBeChecked()
+    await expect.poll(() => link(page)).not.toContain('ly=1')
+    await expect(card.getByTestId('log-y')).toHaveCount(0)
+  })
+
+  test('measured-time ticks, log x (the Scale panel’s, for the scrubber and the curves), the speeds and loop', async ({ page, go }) => {
     await go(`${MODEL}?t=0.5`)
     await answered(page)
     const bar = page.getByTestId('transport')
     await expect(page.getByTestId('measured-tick')).toHaveCount(9)
-    await expect(bar.getByRole('button', { name: 'Linear time' })).toHaveAttribute('aria-pressed', 'true')
+    const logX = page.getByTestId('scale').getByTestId('log-x')
+    await expect(logX).not.toBeChecked()
     const linear = await tickX(page, 1)
-    await bar.getByRole('button', { name: 'Log time' }).click()
-    await expect(bar.getByRole('button', { name: 'Log time' })).toHaveAttribute('aria-pressed', 'true')
+    await logX.check()
+    await expect.poll(() => link(page)).toContain('lx=1')
     expect(await tickX(page, 1)).toBeGreaterThan(linear + 20)
+    // the curves on log time too, said on each card
+    await expect(page.getByTestId('card').first().getByTestId('log-x')).toHaveText(' · log time')
     // the playhead on the same map: at a measured time, on its tick
     const head = (await page.getByTestId('scrub-head').boundingBox())!
     const tick = (await page.getByTestId('measured-tick').nth(1).boundingBox())!

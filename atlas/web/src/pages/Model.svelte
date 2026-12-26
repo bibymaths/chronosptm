@@ -598,6 +598,7 @@
         open={s.plots === 'open'} ontoggle={() => togglePanel('plots')} {entities} entity={chosen.entity} onentity={(entity) => setState({ entity })}
         {view} onview={(v) => setState({ view: v })} {cards} empty={phase === 'opening' ? waiting : emptyCards} {t} {t0} {t1} {timeUnit} ptm={derivedOn} onptm={(on) => setState({ derived: on })} {phase}
         chips={chipOf} drawn={changed ? changedKey : ''} {cp} oncp={(on) => setState({ cp: on })} {marks} {delta} {cpWhy} {similar}
+        logUnit={s.lx ? logUnit : null} logy={s.ly && scale === 'fc'}
       />
     </div>
     {#if s.knobs === 'open'}
@@ -607,7 +608,7 @@
     {/if}
     {@render knobsPanel(s.knobs === 'open', (open) => setState({ knobs: open ? 'open' : 'closed' }), false)}
     <div class="tr">
-      <Transport bind:t {t0} {t1} {timeUnit} measured={measuredTimes} {logUnit} {status} oncommit={commitT} changes={scrubCps} onsources={() => (drawer = 'sources')} />
+      <Transport bind:t {t0} {t1} {timeUnit} measured={measuredTimes} {logUnit} log={s.lx} {status} oncommit={commitT} changes={scrubCps} onsources={() => (drawer = 'sources')} />
     </div>
   </div>
   <ModelCard {atlas} run={data.run} parity={data.parity} {knobs} {phase} why={unavailable} bind:open={() => drawer === 'card', (v) => (v ? (drawer = 'card') : shut('card'))} />
@@ -656,8 +657,12 @@
         <span class="foot-label" id="scale-label">Scale</span>
         <div class="seg" role="group" aria-labelledby="scale-label">
           {#each SCALES as [v, label] (v)}
-            <button type="button" aria-pressed={scale === v} data-scale={v} onclick={() => setState({ scale: v })}>{label}</button>
+            <button type="button" aria-pressed={scale === v} data-scale={v} onclick={() => setState({ scale: v, ly: v === 'log2' ? false : s.ly })}>{label}</button>
           {/each}
+        </div>
+        <div class="logs" role="group" aria-label="Log axes">
+          <label title={logUnit === null ? 'The run has no positive time to scale log time by' : 'Time on a log axis: log(1 + t / t₁), t₁ the first measured time'}><input type="checkbox" data-testid="log-x" checked={s.lx && logUnit !== null} disabled={logUnit === null} onchange={(e) => setState({ lx: e.currentTarget.checked })} /> log x</label>
+          <label title={scale === 'log2' ? 'log2 fold change is already on a log scale' : delta ? 'Not in the Δ view: its lines are changes around 0' : 'Values on a log10 axis; a value ≤ 0 is not drawn'}><input type="checkbox" data-testid="log-y" checked={s.ly && scale === 'fc'} disabled={scale === 'log2'} onchange={(e) => setState({ ly: e.currentTarget.checked })} /> log y</label>
         </div>
       </div>
       {/if}
@@ -692,6 +697,8 @@
   .knobs-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; border-top: 1px solid var(--atlas-border); font-size: var(--pkv-text-sm); }
   .foot-label { color: var(--atlas-ink-2); font-weight: 700; }
   .knobs-foot .seg > button { padding: 4px 9px; white-space: nowrap; }
+  .logs { flex-basis: 100%; display: flex; gap: 14px; padding-left: 2px; }
+  .logs label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--atlas-ink-2); }
   .tr { grid-area: tr; }
   .split { grid-area: split; display: flex; }
 </style>

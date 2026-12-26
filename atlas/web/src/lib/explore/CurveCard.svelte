@@ -19,9 +19,11 @@
   import { fmtDistance, type Distance } from './distance'
   import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels, tickWords } from './dosefan'
   import SimilarLines from './SimilarLines.svelte'
+  import { logLine, logTicks, timeTicks } from './axes'
+  import { timeMap } from './transport'
   import { unseenWords, type CardSimilar } from './topk'
 
-  let { card, t, t0, t1, timeUnit, height, chip = null, marks = null, similar = null }: {
+  let { card, t, t0, t1, timeUnit, height, chip = null, marks = null, similar = null, logUnit = null, logy = false }: {
     card: CardCurves
     t: number
     /** the x axis: the run's time span */
@@ -36,6 +38,10 @@
     marks?: { fitted: readonly Mark[]; changed: readonly Mark[]; measured: readonly Mark[] } | null
     /** the card's similar curves, while Similar: top k is on (topk.ts); null: off */
     similar?: CardSimilar | null
+    /** log x (axes.ts): the unit t₁ of log(1 + (t − t0) / t₁); null: a linear time axis */
+    logUnit?: number | null
+    /** log y (axes.ts): the values on a log10 axis, a value ≤ 0 not drawn; never in the Δ view */
+    logy?: boolean
   } = $props()
 
   /** the plot's box (what the card's title, legend and note leave), in whole pixels: read at once when it is laid out
@@ -102,8 +108,23 @@
 
   /** the Δ view (cards.ts deltaLines): only the dose lines, as change from as fitted, which is the zero line */
   const dview = $derived(card.deltas !== null)
+  /** log y, never in the Δ view (its lines are changes, around 0) */
+  const ly = $derived(logy && !dview)
+  /** the card's curves as drawn: on log y each value as its log10, a value ≤ 0 a gap (axes.ts), and how many those are */
+  const drawn = $derived.by(() => {
+    if (!ly) return { fitted: card.fitted, changed: card.changed, derived: card.derived, doses: card.doses, measured: card.measured as (typeof card.measured[number] & { raw?: number })[], dropped: 0, floor: 0 }
+    const f = logLine(card.fitted, card.atFloor.fitted), c = logLine(card.changed, card.atFloor.changed), d = logLine(card.derived)
+    const doses = card.doses?.map((x) => ({ ...x, line: logLine(x.pts, x.atFloor) })) ?? null
+    const measured = card.measured.filter((m) => m.y > 0).map((m) => ({ ...m, raw: m.y, y: Math.log10(m.y) }))
+    const lines = [f, c, d, ...(doses ?? []).map((x) => x.line)]
+    const dropped = lines.reduce((a, l) => a + l.dropped, 0) + (card.measured.length - measured.length)
+    const floor = lines.reduce((a, l) => a + l.floor, 0)
+    return { fitted: f.pts, changed: c.pts, derived: d.pts, doses: doses?.map(({ line, ...x }) => ({ ...x, pts: line.pts! })) ?? null, measured, dropped, floor }
+  })
+  /** a value as drawn back in its own units (for ticks and words) */
+  const unY = (v: number) => (ly ? 10 ** v : v)
   /** the dose lines drawn: as they are, or in the Δ view as change from as fitted */
-  const lines = $derived(card.deltas ?? card.doses)
+  const lines = $derived(card.deltas ?? drawn.doses)
   /** as fitted in the Δ view: 0 wherever as fitted has a value (a gap where it has none) */
   const zero = $derived(dview ? (card.fitted ?? []).map((p) => ({ t: p.t, y: finite(p.y) ? 0 : null })) : null)
   /** the y axis: measured, as fitted, your change and derived; each dose line unless it would make the span more than
@@ -111,9 +132,9 @@
    *  from the 25 % line (dosefan.ts deltaDomain); where no dose moves the curve beyond the engine's tolerance, the zero
    *  line's own axis while every line fits in it, so solver noise is not blown up, and never a line cut off unsaid */
   /** the similar curves drawn: never in the Δ view */
-  const sims = $derived(dview ? [] : (similar?.lines ?? []))
+  const sims = $derived(dview ? [] : (similar?.lines ?? []).map((l) => (ly ? { ...l, pts: logLine(l.pts).pts! } : l)))
   const fan = $derived.by(() => {
-    const base = dview ? [] : [card.measured, card.fitted, card.changed, card.derived, ...sims.map((l) => l.pts)].flatMap((c) => (c ?? []).map((p) => p.y)).filter(finite)
+    const base = dview ? [] : [drawn.measured, drawn.fitted, drawn.changed, drawn.derived, ...sims.map((l) => l.pts)].flatMap((c) => (c ?? []).map((p) => p.y)).filter(finite)
     const doses = (lines ?? []).map((d) => d.pts.map((p) => p.y))
     const d = dview ? deltaDomain(doses, !!card.deltaStill) : fanDomain(base, doses)
     const any = base.length > 0 || (zero ?? []).some((p) => p.y !== null) || doses.some((ys) => ys.some(finite))
@@ -121,7 +142,7 @@
   })
   /** the dose lines that run off the chart, and where they go, in words */
   const offs = $derived(
-    (lines ?? []).flatMap((d, i) => (fan.off[i] ? [{ pct: d.pct, ...offWords(d.pct, d.pts.map((p) => p.t), d.pts.map((p) => p.y), { lo: fan.lo, hi: fan.hi }, timeUnit) }] : [])),
+    (lines ?? []).flatMap((d, i) => (fan.off[i] ? [{ pct: d.pct, ...offWords(d.pct, d.pts.map((p) => p.t), (ly ? card.doses![i].pts : d.pts).map((p) => p.y), { lo: unY(fan.lo), hi: unY(fan.hi) }, timeUnit) }] : [])),
   )
   // each has its own row of words outside the plot: above it for a line that goes up, below the time axis for one
   // that goes down
@@ -161,7 +182,8 @@
   })
   const MR = $derived(lines ? Math.max(14, 12 + Math.max(0, ...column.map((c) => c.text.length)) * line.ch) : 14)
   const iw = $derived(Math.max(10, width - ML - MR))
-  const x = (v: number) => ML + ((v - t0) / (t1 - t0 || 1)) * iw
+  const tmap = $derived(timeMap(t0, t1, logUnit))
+  const x = (v: number) => (logUnit === null ? ML + ((v - t0) / (t1 - t0 || 1)) * iw : ML + tmap.pos(v) * iw)
   /** each label's leaders: to its line's last point inside the plot, also for a line that ends before the run */
   const leaders = $derived(column.map((c) => c.members.map((e) => leaderOf({ x: x(e.t), y: e.y }, c.y, ML + iw, c.members.length > 1)).filter((l) => l !== null)))
   /** the words of the lines that run off the chart, in their rows outside the plot (clear of the lines, the playhead and
@@ -195,13 +217,14 @@
   /** four to six round values on the y axis */
   const yTicks = $derived.by(() => {
     if (!domain) return []
+    if (ly) return logTicks(domain[0], domain[1])
     const span = domain[1] - domain[0], raw = span / 5, mag = 10 ** Math.floor(Math.log10(raw))
     const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw
     const out: number[] = []
     for (let v = Math.ceil(domain[0] / step) * step; v <= domain[1] + 1e-12; v += step) out.push(+v.toPrecision(12))
     return out
   })
-  const xTicks = $derived([t0, (t0 + t1) / 2, t1])
+  const xTicks = $derived(timeTicks(t0, t1, logUnit, iw))
   const rss = (d: Distance | null) => (d ? fmtDistance(d.rss) : '–')
   const chipTitle = $derived.by(() => {
     if (!chip?.fitted) return ''
@@ -225,7 +248,7 @@
   const ruleMarks = $derived.by(() => {
     if (!cpOn || !domain) return []
     return (['fitted', 'changed'] as const).flatMap((curve) => {
-      const pts = card[curve]
+      const pts = drawn[curve]
       if (!pts) return []
       return marks![curve].filter(inRun).map((m, i) => {
         const p = pts.find((q) => q.t === m.t)
@@ -297,7 +320,7 @@
   const SIM_KIND: Record<string, string> = { model: 'model curves', measured: 'measured curves' }
   /** what of the similar curves cannot be seen apart where they are drawn: those under as fitted, and those that
    *  coincide (in px of the drawing, so of the plot's box) */
-  const simUnseen = $derived(domain && sims.length ? unseenWords(sims, card.fitted, y) : [])
+  const simUnseen = $derived(domain && sims.length ? unseenWords(sims, drawn.fitted, y) : [])
   /** the room those words are set in, while similar curves are drawn: their longest (both, every count as wide as the
    *  number of curves can be, each word in its longer form), laid out unseen under them. The room comes from the
    *  number of curves and the card's width alone, never from the plot's box, so the words follow the box in the same
@@ -311,7 +334,7 @@
   const notes = $derived(
     dview
       ? (card.deltaNotes ?? [])
-      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? [])].filter((n): n is string => !!n),
+      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, ly ? null : card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? []), drawn.floor ? `${drawn.floor} value${drawn.floor === 1 ? '' : 's'} at the solver’s floor not drawn on log y` : null, drawn.dropped ? `${drawn.dropped} value${drawn.dropped === 1 ? '' : 's'} ≤ 0 not drawn on log y` : null].filter((n): n is string => !!n),
   )
   const simWords = $derived(sims.length ? `; similar (computed by the atlas, top k): ${(similar?.kinds ?? []).map((k) => `${sims.filter((l) => l.kind === k).length} ${SIM_KIND[k]}`).join(', ')}` : '')
   const plotLabel = $derived(
@@ -330,7 +353,7 @@
       {#if dview}
         <span class="scale" data-testid="delta-axis">{@render words(card.deltaAxis)}</span>
       {:else}
-        <span class="scale">{@render words(card.scale)}</span>
+        <span class="scale">{@render words(card.scale)}{#if ly}<span data-testid="log-y"> · log axis</span>{/if}{#if logUnit !== null}<span data-testid="log-x"> · log time</span>{/if}</span>
       {/if}
     </div>
     {#if !dview && chip?.fitted}
@@ -370,18 +393,18 @@
       <svg {width} height={plotH} viewBox="0 0 {width} {plotH}" preserveAspectRatio="xMidYMid meet" role="img" aria-label={plotLabel}>
         {#each yTicks as v (v)}
           <line class="grid" x1={ML} x2={ML + iw} y1={y(v)} y2={y(v)} />
-          <text class="tick" x={ML - 6} y={y(v) + 3} text-anchor="end">{tickWords(v)}</text>
+          <text class="tick" x={ML - 6} y={y(v) + 3} text-anchor="end">{tickWords(+unY(v).toPrecision(6))}</text>
         {/each}
         {#each xTicks as v, i (i)}
-          <text class="tick" data-testid="x-tick" x={x(v)} y={MTd + ih + TICK_Y} text-anchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'}>{fmtNum(v)}{i === 2 && timeUnit ? ` ${timeUnit}` : ''}</text>
+          <text class="tick" data-testid="x-tick" x={x(v)} y={MTd + ih + TICK_Y} text-anchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}>{fmtNum(v)}{i === xTicks.length - 1 && timeUnit ? ` ${timeUnit}` : ''}</text>
         {/each}
         <defs><clipPath id={clipId}><rect x={ML} y={MTd} width={iw} height={ih} /></clipPath></defs>
         {#if sims.length}<SimilarLines lines={sims} layer="lines" {path} clip={clipId} onhover={simHover} />{/if}
         {#if dview}
           <path class="fitted" data-testid="zero-line" d={path(zero)} />
         {:else}
-          <path class="derived" d={path(card.derived)} />
-          <path class="fitted" d={path(card.fitted)} />
+          <path class="derived" d={path(drawn.derived)} />
+          <path class="fitted" d={path(drawn.fitted)} />
         {/if}
         {#if lines}
           <g clip-path="url(#{clipId})">
@@ -395,8 +418,8 @@
           <text class="dose-label" bind:this={probe} x="0" y="0" visibility="hidden" aria-hidden="true">100 % ↓ to −20.3 by 240 min</text>
         {/if}
         {#if !dview}
-          <path class="changed" d={path(card.changed)} />
-          {#each card.measured as p, i (i)}<circle class="meas" cx={x(p.t)} cy={y(p.y)} r="3"><title>{card.labels.measured}{sampleWords(p) ? `, ${sampleWords(p)}` : ''}: {fmtNum(p.y)} at {fmtNum(p.t)}{timeUnit ? ` ${timeUnit}` : ''}</title></circle>{/each}
+          <path class="changed" d={path(drawn.changed)} />
+          {#each drawn.measured as p, i (i)}<circle class="meas" cx={x(p.t)} cy={y(p.y)} r="3"><title>{card.labels.measured}{sampleWords(p) ? `, ${sampleWords(p)}` : ''}: {fmtNum(p.raw ?? p.y)} at {fmtNum(p.t)}{timeUnit ? ` ${timeUnit}` : ''}</title></circle>{/each}
         {/if}
         <!-- the marks' words are in the plot's label; the pointer gets them as a tip (the plot is one image to a reader) -->
         {#each ruleMarks as m (m.id)}

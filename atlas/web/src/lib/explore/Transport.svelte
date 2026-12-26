@@ -14,7 +14,7 @@
   import { PANEL } from './panels'
   import { measuredStep, player, SPEEDS, timeMap } from './transport'
 
-  let { t = $bindable(), t0, t1, timeUnit, measured, logUnit, status, oncommit, changes = [], onsources }: {
+  let { t = $bindable(), t0, t1, timeUnit, measured, logUnit, log = false, status, oncommit, changes = [], onsources }: {
     t: number
     t0: number
     t1: number
@@ -23,6 +23,8 @@
     measured: readonly number[]
     /** log time's unit t₁ (transport.ts firstPositive); null: there is no log time */
     logUnit: number | null
+    /** log x (the page's lx, set in the Scale panel): the scrubber on log time too */
+    log?: boolean
     /** the engine's state in words (transport.ts engineStatus) */
     status: string
     oncommit: (t: number) => void
@@ -49,7 +51,6 @@
   let playing = $state(false)
   let loop = $state(false)
   let speed = $state(1)
-  let log = $state(false)
   let frame = 0
   let root: HTMLElement | undefined = $state()
 
@@ -145,10 +146,6 @@
     <select class="speed" aria-label="Speed" title="Speed: at 1× the time course takes 8 s" bind:value={speed}>
       {#each SPEEDS as s (s)}<option value={s}>{s}×</option>{/each}
     </select>
-    <span class="seg" role="group" aria-label="Time axis of the scrubber">
-      <button type="button" aria-pressed={!log || logUnit === null} onclick={() => (log = false)}>Linear time</button>
-      <button type="button" aria-pressed={log && logUnit !== null} disabled={logUnit === null} onclick={() => (log = true)}>Log time</button>
-    </span>
     <div class="end">
       <span class="status" data-testid="engine-status">{status}</span>
       <button type="button" class="ghost sources" aria-haspopup="dialog" data-testid="data-sources-open" onclick={onsources}>Data sources</button>
@@ -208,7 +205,6 @@
   .scrub::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; opacity: 0; }
   .scrub::-moz-range-track { background: transparent; }
   .speed { padding: 4px 2px; }
-  .seg > button { padding: 4px 9px; white-space: nowrap; }
   .end { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
   .status { max-width: 27em; font-size: var(--pkv-text-xs); line-height: 1.3; color: var(--atlas-ink-2); }
   .sources { white-space: nowrap; }

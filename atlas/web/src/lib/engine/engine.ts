@@ -24,6 +24,8 @@ export const ENGINE = 'sbmlsim-core 0.106.0'
 export const ENGINE_LABEL = 'simulated by the atlas (sbmlsim-core 0.106.0)'
 /** The points of a run's output grid from 0 to t_end, to which its measured times are added. */
 export const GRID_POINTS = 241
+/** The points of the output grid evenly spaced on log time (grid). */
+export const LOG_POINTS = 60
 /** The results kept per run. */
 const CACHED = 32
 /** The runs kept prepared in the pool (a pool holds at most 32 prepared requests). */
@@ -191,12 +193,19 @@ async function open(atlas: Atlas, runId: string): Promise<ModelHandle | Unavaila
   return h
 }
 
-/** GRID_POINTS from 0 to t_end and every measured time, ascending; a grid point this close to a measured time gives
- *  way to it. */
+/** GRID_POINTS from 0 to t_end, LOG_POINTS evenly spaced on log time (log(1 + t / t₁), t₁ the first positive measured
+ *  time, as the page's log x: transport.ts timeMap), and every measured time, ascending; a grid point this close to a
+ *  measured time gives way to it. The log points give log x its early times: on the uniform grid alone the first
+ *  measured interval is one straight segment there. Output times only: the solver's steps are its own. */
 function grid(end: number, measured: number[]): number[] {
   const at = measured.filter((t) => t >= 0 && t <= end)
-  const uniform = Array.from({ length: GRID_POINTS }, (_, i) => (end * i) / (GRID_POINTS - 1)).filter((t) => !at.some((m) => Math.abs(m - t) <= 1e-9 * end))
-  return [...new Set([...uniform, ...at])].sort((a, b) => a - b)
+  const uniform = Array.from({ length: GRID_POINTS }, (_, i) => (end * i) / (GRID_POINTS - 1))
+  const unit = at.find((t) => t > 0) ?? end / (GRID_POINTS - 1)
+  const span = Math.log1p(end / unit)
+  const logs = end > 0 ? Array.from({ length: LOG_POINTS - 1 }, (_, i) => +(unit * Math.expm1((span * (i + 1)) / LOG_POINTS)).toPrecision(12)) : []
+  const near = (t: number, of: number[]) => of.some((m) => Math.abs(m - t) <= 1e-9 * end)
+  const kept = [...uniform, ...logs.filter((t) => t < end && !near(t, uniform))].filter((t) => !near(t, at))
+  return [...new Set([...kept, ...at])].sort((a, b) => a - b)
 }
 
 function planOf(r: Run, settings?: Settings): Promise<PreparedPoolSimulation> {

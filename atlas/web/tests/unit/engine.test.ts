@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { IntegrityError, Snapshot } from '../../src/lib/data/snapshot'
 import { Atlas } from '../../src/lib/data/atlas'
-import { closeEngine, ENGINE_LABEL, enginePool, GRID_POINTS, openModel, simulate, simulateWith, useHost } from '../../src/lib/engine/engine'
+import { closeEngine, ENGINE_LABEL, enginePool, GRID_POINTS, LOG_POINTS, openModel, simulate, simulateWith, useHost } from '../../src/lib/engine/engine'
 import type { ModelHandle, Parity, SimFailure, SimResult, Unavailable } from '../../src/lib/engine/types'
 import type { RunEntry } from '../../src/lib/data/types'
 import type { Scenario } from '../../src/lib/explore/scenario'
@@ -82,6 +82,10 @@ describe.skipIf(!haveSnapshot)('the engine: a run’s fitted model simulated in 
     expect(times.length).toBeGreaterThanOrEqual(GRID_POINTS)
     for (let i = 1; i < times.length; i++) expect(times[i]).toBeGreaterThan(times[i - 1])
     for (const t of h.knobs.measured_times) expect(times).toContain(t)
+    // and log time's points: early times for log x, before the first measured time (t₁)
+    const first = h.knobs.measured_times.find((t) => t > 0)!
+    expect(times.filter((t) => t > 0 && t < first).length).toBeGreaterThanOrEqual(Math.floor(LOG_POINTS * Math.log(2) / Math.log1p(h.knobs.t_end! / first)))
+    expect(times.length).toBeLessThanOrEqual(GRID_POINTS + LOG_POINTS + h.knobs.measured_times.length)
     expect([...r.series.keys()]).toEqual(h.knobs.species.map((s) => s.sbml_id))
     for (const x of r.series.values()) expect(x.length).toBe(times.length)
 

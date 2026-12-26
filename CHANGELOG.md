@@ -57,6 +57,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- Docs → Atlas rendered only after a reload: the docs page "The atlas" sat at `/atlas/`, where the app is deployed, so the
+  docs' instant navigation swapped the app into a docs page. It moved to `atlas/guide/`; the Atlas tab now opens the app.
 - The atlas on a server without COOP/COEP (GitHub Pages): Chromium's first visit stayed unisolated, in limited mode,
   until a manual reload. The page reloaded as the service worker's install began, before the worker could answer
   it; it now reloads once the worker controls the page, at most once per tab session. A browser test covers the first

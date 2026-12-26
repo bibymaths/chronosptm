@@ -23,11 +23,11 @@ describe('the page state in the URL', () => {
   })
 
   it('every field round-trips', () => {
-    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', view: 'changed', derived: true, sim: { k: 7, pool: 'measured' }, zen: true, flow: true, zknobs: 'closed', x: '[["dose",["knockout","K10001"]]]' }
+    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', lx: true, ly: false, entity: 'P10001-S-5-phospho', view: 'changed', derived: true, sim: { k: 7, pool: 'measured' }, zen: true, flow: true, zknobs: 'closed', x: '[["dose",["knockout","K10001"]]]' }
     const q = writeState(s)
     expect(readState(Object.fromEntries(new URLSearchParams(q)))).toEqual(s)
     // a fixed order, so one view is one link
-    expect(q.split('&').map((kv) => kv.split('=')[0])).toEqual(['entity', 'view', 'derived', 'style', 'net', 'plots', 'knobs', 't', 'cp', 'dd', 'scale', 'sim', 'zen', 'zknobs', 'x'])
+    expect(q.split('&').map((kv) => kv.split('=')[0])).toEqual(['entity', 'view', 'derived', 'style', 'net', 'plots', 'knobs', 't', 'cp', 'dd', 'scale', 'lx', 'sim', 'zen', 'zknobs', 'x'])
   })
 
   it('zen=flow is Zen in Flow, zen=1 stays Orbit, and Flow is not written once Zen is left', () => {
@@ -97,6 +97,14 @@ describe('the page state in the URL', () => {
     // All stays: it is of every node, not of your change
     expect(leaveChange({ ...s, view: 'all' })).toEqual({ ...s, x: null, dd: false, view: 'all' })
     expect(writeState(leaveChange(s))).toBe('entity=P1&cp=1')
+  })
+
+  it('log x and log y are in the link; log y is dropped on log2 fold change, which is already a log', () => {
+    expect(writeState({ ...DEFAULT_STATE, lx: true, ly: true })).toBe('lx=1&ly=1')
+    expect(readState({ lx: '1', ly: '1' })).toEqual({ ...DEFAULT_STATE, lx: true, ly: true })
+    const dropped: string[] = []
+    expect(readState({ ly: '1', scale: 'log2' }, dropped)).toEqual({ ...DEFAULT_STATE, scale: 'log2' })
+    expect(dropped).toEqual(['ly=1 (log2 fold change is already on a log scale)'])
   })
 
   it('scale=log2 round-trips and fold change is left out of the link', () => {
