@@ -1,3 +1,4 @@
+import { Atlas } from '../../src/lib/data/atlas'
 // The words of the Data sources drawer (src/lib/data/sources.ts), in node: a source's versions each under its own
 // name (an API version is never shown as the version of the package), the licence record without ".;", and a
 // citation that could not be read said as such, never as "no citation was given". INVENTED names and values.
@@ -33,6 +34,11 @@ describe('a source of the snapshot', () => {
 })
 
 describe('a licence record', () => {
+  it('the one-line record of the exports has no ".;" either', () => {
+    const at = new Atlas({ atlas: { licences: [{ scope: 'run', key: 'r1', license: 'CC-BY-4.0', attribution: 'Invented data; no source article.', doi: '10.0000/x' }, { scope: 'run', key: 'r2', license: 'CC0', attribution: 'No DOI here.', doi: null }] } } as never)
+    expect(at.licenceLine('run', 'r1')).toBe('run r1: licence CC-BY-4.0; attribution: Invented data; no source article; DOI 10.0000/x')
+    expect(at.licenceLine('run', 'r2')).toBe('run r2: licence CC0; attribution: No DOI here.')
+  })
   it('its licence and attribution as stated, with no ".;" after an attribution that ends a sentence', () => {
     const w = licenceWords({ scope: 'run', key: 'r1', license: 'CC-BY-4.0', attribution: 'Invented data; no source article.', doi: '10.0000/x' })
     expect(w).toBe('licence CC-BY-4.0 · attribution: Invented data; no source article.')

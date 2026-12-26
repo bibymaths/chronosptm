@@ -105,7 +105,9 @@ export class Atlas {
   /** "<scope> <key>: <licence>" for every licence record of a scope (networks, runs, gallery pages). */
   licenceLine(scope: string, key: string): string {
     const l = this.licence(scope, key)
-    return `${scope} ${key}: licence ${l?.license ?? 'not stated'}${l?.attribution ? `; attribution: ${l.attribution}` : ''}${l?.doi ? `; DOI ${l.doi}` : ''}`
+    // an attribution that ends a sentence gives up its full stop where "; DOI" follows, never ".;"
+    const who = l?.doi ? l.attribution?.replace(/\.\s*$/, '') : l?.attribution
+    return `${scope} ${key}: licence ${l?.license ?? 'not stated'}${who ? `; attribution: ${who}` : ''}${l?.doi ? `; DOI ${l.doi}` : ''}`
   }
 
   /** The provenance of a plot: the files its values come from (with their sha256 from atlas.json), studies, licences. */

@@ -11,6 +11,7 @@
   import { site } from '../lib/state.svelte'
   import { app } from '../vendor/pkv/lib/ui/state.svelte'
   import DataSources from '../lib/ui/DataSources.svelte'
+  import { licenceWords, SEP } from '../lib/data/sources'
 
   let { atlas }: { atlas: Atlas } = $props()
   const a = $derived(atlas.json)
@@ -317,7 +318,7 @@
       <ul class="records">
         {#each otherRecords as r (`${r.scope} ${r.key}`)}
           <li data-testid="licence-record">
-            <b>{r.scope} {r.key}</b>: licence {r.license ?? 'not stated'}{r.attribution ? `; attribution: ${r.attribution}` : ''}{#if r.doi}; <a href="https://doi.org/{r.doi}" rel="noopener noreferrer" target="_blank">doi:{r.doi}</a>{/if}
+            <b>{r.scope} {r.key}</b>: {licenceWords(r)}{#if r.doi}{SEP}<a href="https://doi.org/{r.doi}" rel="noopener noreferrer" target="_blank">doi:{r.doi}</a>{/if}
           </li>
         {/each}
       </ul>
