@@ -5,8 +5,12 @@
 // sha256 and read back without hashing them again. Nothing else hashes them: not the service worker, not the Parquet
 // worker.
 //
+// Trust boundary (docs/atlas/GAPS.md): bytes from the network are hashed once before they are shown or stored; the
+// browser's own store is trusted at rest (not re-hashed on read); Data sources labels such reads "from this browser's
+// store, verified when downloaded".
+//
 // Range reads: atlas.json has one sha256 per whole file, and a byte range of a file cannot be checked against it, so
-// every file is read whole and checked before use (GAPS-web.md). Parquet lookups then read only the row groups whose
+// every file is read whole and checked before use (docs/atlas/GAPS.md). Parquet lookups then read only the row groups whose
 // column statistics can hold the value asked for (parquet.ts).
 import { sha256Hex } from './sha256'
 import { ShaCache } from './opfs'

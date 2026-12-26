@@ -4,6 +4,10 @@ The contract between the stages of the atlas. `python -m atlas.build gather` wri
 precompute` adds `similarity/` and the runs' change points to it; the site (`atlas/web`) reads it from `data/` next to its `index.html`. Every file
 of a snapshot is listed in `atlas.json` with its size and sha256; a reader refuses a file whose sha256 differs.
 
+**Change note, 2026-12-26.** The KinOpt and TFOpt companions are no longer gathered: `runs/kinopt_contributions.parquet`,
+`runs/tfopt_weights.parquet`, `runs/tfopt_contributions.parquet` and the `companions` field of `runs.json` are gone.
+The format id stays `chronosptm-atlas/1`.
+
 Rules that hold for every file:
 
 - **Three kinds of values, never mixed.** `measured` (ChronosPTM's stored values, every replicate), `derived` (ptmcurve's
@@ -71,6 +75,7 @@ registered, and the same for every section.
   "snapshot": "atlas-2026-12-25",
   "invented": false,
   "sources": {"<name>": {"version": "…", "commit": "…", "sha256": "…", "what": "…"}},
+  "viewers": {"phoskintime_vis": {"version": "…", "commit": "…", "repository": "…", "demo": "https://…"}},
   "sections": {"export": {"studies": 3, "entities": 120, "measurements": 4000, "note": null},
                "derived": {…}, "network": {…}, "runs": {…}, "forge": {…}},
   "joins": [{"section": "runs", "item": "<id>", "reason": "…"}],
@@ -89,7 +94,8 @@ public item that did not join, by name, with its reason; nothing that fails to j
 counts what a licence keeps out, without its name: a study, run, network or release that may not be published is not
 named anywhere in a snapshot. `snapshot` is the release name. `invented` is `true` only when the gather configuration
 says every input is invented (`invented = true`, as `atlas/tests/invented.py` writes): the site then says so on every
-page and in every export, and the release's notes, CITATION.cff and zenodo.json say so first.
+page and in every export, and the release's notes, CITATION.cff and zenodo.json say so first. `viewers` is the
+`[viewers]` table of `atlas/sources.toml`, which holds `phoskintime_vis` only: the Model card links its `demo` page.
 
 ## derived/sources.json
 
@@ -103,8 +109,8 @@ page and in every export, and the release's notes, CITATION.cff and zenodo.json 
 ```
 
 `posterior` holds, per series, the inputs of ptmcurve's wasm `posterior` exactly as ptmcurve's own figure page passes
-them (warped times `u`, values `y`, known variances `v`, unit labels `b`, `e`, all -1 for none), so the site can
-recompute the curve for another length scale. It is present only for sources that carry it.
+them (warped times `u`, values `y`, known variances `v`, unit labels `b`, `e`, all -1 for none). The site does not
+recompute curves: it draws `curves.parquet`. It is present only for sources that carry it.
 
 ## network/sources.json
 
@@ -396,7 +402,8 @@ scheduler job are not copied; a home folder in a command or path becomes `~`.
 `{"entries": [[kind, id, label, terms]]}` where kind is one of `site protein study run kinase tf doi`, id the
 page key (`site/<entity_id>`, `protein/<accession>`, `study/<study_key>`, `run/<run_id>`, `kinase/<node id>`,
 `tf/<node id>`, `source/<derived source key>` for a ptmcurve gallery page), label the text shown and terms a space-separated string of everything that finds it (gene, accession,
-canonical id, DOI, study name).
+canonical id, DOI, study name). The site has no page per key: a `site`, `protein`, `kinase` or `tf` entry opens the
+Explorer of a model that fits it, and a `source` entry is not a search result.
 
 ## similarity/
 
