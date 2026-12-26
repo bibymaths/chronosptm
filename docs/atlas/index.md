@@ -175,11 +175,11 @@ view is **Orbit**: the groups drift, and sparks run along the links.
   layout in a worker. The viewer's toolbar finds a node, switches Orbit and Flow, zooms, rotates, resets the view,
   shows the legend and goes full screen.
 - **Three layers per node**, as the legend says: "ring: as fitted · fill: your change · dashed: measured".
-  - thin solid ring: **as fitted**, simulated by the atlas, or the run's stored trajectories where the model cannot
-    run here;
-  - fill: **your change**, simulated by the atlas; it is the same as the ring when nothing is changed;
-  - dashed ring: **measured**, the mean of the replicates at each measured time (computed by the atlas), joined by a
-    straight line between samples and drawn only between the first and the last measurement.
+    - thin solid ring: **as fitted**, simulated by the atlas, or the run's stored trajectories where the model cannot
+      run here;
+    - fill: **your change**, simulated by the atlas; it is the same as the ring when nothing is changed;
+    - dashed ring: **measured**, the mean of the replicates at each measured time (computed by the atlas), joined by
+      a straight line between samples and drawn only between the first and the last measurement.
 - **Scale.** Each node is drawn against its own as-fitted peak (its largest value as fitted): all three layers are
   divided by it, so the ring never goes past the peak. A fill above the fit grows past its ring, up to 1.5× the
   peak, and no further. The radius follows that ratio in a straight line, on livegraph's own node scale. It does not
