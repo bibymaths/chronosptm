@@ -266,6 +266,9 @@ test('the third-party licences are served, and linked from every page footer', a
   const text = await res.text()
   for (const s of ['1. The chronosptm atlas site', 'phoskintime-vis v0.6.0', 'alignwave v0.1.0', 'ptmcurve v0.6.0', 'Copyright (c) 2021 Guido Zuidhof', 'SIL OPEN FONT LICENSE Version 1.1', '4. npm packages bundled into the site', 'svelte@5.59.2', 'svelteplot@0.14.2', 'hyparquet@1.33.2', 'fzstd@0.1.1', '# Copied and adapted files', 'see Data sources on Home']) expect(text, s).toContain(s)
   expect(text).not.toContain('About page')
+  // the change-point code atlas-core adapts from PhosKinTime's cpdust, with its whole BSD-3-Clause notice
+  expect(text).toContain('adapted from PhosKinTime v0.8.0, rust/cpdust/src/lib.rs')
+  expect(text).toContain(readFileSync('../LICENSES/phoskintime.txt', 'utf8').replace(/[ \t]+$/gm, '').replace(/\s+$/, ''))
   await go(ROUTES.study)
   await expect(link()).toHaveAttribute('href', './THIRD_PARTY-LICENSES.txt')
 })

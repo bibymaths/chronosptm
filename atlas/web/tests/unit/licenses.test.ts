@@ -62,6 +62,11 @@ describe('licences of the built site', () => {
     expect(notes).toBeGreaterThan(0)
     expect(text.slice(notes, text.indexOf('\n7. COPIED.md\n', notes))).toContain('see Data sources on Home')
     expect(text).not.toContain('About page')
+    // atlas-core's wasm ships code adapted from PhosKinTime's cpdust: its BSD-3-Clause notice, under atlas-core
+    const part5 = text.slice(text.indexOf('\n5. WebAssembly modules'), notes)
+    const phoskintime = readFileSync(resolve(web, '../LICENSES/phoskintime.txt'), 'utf8').replace(/[ \t]+$/gm, '').replace(/\s+$/, '')
+    expect(part5).toContain('adapted from PhosKinTime v0.8.0, rust/cpdust/src/lib.rs')
+    expect(part5).toContain(phoskintime)
     for (const s of ['SIL OPEN FONT LICENSE Version 1.1', 'Copyright (c) 2021 Guido Zuidhof', '7. COPIED.md', '# Copied and adapted files', 'phoskintime-vis v0.6.0', 'alignwave v0.1.0', 'ptmcurve v0.6.0', 'sbmlsim-core 0.106.0 (https://github.com/matthiaskoenig/sbmlsim-core), MIT', 'Copyright (c) 2026 Matthias König', 'Lawrence Livermore National Security', 'AMD (SuiteSparse)']) expect(text).toContain(s)
   })
 })

@@ -6,7 +6,8 @@
 //   - PKV Sans (Noto Sans and Noto Sans Math, subset and renamed by phoskintime-vis): SIL Open Font License 1.1;
 //   - every npm package rollup bundled into dist/ (main build and workers), with name, version, licence and the
 //     licence files of its package in node_modules;
-//   - the WebAssembly modules in dist/wasm/: atlas-core, ptmcurve (and the Rust crates it compiles in);
+//   - the WebAssembly modules in dist/wasm/: atlas-core, with the code it adapts (libm's log, ptmcurve's alloc and
+//     free exports, PhosKinTime's cpdust);
 //   - sbmlsim-core, which compiles each run's model (runs/<run_id>/engine/model.wasm) and simulates it, with its
 //     runtime's third-party notices (SUNDIALS, AMD and the rest of its runtime/THIRD_PARTY.md);
 //   - COPIED.md itself.
@@ -204,6 +205,8 @@ export function render(packages: BundledPackage[], web: string, version: string)
   part5 += `libm's LICENSE.txt (atlas/LICENSES/libm.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/libm.txt'))}\n\n`
   part5 += 'Its alloc and free exports (src/wasm_abi.rs) are adapted from ptmcurve v0.6.0, ptmcurve-wasm/src/lib.rs, under\n'
   part5 += `ptmcurve's licence (atlas/LICENSES/ptmcurve.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/ptmcurve.txt'))}\n\n`
+  part5 += 'Its change-point detector (src/changepoint/) is adapted from PhosKinTime v0.8.0, rust/cpdust/src/lib.rs (the crate\n'
+  part5 += `cpdust), under PhosKinTime's licence (atlas/LICENSES/phoskintime.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/phoskintime.txt'))}\n\n`
   part5 += sbmlsimCore(web)
   out += section('5. WebAssembly modules (dist/wasm/, and the compiled models of the snapshot)', part5)
   out += section('6. Notes', 'The snapshot data (dist/data/) carries its own licences: see Data sources on Home and each study and run.')
