@@ -76,6 +76,7 @@
   let active = $state(0)
   let search: HTMLInputElement | undefined = $state()
   let picker: HTMLElement | undefined = $state()
+  let pickerButton: HTMLButtonElement | undefined = $state()
   const found = $derived(searchEntities(entities, query))
   const KIND_OF: Record<string, string> = { kinase: 'kinase activity', tf: 'TF activity', site: 'site', mrna: 'mRNA', protein: 'protein' }
   const summary = (e: ModelEntity) => {
@@ -89,15 +90,20 @@
     active = 0
     if (picking) queueMicrotask(() => search?.focus())
   }
-  function choose(e: ModelEntity) {
+  /** the list closed, the focus back on Entity ▾ (never left on the page, where Space would play) */
+  function close() {
     picking = false
+    pickerButton?.focus()
+  }
+  function choose(e: ModelEntity) {
+    close()
     onentity(e.key)
   }
   function keys(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') active = Math.min(active + 1, found.length - 1)
     else if (e.key === 'ArrowUp') active = Math.max(active - 1, 0)
     else if (e.key === 'Enter' && found[active]) choose(found[active])
-    else if (e.key === 'Escape') picking = false
+    else if (e.key === 'Escape') close()
     else return
     e.preventDefault()
   }
@@ -145,20 +151,24 @@
         <span class="muted">{entity.kind}{entity.tf ? ' (and a TF)' : ''} · {entity.accession ? `accession ${entity.accession}` : 'no accession in the export'} · {summary(entity)}</span>
       {/if}
       <span class="pick" bind:this={picker}>
-        <button type="button" class="tonal" aria-haspopup="listbox" aria-expanded={picking} data-testid="entity-picker" onclick={openPicker}>Entity ▾</button>
+        <button type="button" class="tonal picker" bind:this={pickerButton} aria-haspopup="listbox" aria-expanded={picking} data-testid="entity-picker" onclick={openPicker}>Entity ▾</button>
         {#if picking}
+          <!-- a combobox: the input controls the listbox of the model's entities, expanded while it has an option -->
           <div class="popover">
-            <input bind:this={search} bind:value={query} type="search" placeholder="Name, id or accession" aria-label="Find an entity of the model" aria-controls="entity-list" aria-activedescendant={found[active] ? `entity-opt-${active}` : undefined} data-testid="entity-search" onkeydown={keys} oninput={() => (active = 0)} />
-            {#if found.length}
-              <ul role="listbox" id="entity-list" aria-label="Entities of the model" data-scroll-panel>
-                {#each found as e, i (e.key)}
-                  <li role="option" id="entity-opt-{i}" tabindex="-1" aria-selected={e.key === entity?.key} class:active={i === active} onclick={() => choose(e)} onkeydown={(ev) => ev.key === 'Enter' && choose(e)}>
-                    <b>{e.name}</b> <span class="muted">{e.kind} · {e.accession ?? e.id} · {summary(e)}</span>
-                  </li>
-                {/each}
-              </ul>
-            {:else}
-              <p class="muted none" id="entity-list">No entity of the model matches.</p>
+            <input
+              bind:this={search} bind:value={query} type="search" role="combobox" placeholder="Name, id or accession" aria-label="Find an entity of the model"
+              aria-autocomplete="list" aria-expanded={found.length > 0} aria-controls="entity-list" aria-activedescendant={found[active] ? `entity-opt-${active}` : undefined}
+              aria-describedby={found.length ? undefined : 'entity-none'} data-testid="entity-search" onkeydown={keys} oninput={() => (active = 0)}
+            />
+            <ul role="listbox" id="entity-list" aria-label="Entities of the model" hidden={!found.length} data-scroll-panel>
+              {#each found as e, i (e.key)}
+                <li role="option" id="entity-opt-{i}" tabindex="-1" aria-selected={e.key === entity?.key} class:active={i === active} onclick={() => choose(e)} onkeydown={(ev) => ev.key === 'Enter' && choose(e)}>
+                  <b>{e.name}</b> <span class="muted">{e.kind} · {e.accession ?? e.id} · {summary(e)}</span>
+                </li>
+              {/each}
+            </ul>
+            {#if !found.length}
+              <p class="muted none" id="entity-none" data-testid="entity-none">No entity of the model matches.</p>
             {/if}
           </div>
         {/if}
@@ -215,11 +225,14 @@
   .strip > .muted { font-size: var(--pkv-text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .pick { position: relative; }
   .tonal { padding: 4px 10px; }
+  .picker { white-space: nowrap; }
   .popover { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; width: 360px; background: var(--atlas-surface); border: 1px solid var(--atlas-border-strong); border-radius: 10px; box-shadow: var(--pkv-shadow-pop); padding: 6px; }
   .popover input { width: 100%; box-sizing: border-box; }
   .popover ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 280px; overflow-y: auto; }
   .popover li { padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: var(--pkv-text-sm); }
   .popover li.active, .popover li:hover { background: var(--atlas-accent-soft); }
+  /* on the soft fill the third ink falls under 4.5:1 in Slate: the second */
+  .popover li.active .muted, .popover li:hover .muted { color: var(--atlas-ink-2); }
   .popover .none { margin: 6px 8px; font-size: var(--pkv-text-sm); }
   .views { margin-left: auto; }
   /* it wraps where the panel is narrow (no switch or word is cut) */

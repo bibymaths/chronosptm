@@ -213,6 +213,42 @@ test.describe('the Explorer', () => {
     expect(await width()).toBe(330)
   })
 
+  test('the entity picker is a combobox; Escape and Enter give the focus back to Entity ▾', async ({ page, go }) => {
+    await go(MODEL)
+    await answered(page)
+    const button = page.getByTestId('entity-picker')
+    const play = page.getByTestId('play')
+    await expect(button).toHaveCSS('white-space', 'nowrap')
+    await button.click()
+    const input = page.getByTestId('entity-search')
+    await expect(input).toBeFocused()
+    await expect(input).toHaveAttribute('role', 'combobox')
+    await expect(input).toHaveAttribute('aria-expanded', 'true')
+    await expect(input).toHaveAttribute('aria-controls', 'entity-list')
+    await expect(page.locator('#entity-list')).toHaveAttribute('role', 'listbox')
+    expect(await page.locator('#entity-list > *').evaluateAll((els) => els.map((e) => e.getAttribute('role')))).toEqual(expect.arrayContaining(['option']))
+    expect(await page.locator('#entity-list > *').evaluateAll((els) => els.every((e) => e.getAttribute('role') === 'option'))).toBe(true)
+    // no match: the list is collapsed and the input says why
+    await input.fill('no such entity')
+    await expect(input).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByTestId('entity-none')).toHaveText('No entity of the model matches.')
+    // Escape: the list closes and the focus is on Entity ▾ again, where Space is the button's own, not play's
+    await page.keyboard.press('Escape')
+    await expect(input).toHaveCount(0)
+    await expect(button).toBeFocused()
+    await expect(play).toHaveAttribute('aria-label', 'Play')
+    await page.keyboard.press('Space')
+    await expect(input).toBeFocused()
+    await expect(play).toHaveAttribute('aria-label', 'Play')
+    // Enter chooses the active option and gives the focus back too
+    await input.fill('K10001')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('entity-name')).toHaveText('K10001')
+    await expect(button).toBeFocused()
+    await expect(input).toHaveCount(0)
+    await expect(play).toHaveAttribute('aria-label', 'Play')
+  })
+
   test('the entity picker changes the cards and writes entity to the URL', async ({ page, go }) => {
     await go(MODEL)
     await expect(page.getByTestId('entity-strip')).toContainText('gene')
@@ -1839,6 +1875,22 @@ test.describe('similar curves, top k', () => {
   })
 
   // as the axe tests of atlas.spec.ts: locator waits only before axe (Firefox crashes in its evaluate after an `expect`)
+  for (const scheme of ['light', 'dark'] as const)
+    test(`the entity picker open, with options and with none, passes axe (${scheme})`, async ({ page }, info) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}`)
+      await settledWithoutExpect(page)
+      await page.locator(`html[data-theme=${scheme}]`).waitFor()
+      await page.getByTestId('entity-picker').click()
+      await page.getByTestId('entity-search').waitFor()
+      const axe = async () => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)
+      const withOptions = await axe()
+      await page.getByTestId('entity-search').fill('no such entity')
+      await page.getByTestId('entity-none').waitFor()
+      const withNone = await axe()
+      expect({ withOptions, withNone }).toEqual({ withOptions: [], withNone: [] })
+    })
+
   for (const scheme of ['light', 'dark'] as const)
     test(`top 5 of both kinds with the band open passes axe (${scheme})`, async ({ page }, info) => {
       await page.emulateMedia({ colorScheme: scheme })
