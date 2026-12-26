@@ -468,21 +468,25 @@ export function brightNodes(cardKeys: readonly string[], matches: readonly Match
 }
 
 // ------------------------------------------------------------------ whose curves are drawn
-/** The sources of the matches, each once: a measured curve's study, a model curve's run; studies first, by key. */
+/** The sources of the matches, each once: a measured curve's study, a model curve's run; studies first, by key. Each
+ *  with the files its values come from: index.json, the row files its curves are in and, where a match was answered
+ *  from the precomputed index, topk.i32 (which curves) and topk.f32 (their distances). */
 export function matchSources(matches: readonly Match[], data: SimilarityData): MatchSource[] {
   const rows = data.index.files.map((f) => f.path).filter((p) => /rows-\d+\.f32$/.test(p)).sort()
-  const of = new Map<string, { scope: MatchSource['scope']; key: string; files: Set<string> }>()
+  const of = new Map<string, { scope: MatchSource['scope']; key: string; files: Set<string>; index: boolean }>()
   for (const m of matches) {
     const scope = m.kind === 'model' ? 'run' : 'study', key = m.kind === 'model' ? m.run_id : m.study
     if (key === null) continue
     const id = `${scope} ${key}`
-    if (!of.has(id)) of.set(id, { scope, key, files: new Set() })
-    of.get(id)!.files.add(rows[Math.floor(m.row / data.index.rows_per_file)])
+    if (!of.has(id)) of.set(id, { scope, key, files: new Set(), index: false })
+    const s = of.get(id)!
+    s.files.add(rows[Math.floor(m.row / data.index.rows_per_file)])
+    if (m.via === 'index') s.index = true
   }
   const by = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
   return [...of.values()]
     .sort((a, b) => by(b.scope, a.scope) || by(a.key, b.key))
-    .map((s) => ({ scope: s.scope, key: s.key, files: ['similarity/index.json', ...[...s.files].sort()] }))
+    .map((s) => ({ scope: s.scope, key: s.key, files: ['similarity/index.json', ...[...s.files].sort(), ...(s.index ? ['similarity/topk.i32', 'similarity/topk.f32'] : [])] }))
 }
 
 // ------------------------------------------------------------------ what the curves panel draws

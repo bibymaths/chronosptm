@@ -406,7 +406,9 @@ test('the similar curves a page draws have their sources’ licence records in i
   const second = records.filter({ hasText: `study ${SECOND}:` })
   await expect(second).toHaveCount(1)
   await expect(second).toContainText(`licence ${licence.license}`)
-  for (const path of ['similarity/index.json', 'similarity/rows-0000.f32']) await expect(second).toContainText(`${path} · sha256 ${listed.find((f) => f.path === path)!.sha256}`)
+  // as fitted, measured: answered from the precomputed index, so its neighbour lists (topk.i32) and distances (topk.f32) too
+  for (const path of ['similarity/index.json', 'similarity/rows-0000.f32', 'similarity/topk.i32', 'similarity/topk.f32'])
+    await expect(second).toContainText(`${path} · sha256 ${listed.find((f) => f.path === path)!.sha256}`)
   // the page's own study first, each study once
   await expect(records.first()).toContainText(`study ${STUDY}:`)
   await expect(records.filter({ hasText: `study ${STUDY}:` })).toHaveCount(1)

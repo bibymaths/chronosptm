@@ -416,4 +416,12 @@ describe('the sources of the curves drawn (for Data sources)', () => {
     ])
     expect(matchSources([], data)).toEqual([])
   })
+  it('a match answered from the precomputed index names topk.i32 (who) and topk.f32 (its distance); a live one does not', () => {
+    const got = matchSources([m({ study: 'S1', row: 0, via: 'index' }), m({ kind: 'model', run_id: 'run-a', row: 5, via: 'live' }), m({ kind: 'model', run_id: 'run-a', row: 1, via: 'index' }), m({ kind: 'model', run_id: 'run-b', row: 2, via: 'live' })], data)
+    expect(got).toEqual([
+      { scope: 'study', key: 'S1', files: ['similarity/index.json', 'similarity/rows-0000.f32', 'similarity/topk.i32', 'similarity/topk.f32'] },
+      { scope: 'run', key: 'run-a', files: ['similarity/index.json', 'similarity/rows-0000.f32', 'similarity/rows-0001.f32', 'similarity/topk.i32', 'similarity/topk.f32'] },
+      { scope: 'run', key: 'run-b', files: ['similarity/index.json', 'similarity/rows-0000.f32'] },
+    ])
+  })
 })
