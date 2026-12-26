@@ -284,8 +284,8 @@ and nothing that phoskintime-vis, kinopt-vis or tfopt-vis already show.
     change them, and the card says so. A card with no measured curve says why.
   - *both*: the k nearest of each, up to 2k lines, never ranked against each other (their value types differ); each
     match's hover names its kind and units, and the two kinds are drawn with different dashes as well as named.
-- Fewer than k comparable curves: the card draws what there is and says "n of k: only n curves share this value
-  type". Derived (ptmcurve) curves are not a pool here.
+- Fewer than k comparable curves: the card draws what there is and says "n of k: only n curves can be compared
+  with it" (the rules leave out the same entity in the same study). Derived (ptmcurve) curves are not a pool here.
 - **The rules** are the existing ones (`docs/atlas/index.md` "Similar curves", `atlas/FORMAT.md`): same value type,
   minutes, the range both cover, distance in noise units where both noises are known and "unscaled" otherwise; flat
   curves left out and counted; "similar" means this readout cannot tell them apart.
