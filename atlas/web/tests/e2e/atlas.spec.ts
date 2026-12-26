@@ -121,8 +121,8 @@ test.describe('old links', () => {
       [OLD.about, "That page moved into Home's Data sources."],
       ...[OLD.files, OLD.sql, OLD.network, OLD.source, OLD.similar, OLD.unknown].map((r): [string, string] => [r, MOVED]),
       // a TF and a kinase no model fits
-      [OLD.networkTf, MOVED],
-      [OLD.networkKinase, MOVED],
+      [OLD.networkTf, 'That page moved into the Explorer, which has nothing to open for Z9ZZT1: no model of this snapshot fits it.'],
+      [OLD.networkKinase, 'That page moved into the Explorer, which has nothing to open for Z9ZZK6: no model of this snapshot fits it.'],
     ]
     for (const [route, words] of cases) {
       await go(route)
