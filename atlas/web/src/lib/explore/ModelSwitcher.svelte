@@ -8,7 +8,7 @@
   import type { Atlas } from '../data/atlas'
   import type { RunDistances, RunEntry } from '../data/types'
   import { SEP } from '../data/sources'
-  import { fmtDistance } from './distance'
+  import { fitWords, runDistance } from '../data/words'
 
   let { atlas, run, siblings, opensAt, linkOf, onchoose }: {
     atlas: Atlas
@@ -50,20 +50,13 @@
   })
   function distanceWords(runId: string): string {
     if (file === undefined) return 'the distance is being read…'
-    if (file === null) return 'no distance (the snapshot has no runs/distances.json)'
-    if (file instanceof Error) return 'no distance (runs/distances.json could not be read)'
-    const d = file.runs.find((r) => r.run_id === runId)
-    if (!d) return 'no distance (runs/distances.json does not list it)'
-    const rss = d.total?.rss
-    if (typeof rss !== 'number' || !Number.isFinite(rss)) return 'no distance (nothing was compared)'
-    return `distance to measured ${fmtDistance(rss)} (${d.total.n} point${d.total.n === 1 ? '' : 's'})`
+    const d = runDistance(file, runId)
+    return 'why' in d ? `no distance (${d.why})` : `distance to measured ${d.value} (${d.n} point${d.n === 1 ? '' : 's'})`
   }
   /** what tells the models apart, from runs.json */
   function about(r: RunEntry): string {
     const version = (r.producer?.phoskintime_version ?? r.card?.producer?.phoskintime_version ?? null) as string | null
-    const fs = r.card?.fit_status as { status?: unknown; converged?: unknown; unconverged?: unknown } | undefined
-    const fit = typeof fs?.status === 'string' ? fs.status : fs?.converged === true ? 'converged' : fs?.converged === false || fs?.unconverged === true ? 'not converged' : 'convergence not stated'
-    return [r.mechanism?.file ?? 'mechanism not stated', `PhosKinTime ${version ?? '(version not stated)'}`, fit].join(' · ')
+    return [r.mechanism?.file ?? 'mechanism not stated', `PhosKinTime ${version ?? '(version not stated)'}`, fitWords(r.card?.fit_status)].join(' · ')
   }
 
   function close(focus: boolean) {

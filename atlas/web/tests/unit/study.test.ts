@@ -59,10 +59,11 @@ describe('a model’s distance to measured, in words', () => {
     // a distance of 0 that was computed is 0
     expect(distanceWords(D, 'inv-run-d')).toBe('0 (4 points)')
   })
-  it('null, not listed, or no distances file: not stated, never 0', () => {
-    expect(distanceWords(D, 'inv-run-b')).toBe('not stated')
-    expect(distanceWords(D, 'inv-run-x')).toBe('not stated')
-    expect(distanceWords(null, 'inv-run-a')).toBe('not stated')
+  it('null, not listed, no distances file, or one refused: no distance and why, never 0', () => {
+    expect(distanceWords(D, 'inv-run-b')).toBe('no distance (nothing was compared)')
+    expect(distanceWords(D, 'inv-run-x')).toBe('no distance (runs/distances.json does not list it)')
+    expect(distanceWords(null, 'inv-run-a')).toBe('no distance (the snapshot has no runs/distances.json)')
+    expect(distanceWords(new Error('refused'), 'inv-run-a')).toBe('no distance (runs/distances.json could not be read)')
   })
 })
 

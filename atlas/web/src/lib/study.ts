@@ -1,9 +1,10 @@
 // What the Study page (#/study/<key>) reads from the snapshot, as plain data: the entities the study measured (its
 // rows of export/measurements.parquet, measured values only: never a derived or a model curve), each model's distance
-// to measured in words (runs/distances.json, computed by the atlas; null is "not stated", never 0), the files of the
+// to measured in words (runs/distances.json, computed by the atlas; null is "no distance", never 0), the files of the
 // study as atlas.json lists them, the ChronosForge releases the gather configuration linked to it (atlas/FORMAT.md
 // "forge/releases.json") and the model an entity of it opens (its best model that fits it, lib/search.ts's rule over
 // this study's models only). Nothing here computes a value.
+import { runDistance } from './data/words'
 import type { DerivedSource, Entity, FileEntry, ForgeRelease, Measurement, RunDistances } from './data/types'
 import { bestModels, type ModelIndex } from './search'
 
@@ -52,15 +53,11 @@ export function measuredEntities(meas: Measurement[], ents: Entity[]): MeasuredE
   return [...by.values()].sort((a, b) => cmp(a.label, b.label) || cmp(a.entity_id, b.entity_id) || cmp(a.entity_kind, b.entity_kind))
 }
 
-/** A model's distance to measured in words: Σ (measured − model)² as runs/distances.json gives it, 3 significant digits
- *  (an exponent below 1e-3, as the Explorer writes it), with the points compared; "not stated" where the file gives
- *  none (null, not listed, or no file): never 0. */
-export function distanceWords(d: RunDistances | null | undefined, runId: string): string {
-  const t = d?.runs.find((r) => r.run_id === runId)?.total
-  const rss = t?.rss
-  if (!t || typeof rss !== 'number' || !Number.isFinite(rss)) return 'not stated'
-  const v = rss !== 0 && Math.abs(rss) < 1e-3 ? rss.toExponential(2) : String(+rss.toPrecision(3))
-  return `${v} (${t.n} point${t.n === 1 ? '' : 's'})`
+/** A model's distance to measured in words: Σ (measured − model)² as runs/distances.json gives it, with the points
+ *  compared; or "no distance" and why, in the words the Explorer's model switcher uses: never 0. */
+export function distanceWords(d: RunDistances | null | undefined | Error, runId: string): string {
+  const x = runDistance(d, runId)
+  return 'why' in x ? `no distance (${x.why})` : `${x.value} (${x.n} point${x.n === 1 ? '' : 's'})`
 }
 
 export interface StudyFiles {

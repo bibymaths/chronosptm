@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Study page (#/study/<key>, v3 screen 04): the study's citation, licence and design (export/studies.parquet, its
   // conditions and its measured values); its models (runs.json), each with its distance to measured (computed by the
-  // atlas, runs/distances.json; null is "not stated", never 0) and "Explore the model" when the atlas can run it
+  // atlas, runs/distances.json; null is "no distance", never 0) and "Explore the model" when the atlas can run it
   // (runs.json gives it an engine), else "stored curves only" in words; the entities it measured (measured values only;
   // lib/study.ts); its files, each with its sha256 and a download; and its Data sources drawer: the study's provenance,
   // the files the page's values come from, and the ChronosForge record the gather configuration linked to it.
@@ -11,6 +11,7 @@
   import { href } from '../lib/route.svelte'
   import { modelIndex } from '../lib/search'
   import { distanceWords, entityModels, fmtSize, kindWords, linkedReleases, measuredEntities, studyFiles } from '../lib/study'
+  import { fitWords } from '../lib/data/words'
   import DataSources from '../lib/ui/DataSources.svelte'
 
   let { atlas, key }: { atlas: Atlas; key: string } = $props()
@@ -75,9 +76,7 @@
   function fitted(r: RunEntry): string {
     const version = str(r.producer?.phoskintime_version) ?? str(r.card?.producer?.phoskintime_version)
     const registered = str(r.card?.registered_utc)?.slice(0, 10) ?? null
-    const fs = r.card?.fit_status as { status?: unknown; converged?: unknown; unconverged?: unknown } | undefined
-    const fit = typeof fs?.status === 'string' ? fs.status : fs?.converged === true ? 'converged' : fs?.converged === false || fs?.unconverged === true ? 'not converged' : 'convergence not stated'
-    return [`PhosKinTime ${version ?? '(version not stated)'}`, registered ? `registered ${registered}` : null, fit].filter(Boolean).join(' · ')
+    return [`PhosKinTime ${version ?? '(version not stated)'}`, registered ? `registered ${registered}` : null, fitWords(r.card?.fit_status)].filter(Boolean).join(' · ')
   }
 
   // ---------------------------------------------------------------- a ChronosForge release, as its record states it

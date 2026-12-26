@@ -436,9 +436,11 @@
   })
   /** where another model opens: what its page makes of the link's entity, from its knobs.json as its page reads it */
   async function opensAt(r: RunEntry): Promise<string | null> {
+    // read before the await, so the switcher's effect follows them while its list is open
+    const want = keepEntity, words = keptWords
     const file = r.engine ? `${r.engine}/knobs.json` : null
     if (!data || !file || !atlas.snap.has(file)) return null
-    return opensWords(await atlas.snap.json<Knobs>(file), data.entities, keepEntity, keptWords)
+    return opensWords(await atlas.snap.json<Knobs>(file), data.entities, want, words)
   }
   /** to another model, as a new page (Back returns here, with your change); a change left behind is said there */
   function choose(runId: string) {

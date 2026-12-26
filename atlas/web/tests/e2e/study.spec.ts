@@ -90,7 +90,7 @@ test.describe('the models of a study', () => {
 
 test.describe('a model the atlas cannot run, a model without a distance', () => {
   test.use({ serviceWorkers: 'block' })
-  test('stored curves only, in words and with no Explore button; no distance is not stated, never 0', async ({ page, go }) => {
+  test('stored curves only, in words and with no Explore button; no distance is said so and why, never 0', async ({ page, go }) => {
     await patchJson(page, {
       'runs/runs.json': (d) => delete d.runs.find((r: { run_id: string }) => r.run_id === ours[1].run_id).engine,
       'runs/distances.json': (d) => (d.runs.find((r: { run_id: string }) => r.run_id === ours[0].run_id).total = { rss: null, n: 0 }),
@@ -98,7 +98,7 @@ test.describe('a model the atlas cannot run, a model without a distance', () => 
     await go(ROUTE)
     const cards = page.getByTestId('model')
     await expect(cards).toHaveCount(2)
-    await expect(cards.nth(0).getByTestId('model-distance')).toHaveText('distance to measured (model vs measured): not stated')
+    await expect(cards.nth(0).getByTestId('model-distance')).toHaveText('distance to measured (model vs measured): no distance (nothing was compared)')
     await expect(cards.nth(0).getByTestId('explore')).toHaveAttribute('href', `#/model/${ours[0].run_id}`)
     await expect(cards.nth(1).getByTestId('explore')).toHaveCount(0)
     await expect(cards.nth(1).getByTestId('stored-only')).toContainText('stored curves only')

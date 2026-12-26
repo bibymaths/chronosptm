@@ -18,6 +18,7 @@ import { fittedTrajectories, LAYER_KIND, residuals, type Baselines, type LeftOut
 import type { Measurement, Trajectory } from '../data/types'
 import type { Parity, SimResult } from '../engine/types'
 import { rssBatch } from '../wasm/rss'
+export { fmtDistance } from '../data/words'
 import { solverAtol } from './cards'
 
 export interface Distance {
@@ -174,13 +175,6 @@ export async function distance(measured: Measurement[], model: ModelRow[], run: 
       return { entity_id, entity_kind, ...of(entities.rss[i], entities.n[i], per[i].reasons) }
     }),
   }
-}
-
-/** A distance in words, the same on the cards' chips and in the Changes table: 3 significant digits (an exponent below
- *  1e-3); "none compared" where no point is (null, never 0). */
-export function fmtDistance(rss: number | null): string {
-  if (rss === null) return 'none compared'
-  return rss !== 0 && Math.abs(rss) < 1e-3 ? rss.toExponential(2) : String(+rss.toPrecision(3))
 }
 
 /** The distance of one entity (a card's), or null where it is not listed. */

@@ -8,6 +8,7 @@
   import type { FileEntry, RunEntry } from '../data/types'
   import { readWords } from '../data/reads'
   import { licenceWords, SEP } from '../data/sources'
+  import { fitWords, fmtDistance } from '../data/words'
   import type { Knobs, Parity } from '../engine/types'
   import { href } from '../route.svelte'
   import { site } from '../state.svelte'
@@ -24,15 +25,12 @@
 
   const card = $derived(run.card ?? {})
   const scalar = (v: unknown): v is string | number | boolean => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
-  /** 3 significant digits, an exponent below 1e-3 (as the distances are written) */
-  const num = (v: number) => (v !== 0 && Math.abs(v) < 1e-3 ? v.toExponential(2) : String(+v.toPrecision(3)))
 
   // ------------------------------------------------------------ the fit, as the run card states it
   const fit = $derived((card.fit_status ?? null) as Record<string, unknown> | null)
-  const fitWords = $derived(
-    typeof fit?.status === 'string' ? fit.status : fit?.converged === true ? 'converged' : fit?.converged === false || fit?.unconverged === true ? 'not converged' : 'convergence not stated',
-  )
-  const fitOk = $derived(fit?.converged === true || (fit?.unconverged === false && fit?.converged !== false && fitWords !== 'convergence not stated' && !/not converged/.test(fitWords)))
+  const fitSays = $derived(fitWords(fit))
+  /** ticked only where the card states that it converged, or a status with unconverged false */
+  const fitOk = $derived(fit?.converged === true || (fit?.unconverged === false && fit?.converged !== false && typeof fit.status === 'string' && !/not converged/.test(fit.status)))
   const fitStored = $derived(Object.entries(fit ?? {}).filter(([, v]) => scalar(v) || v === null))
   const objective = $derived.by(() => {
     const v = fit?.objective ?? card.objective
@@ -95,6 +93,9 @@
   })
   const size = (n: number) => (n < 1000 ? `${n} B` : n < 1e6 ? `${(n / 1e3).toFixed(1)} kB` : `${(n / 1e6).toFixed(1)} MB`)
   const base = (p: string) => p.split('/').pop()!
+  /** the names two files of the run share (petab/v1 and v2 problem.yaml): downloaded with their folder in the name */
+  const shared = $derived(new Set(files.map((f) => base(f.path)).filter((n, i, all) => all.indexOf(n) !== i)))
+  const saveAs = (rel: string) => (shared.has(base(rel)) ? rel.replaceAll('/', '_') : base(rel))
 
   // ------------------------------------------------------------ the run's texts, read (and checked) when opened
   /** by path: null while it is read */
@@ -117,7 +118,7 @@
 <Drawer bind:open title="Model card" sub={run.run_id} close="Close the model card" testid="model-card-drawer">
   <p class="desc">{description}</p>
   <div class="badges">
-    <span class="badge" class:ok={fitOk}>{fitOk ? '✓ ' : ''}{fitWords}</span>
+    <span class="badge" class:ok={fitOk}>{fitOk ? '✓ ' : ''}{fitSays}</span>
     <span class="badge" class:ok={parity?.reproduces === true}>{parity?.reproduces === true ? '✓ reproduces the stored curves' : parity ? 'stored curves only: not reproduced' : 'stored curves only: never checked'}</span>
   </div>
 
@@ -125,7 +126,7 @@
     <h3 id="mc-fit">Fit</h3>
     <dl class="kv">
       <dt>status</dt>
-      <dd>{fitWords}</dd>
+      <dd data-testid="fit-words">{fitSays}</dd>
       <dt>objective</dt>
       <dd>{#if objective !== null}{objective} (as the run card states it){:else}not stated: the run card (RUN_CARD.json) states no objective{/if}</dd>
       {#if fitStored.length}
@@ -169,10 +170,10 @@
         <dt>points</dt>
         <dd>{parity.n_compared} points compared, {parity.n_failed} outside the tolerance, {parity.n_missing} missing, {parity.n_unmatched} series not matched</dd>
         <dt>tolerance</dt>
-        <dd>|sim − stored| ≤ {parity.factor} · (atol + rtol · |stored|), atol {parity.atol}, rtol {parity.rtol}{parity.tolerances ? ` (${parity.tolerances})` : ''}</dd>
+        <dd><code data-testid="parity-rule">{parity.rule ?? 'parity.json states no rule'}</code> · factor {parity.factor}, atol {parity.atol}, rtol {parity.rtol}{parity.tolerances ? ` (${parity.tolerances})` : ''}</dd>
         <dt>largest difference</dt>
         <dd>
-          {parity.max_abs_diff === null ? 'none compared' : num(parity.max_abs_diff)}{parity.worst ? ` at ${[parity.worst.layer, parity.worst.protein, parity.worst.psite].filter(Boolean).join(' ')}, t = ${parity.worst.time} (bound ${num(parity.worst.bound)})` : ''}
+          {fmtDistance(parity.max_abs_diff)}{parity.worst ? ` at ${[parity.worst.layer, parity.worst.protein, parity.worst.psite].filter(Boolean).join(' ')}, t = ${parity.worst.time} ${knobs?.time_unit ?? '(time unit not stated)'} (bound ${fmtDistance(parity.worst.bound)})` : ''}
         </dd>
         <dt>engine</dt>
         <dd>{parity.engine}{parity.compiler ? `, compiled by ${parity.compiler}` : ''}</dd>
@@ -219,7 +220,7 @@
               <span class="fname">{rel}</span>
               <span class="kind">{f.kind}</span>
               <span class="size">{size(f.bytes)}</span>
-              <a class="dl" href={atlas.snap.url(f.path)} download={base(f.path)} aria-label="Download {rel}">Download</a>
+              <a class="dl" href={atlas.snap.url(f.path)} download={saveAs(rel)} aria-label="Download {rel}">Download</a>
             </div>
             <div class="sha"><span class="label">sha256</span> {f.sha256}</div>
             <div class="read" data-testid="file-read">{readWords(site.events, f.path)}</div>

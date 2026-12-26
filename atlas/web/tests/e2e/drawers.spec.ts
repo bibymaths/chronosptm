@@ -170,6 +170,61 @@ test.describe('the model switcher, a run without a distance', () => {
   })
 })
 
+// the switcher's other three reasons for no distance, each in words
+test.describe('the model switcher, without runs/distances.json as it should be', () => {
+  test.use({ serviceWorkers: 'block' })
+  const distancesOf = async (page: Page, go: (r: string) => Promise<void>) => {
+    await go(MODEL)
+    await page.getByTestId('model-switcher').click()
+    return page.getByTestId('model-menu').getByTestId('model-item').nth(1).getByTestId('model-distance')
+  }
+  test('a run it does not list', async ({ page, go }) => {
+    await patchJson(page, 'runs/distances.json', (d) => (d.runs = d.runs.filter((r: { run_id: string }) => r.run_id !== 'run-open-2')))
+    await expect(await distancesOf(page, go)).toHaveText('no distance (runs/distances.json does not list it)')
+  })
+  test('a snapshot without it', async ({ page, go }) => {
+    await page.route('**/data/atlas.json', async (route) => {
+      const res = await route.fetch()
+      const a = await res.json()
+      a.files = a.files.filter((f: { path: string }) => f.path !== 'runs/distances.json')
+      await route.fulfill({ response: res, body: JSON.stringify(a) })
+    })
+    await expect(await distancesOf(page, go)).toHaveText('no distance (the snapshot has no runs/distances.json)')
+  })
+  test('a copy that does not match its sha256 is refused', async ({ page, go }) => {
+    await page.route('**/data/runs/distances.json', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"runs": []}' }))
+    await expect(await distancesOf(page, go)).toHaveText('no distance (runs/distances.json could not be read)')
+  })
+})
+
+// a stale line: where another model opens follows the entity, also while the list is open
+test('the switcher says where a model opens for the entity shown now, not the one shown when it opened', async ({ page, go }) => {
+  await go(`${MODEL}?entity=P10001`)
+  await answered(page)
+  await page.getByTestId('model-switcher').click()
+  const opens = page.getByTestId('model-menu').getByTestId('model-item').nth(1).getByTestId('model-opens')
+  await expect(opens).toHaveText('opens at GENEP1')
+  await page.evaluate(() => (location.hash = '#/model/run-open-1?entity=P10002'))
+  await expect(page.getByTestId('entity-name')).toHaveText('GENEP2')
+  await expect(page.getByTestId('model-menu')).toBeVisible()
+  await expect(opens).toHaveText('opens at GENEP2')
+})
+
+// Safari does not focus a button it clicks: the drawer gives the focus back to the button clicked all the same
+test('a drawer opened by a click that moved no focus gives the focus to its button', async ({ page, go }) => {
+  await go(MODEL)
+  await answered(page)
+  for (const id of ['model-card', 'data-sources-open']) {
+    const button = page.getByTestId(id)
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await button.dispatchEvent('click')
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button).toBeFocused()
+  }
+})
+
 test.describe('the model card', () => {
   test('the model card lists every file with its sha256', async ({ page, go }) => {
     await go(MODEL)
@@ -182,7 +237,7 @@ test.describe('the model card', () => {
     await expect(page.getByRole('dialog')).toHaveCount(1)
     // fit, as the run card states it
     const fit = card.getByTestId('card-fit')
-    await expect(fit).toContainText('converged')
+    await expect(fit.getByTestId('fit-words')).toHaveText('converged')
     await expect(fit).toContainText('not stated: the run card (RUN_CARD.json) states no objective')
     // provenance
     const prov = card.getByTestId('card-provenance')
@@ -195,7 +250,10 @@ test.describe('the model card', () => {
     const checked = card.getByTestId('card-parity')
     await expect(checked).toContainText('reproduces the run’s stored trajectories')
     await expect(checked).toContainText(`${parity.n_compared} points compared, ${parity.n_failed} outside the tolerance`)
-    await expect(checked).toContainText('|sim − stored| ≤ 100 · (atol + rtol · |stored|), atol 1e-8, rtol 1e-8')
+    // parity.json's own rule, verbatim, then its numbers; the worst point's time in the run's unit
+    await expect(checked.getByTestId('parity-rule')).toHaveText(parity.rule)
+    await expect(checked).toContainText('factor 100, atol 1e-8, rtol 1e-8')
+    await expect(checked).toContainText(`t = ${parity.worst.time} min (bound`)
     await expect(checked).toContainText('sbmlsim-core 0.106.0')
     await expect(checked).toContainText('computed by the atlas (parity of the engine)')
     // every file of the run, as atlas.json lists it: its sha256, and a download of the file as stored
@@ -209,7 +267,10 @@ test.describe('the model card', () => {
       await expect(row, f.path).toContainText(f.kind)
       const link = row.getByRole('link', { name: /^Download/ })
       await expect(link, f.path).toHaveAttribute('href', `./data/${f.path}`)
-      await expect(link, f.path).toHaveAttribute('download', f.path.split('/').pop()!)
+      // petab/v1 and v2 share file names: those are downloaded with their folder in the name
+      const rel = f.path.slice('runs/run-open-1/'.length)
+      const twice = atlas.files.filter((x) => x.path.startsWith('runs/run-open-1/') && x.path.split('/').pop() === f.path.split('/').pop()).length > 1
+      await expect(link, f.path).toHaveAttribute('download', twice ? rel.replaceAll('/', '_') : f.path.split('/').pop()!)
       await expect(row.getByTestId('file-read'), f.path).toHaveText(READ)
     }
     // the files the Explorer read are said to be read
@@ -231,6 +292,7 @@ test.describe('the model card', () => {
     await expect(card).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button).toBeFocused()
     await clean(page)
   })
 })
