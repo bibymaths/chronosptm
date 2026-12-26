@@ -13,6 +13,7 @@
   import { href } from '../route.svelte'
   import { site } from '../state.svelte'
   import Drawer from '../ui/Drawer.svelte'
+  import { httpsUrl } from '../ui/links'
 
   let { atlas, run, parity, knobs, open = $bindable(false) }: {
     atlas: Atlas
@@ -55,12 +56,16 @@
   const fittedBy = $derived(
     [`PhosKinTime ${str(producer.phoskintime_version) ?? '(version not stated)'}`, str(producer.bundle_writer_version) ? `bundle writer ${producer.bundle_writer_version}` : null].filter(Boolean).join(' · '),
   )
-  /** PhosKinTime's DOI and repository, as the producer record states them */
+  /** PhosKinTime's DOI and repository, as the producer record states them: a link only where it is an absolute https URL
+   *  (ui/links.ts), else its text */
   const links = $derived(
-    [str(producer.doi) ? { href: `https://doi.org/${producer.doi}`, text: `doi:${producer.doi}` } : null, str(producer.repository) ? { href: String(producer.repository), text: 'source' } : null].filter(
-      (x): x is { href: string; text: string } => x !== null,
-    ),
+    [
+      str(producer.doi) ? { href: httpsUrl(`https://doi.org/${producer.doi}`), text: `doi:${producer.doi}` } : null,
+      str(producer.repository) ? (httpsUrl(producer.repository) ? { href: httpsUrl(producer.repository), text: 'source' } : { href: null, text: `source ${producer.repository}` }) : null,
+    ].filter((x): x is { href: string | null; text: string } => x !== null),
   )
+  const bundleUrl = $derived(httpsUrl(run.bundle.url))
+  const visDemo = $derived(httpsUrl(vis?.demo))
   const dataWords = $derived(
     [
       scalar(dataRef.n_records) ? ` · ${dataRef.n_records} records` : '',
@@ -144,7 +149,7 @@
         {fittedBy}
         {#if str(producer.git_commit)}<br />commit <span class="sha">{producer.git_commit}</span>{producer.git_dirty === true ? ' (with uncommitted changes)' : ''}{/if}
         {#if links.length}<br />{/if}
-        {#each links as l, i (l.href)}{#if i}{SEP}{/if}<a href={l.href} rel="noopener noreferrer" target="_blank">{l.text}</a>{/each}
+        {#each links as l, i (l.text)}{#if i}{SEP}{/if}{#if l.href}<a href={l.href} rel="noopener noreferrer" target="_blank">{l.text}</a>{:else}{l.text}{/if}{/each}
       </dd>
       <dt>registered</dt>
       <dd>{registered ?? 'not stated'}{scalar(card.card_version) ? ` · run card version ${card.card_version}` : ''}</dd>
@@ -202,9 +207,9 @@
       {/if}
     </dl>
     {#if !run.bundle.embedded && run.bundle.url}
-      <p class="how" data-testid="file-row-released">The bundle is the registry’s released file: <a href={run.bundle.url} rel="noopener noreferrer">{run.bundle.file}</a>, sha256 <span class="sha">{run.bundle.sha256}</span>.</p>
+      <p class="how" data-testid="file-row-released">The bundle is the registry’s released file: {#if bundleUrl}<a href={bundleUrl} rel="noopener noreferrer">{run.bundle.file}</a>{:else}{run.bundle.file} ({run.bundle.url}){/if}, sha256 <span class="sha">{run.bundle.sha256}</span>.</p>
     {/if}
-    {#if vis?.demo}<p class="how">To see the bundle’s own panels: download it and open it in <a href={vis.demo} rel="noopener noreferrer" target="_blank">phoskintime-vis {vis.version ?? ''}</a> (Open bundle).</p>{/if}
+    {#if vis?.demo}<p class="how">To see the bundle’s own panels: download it and open it in {#if visDemo}<a href={visDemo} rel="noopener noreferrer" target="_blank">phoskintime-vis {vis.version ?? ''}</a>{:else}phoskintime-vis {vis.version ?? ''} ({vis.demo}){/if} (Open bundle).</p>{/if}
   </section>
 
   <section data-testid="card-files" aria-labelledby="mc-files">

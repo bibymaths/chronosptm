@@ -11,6 +11,7 @@
   import { citationWords, licenceWords, SEP, sourceHead, sourceLine } from '../data/sources'
   import { site } from '../state.svelte'
   import Drawer from './Drawer.svelte'
+  import { httpsUrl } from './links'
 
   let { atlas, open = $bindable(false), sub = null, studies = [], runs = [], networks = true, curveSources = [], similar = [], children }: {
     atlas: Atlas
@@ -86,7 +87,7 @@
     <ul class="records">
       {#each sources as s (s.name)}
         <li data-testid="source">
-          <b>{s.name}</b>{sourceHead(s)}{#each s.parts as p, i (i)}{SEP}{p.text}{#if p.mono}<span class="sha">{p.mono}</span>{/if}{/each}{#if s.repository}{SEP}<a href={s.repository} rel="noopener noreferrer" target="_blank">source</a>{/if}
+          <b>{s.name}</b>{sourceHead(s)}{#each s.parts as p, i (i)}{SEP}{p.text}{#if p.mono}<span class="sha">{p.mono}</span>{/if}{/each}{#if s.repository}{SEP}{#if httpsUrl(s.repository)}<a href={httpsUrl(s.repository)} rel="noopener noreferrer" target="_blank">source</a>{:else}source {s.repository}{/if}{/if}
           {#if s.what}<br /><span class="what">{s.what}</span>{/if}
         </li>
       {/each}
