@@ -21,7 +21,7 @@
 // As fitted is the engine's simulation of the fitted model, which parity.json showed reproduces the stored fit; where
 // the model does not run here, it is the stored trajectories themselves. Nothing is interpolated or filled in: a null
 // stays a gap, and a measured value the card cannot place is counted with its reason.
-import { parseSiteId } from '../data/atlas'
+import { P, parseSiteId } from '../data/atlas'
 import type { CurveRow, DerivedSource, Entity, Measurement, Trajectory } from '../data/types'
 import { comparisonScale, fittedTrajectories, isMinutes, LAYER_KIND } from '../compute/residuals'
 import { ENGINE_LABEL } from '../engine/engine'
@@ -272,6 +272,9 @@ export interface CardCurves {
   note: string | null
   /** what the atlas computed to draw this card, in a few words each (for the CSV's provenance) */
   computed: string[]
+  /** a value of the run's stored trajectories (runs/trajectories.parquet) is in what it draws: the stored fit, or the
+   *  stored unit a model line is drawn in (for the CSV's files) */
+  trajectories: boolean
   /** the solver's absolute tolerance (solverAtol); null where the run states none */
   atol: number | null
   /** where each model line is at or below atol where it is drawn on log2 fold change (no point there) */
@@ -667,7 +670,8 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
     computed.push('Δ of each dose line from as fitted')
   }
   return {
-    key: n.key, sbml, title, long: `${ownerName(n, c)} ${title}`, entityId, entityKind: kind ?? null, view, scale, lineScale, note, computed, atol, below,
+    key: n.key, sbml, title, long: `${ownerName(n, c)} ${title}`, entityId, entityKind: kind ?? null, view, scale, lineScale, note, computed,
+    trajectories: (c.fittedFrom === 'stored' && !!fitted) || (!!(fitted || changed || doses?.length) && ml.base === null && ml.unit !== null), atol, below,
     floorNotes: floorParts.map((p) => p.text), atFloor: floors, floorDrawn, noFold, foldNotes: foldParts.map((p) => p.text), measured, measuredSeries,
     measuredLeftOut: [...left].map(([reason, count]) => ({ reason, count })),
     noLog, fitted, changed, changedStored, derived, derivedSource, doses, doseNote: doses ? 'dose 0 % is the model as fitted' : null, ...delta, derivedWhy, labels, empty,
@@ -795,5 +799,32 @@ export function curvesCsv(cards: CardCurves[], o: { timeUnit: string; header: st
   // toCsv quotes values but not the names: a name with a comma ("measured, replicate r1") is quoted here
   const name = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
   const body = toCsv(rows, cols)
-  return [...o.header, 'empty field = null (missing value, never zero)'].map((l) => `# ${l}`).join('\n') + '\n' + cols.map(name).join(',') + body.slice(body.indexOf('\n'))
+  return [...o.header, CSV_EMPTY].map((l) => `# ${l}`).join('\n') + '\n' + cols.map(name).join(',') + body.slice(body.indexOf('\n'))
+}
+
+/** The CSV's line on its empty cells. */
+export const CSV_EMPTY = 'empty field = no value at this time (missing, or not sampled); never zero'
+
+/**
+ * What a CSV of the cards names: the snapshot's files whose values are in it (measurements only where measured values
+ * are drawn, the stored trajectories where a card draws one of their values, the derived (ptmcurve) files only where a
+ * derived curve is drawn), the kinds of its values, and what the cards draw that it does not hold (the similar curves,
+ * the change points), as a line of its header; null where they draw nothing else.
+ */
+export function csvSources(cards: readonly CardCurves[], o: { fittedFrom: 'simulated' | 'stored'; changed: boolean; engine: string | null; simulates: boolean; similar: boolean; changePoints: boolean }): { files: string[]; kinds: string[]; notInFile: string | null } {
+  const measured = cards.some((c) => c.measured.length > 0)
+  const derived = cards.some((c) => !!c.derived)
+  const e = o.engine
+  const files = [
+    P.runs, P.entities, ...(measured ? [P.measurements] : []), ...(cards.some((c) => c.trajectories) ? [P.trajectories] : []),
+    ...(e ? [`${e}/knobs.json`, `${e}/parity.json`, ...(o.simulates ? [`${e}/model.wasm`, `${e}/model.json`] : [])] : []),
+    ...(derived ? [P.curves, P.derivedSources] : []),
+  ]
+  const computed = [...new Set(cards.flatMap((c) => c.computed))]
+  const kinds = [
+    ...(measured ? ['measured'] : []), o.fittedFrom === 'simulated' ? `model, ${ENGINE_LABEL}` : 'model (stored trajectories)', ...(o.changed ? [`your change, ${ENGINE_LABEL}`] : []),
+    ...(computed.length ? [`computed by the atlas (${computed.join('; ')})`] : []), ...(derived ? ['derived (ptmcurve)'] : []),
+  ]
+  const not = [o.similar ? 'the similar curves (Similar: top k)' : null, o.changePoints ? 'the change points (computed by the atlas, cpdust)' : null].filter(Boolean)
+  return { files, kinds, notInFile: not.length ? `not in this file: ${not.join(' and ')} drawn on the cards` : null }
 }

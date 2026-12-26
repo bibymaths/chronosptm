@@ -961,12 +961,18 @@ test('export downloads the cards’ curves as CSV, each column named in words wi
   const lines = text.trimEnd().split('\n')
   expect(lines[0]).toBe('# chronosptm atlas export: curves of GENEP1, model run-open-1')
   expect(lines[1]).toMatch(/^# INVENTED DATA: /)
-  expect(text).toContain('# empty field = null (missing value, never zero)')
-  // the files the values are from, each with the sha256 atlas.json lists for it
+  expect(text).toContain('# empty field = no value at this time (missing, or not sampled); never zero')
+  // nothing else is drawn on the cards: no line says what is not in the file
+  expect(text).not.toContain('not in this file')
+  // the files the values are from, each with the sha256 atlas.json lists for it; only those (no derived curve is drawn)
   const listed = new Map((JSON.parse(readFileSync('dist/data/atlas.json', 'utf8')) as { files: { path: string; sha256: string }[] }).files.map((f) => [f.path, f.sha256]))
   const files = lines.flatMap((l) => l.match(/^# file (\S+) sha256 ([0-9a-f]{64})$/)?.slice(1, 3).join(' ') ?? [])
   expect(files.length).toBeGreaterThan(0)
   for (const f of files) expect(`${f.split(' ')[0]} ${listed.get(f.split(' ')[0])}`).toBe(f)
+  const paths = files.map((f) => f.split(' ')[0])
+  expect(paths).toContain('export/measurements.parquet')
+  expect(paths).not.toContain('derived/curves.parquet')
+  expect(paths).not.toContain('derived/sources.json')
   const header = lines.find((l) => l.startsWith('time (min),'))!
   const log2 = 'log2 of fold change over t = 0, computed by the atlas'
   for (const name of ['GENEP1 S5 phospho · measured, replicate r1 · log2 fold change', `GENEP1 S5 phospho · as fitted, ${LABEL} · ${log2}`, `GENEP1 Protein · as fitted, ${LABEL} · ${log2}`])
@@ -975,6 +981,21 @@ test('export downloads the cards’ curves as CSV, each column named in words wi
   const rows = lines.slice(lines.indexOf(header) + 1)
   expect(rows.length).toBeGreaterThan(200)
   for (const row of rows) expect(row).toMatch(/^[0-9.e+-]+(,[0-9.e+-]*)+$/)
+})
+
+test('the CSV says the similar curves and the change points drawn are not in it, and names the derived files only with a derived curve', async ({ page, go }) => {
+  await go(`${MODEL}?sim=5&cp=1&derived=1`)
+  await answered(page)
+  const card = page.getByTestId('card').first()
+  await expect(card.getByTestId('sim-line').first()).toBeVisible()
+  await expect(card.locator('[data-testid=cp-mark]').first()).toBeAttached()
+  await expect(card.getByTestId('legend')).toContainText('derived (ptmcurve)')
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export').click()])
+  const text = readFileSync(await csv.path(), 'utf8')
+  const lines = text.trimEnd().split('\n')
+  expect(lines[1]).toBe('# not in this file: the similar curves (Similar: top k) and the change points (computed by the atlas, cpdust) drawn on the cards')
+  expect(text).toMatch(/^# file derived\/curves\.parquet sha256 [0-9a-f]{64}$/m)
+  expect(text).toMatch(/^# file derived\/sources\.json sha256 [0-9a-f]{64}$/m)
 })
 
 test('the scale control at the foot of the knobs panel switches the cards, the band’s hover card and the CSV', async ({ page, go }) => {

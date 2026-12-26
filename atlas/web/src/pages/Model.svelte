@@ -11,10 +11,9 @@
   import type { Atlas } from '../lib/data/atlas'
   import { P } from '../lib/data/atlas'
   import type { CurveRow, DerivedSource, RunEntry } from '../lib/data/types'
-  import { ENGINE_LABEL } from '../lib/engine/engine'
   import type { Knobs, ModelHandle, SimResult } from '../lib/engine/types'
   import { parseHash, router } from '../lib/route.svelte'
-  import { cardCurves, cardNodes, curvesCsv, ENTITY_KIND, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CurveView } from '../lib/explore/cards'
+  import { cardCurves, cardNodes, csvSources, curvesCsv, ENTITY_KIND, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CurveView } from '../lib/explore/cards'
   import { changePoints, scrubberMarks, storedChangepoints, type Mark, type StoredChangepoints } from '../lib/explore/changes'
   import { spanAsync } from '../vendor/pkv/lib/perf/spans'
   import Curves from '../lib/explore/Curves.svelte'
@@ -482,13 +481,13 @@
   }
   async function exportCsv() {
     if (!data || !knobs) return
-    const engine = data.run.engine
-    const files = [P.runs, P.trajectories, P.measurements, P.entities, ...(engine ? [`${engine}/knobs.json`, `${engine}/parity.json`, ...(simulates ? [`${engine}/model.wasm`, `${engine}/model.json`] : [])] : []), ...(derivedOn ? [P.curves, P.derivedSources] : [])]
-    const computed = [...new Set(cards.flatMap((c) => c.computed))]
-    const kinds = ['measured', fittedFrom === 'simulated' ? `model, ${ENGINE_LABEL}` : 'model (stored trajectories)', ...(changed ? [`your change, ${ENGINE_LABEL}`] : []), ...(computed.length ? [`computed by the atlas (${computed.join('; ')})`] : []), ...(cards.some((c) => c.derived) ? ['derived (ptmcurve)'] : [])]
+    // the files whose values are in it; what the cards draw that it does not hold (similar curves, change points)
+    const { files, kinds, notInFile } = csvSources(cards, {
+      fittedFrom, changed: !!changed, engine: data.run.engine ?? null, simulates, similar: s.sim !== null && simSources.length > 0, changePoints: s.cp && !delta && [...(marks?.values() ?? [])].some((m) => m.length > 0),
+    })
     const prov = await atlas.provenance(kinds, [data.run.study_key], files.filter((f) => atlas.snap.has(f)), [atlas.licenceLine('run', id)])
     const who = chosen.entity ? chosen.entity.name : id
-    const text = curvesCsv(cards, { timeUnit: timeUnit ?? 'time unit not stated', header: [`chronosptm atlas export: curves of ${view === 'chosen' ? who : `${view} nodes`}, model ${id}`, ...atlasProvenanceLines(prov)] })
+    const text = curvesCsv(cards, { timeUnit: timeUnit ?? 'time unit not stated', header: [`chronosptm atlas export: curves of ${view === 'chosen' ? who : `${view} nodes`}, model ${id}`, ...(notInFile ? [notInFile] : []), ...atlasProvenanceLines(prov)] })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
     a.download = `${id}-${chosen.entity?.key ?? 'model'}-curves.csv`

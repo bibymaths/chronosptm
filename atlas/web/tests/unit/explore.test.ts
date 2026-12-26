@@ -7,7 +7,7 @@ import type { Knobs, ModelHandle, Parity, SimResult } from '../../src/lib/engine
 import { buildGraph } from '../../src/lib/explore/graph'
 import { DEFAULT_STATE, readState, shareState, withDelta, writeState, type ExploreState } from '../../src/lib/explore/url'
 import { clampSizes, DEFAULT_SIZES, loadSizes, PANEL, saveSizes, shownPanels } from '../../src/lib/explore/panels'
-import { cardCurves, cardNodes, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, resolveEntity, sampleWords, scaledCurves, solverAtol, storedResult, type CardContext } from '../../src/lib/explore/cards'
+import { cardCurves, cardNodes, csvSources, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, resolveEntity, sampleWords, scaledCurves, solverAtol, storedResult, type CardContext, type CardCurves } from '../../src/lib/explore/cards'
 import { deltaDomain } from '../../src/lib/explore/dosefan'
 import { nodeCard } from '../../src/lib/explore/netFrame'
 import { opensWords } from '../../src/lib/explore/opens'
@@ -548,13 +548,22 @@ describe('the curve cards', () => {
     expect(solverAtol(null, { ...KNOBS, solver: { ...KNOBS.solver, atol: null } })).toBeNull()
   })
 
+  it('a card says when a value of the stored trajectories is in what it draws (the stored fit, or a stored unit)', () => {
+    // a fold change over t = 0 simulated: none; a line in the stored unit ("invented unit, as stored"): the unit is theirs
+    expect(cardCurves(node('site:P1_S_5'), ctx()).trajectories).toBe(false)
+    expect(cardCurves(node('protein:P1'), ctx()).lineScale).toBe('invented unit, as stored')
+    expect(cardCurves(node('protein:P1'), ctx()).trajectories).toBe(true)
+    // the stored fit drawn: theirs
+    expect(cardCurves(node('site:P1_S_5'), ctx({ fittedFrom: 'stored', fitted: storedResult(STORED, PARITY, KNOBS) })).trajectories).toBe(true)
+  })
+
   it('the CSV: one column per curve named as the legend names it with its scale, times in the run’s unit, an empty cell for missing', () => {
     const a = cardCurves(node('site:P1_S_5'), ctx({ scale: 'log2', changed: sim({ X_P1_S_5: [0.5, 0, 4] }) }))
     const b = cardCurves(node('site:P1_T_9'), ctx())
     const derived = { ...b, derived: [{ t: 15, y: 0.25 }, { t: 45, y: null }] }
     const text = curvesCsv([a, derived], { timeUnit: 'min', header: ['chronosptm atlas export: curves', 'INVENTED DATA'] })
     const lines = text.trimEnd().split('\n')
-    expect(lines.slice(0, 3)).toEqual(['# chronosptm atlas export: curves', '# INVENTED DATA', '# empty field = null (missing value, never zero)'])
+    expect(lines.slice(0, 3)).toEqual(['# chronosptm atlas export: curves', '# INVENTED DATA', '# empty field = no value at this time (missing, or not sampled); never zero'])
     // a name with a comma is quoted
     const fields = (line: string) => [...line.matchAll(/"((?:[^"]|"")*)"|([^,]*)/g)].filter((m, i, all) => m.index !== all[i - 1]?.index || i === 0).map((m) => m[1] ?? m[2])
     expect(lines[3]).toContain('"GENEA S5 phospho · measured, replicate r1 · log2 fold change"')
@@ -574,6 +583,32 @@ describe('the curve cards', () => {
       '45,,,,,,',
       '60,,,2,3,0.5,',
     ])
+  })
+})
+
+describe('the files and kinds a CSV of the cards names', () => {
+  const card = (o: Partial<CardCurves>): CardCurves => ({ measured: [], fitted: null, changed: null, derived: null, doses: null, computed: [], trajectories: false, ...o }) as unknown as CardCurves
+  const base = { fittedFrom: 'simulated' as const, changed: false, engine: 'runs/r/engine', simulates: true, similar: false, changePoints: false }
+  const pt = { t: 0, y: 1 }
+  it('only the files whose values are in it', () => {
+    // a model line alone, simulated: no measurements, no stored trajectories, no derived curves
+    expect(csvSources([card({ fitted: [pt] })], base).files).toEqual(['runs/runs.json', 'export/entities.parquet', 'runs/r/engine/knobs.json', 'runs/r/engine/parity.json', 'runs/r/engine/model.wasm', 'runs/r/engine/model.json'])
+    // measured values drawn; a line in a stored unit (the stored trajectories); a derived curve drawn
+    const all = csvSources([card({ fitted: [pt], measured: [{ ...pt, replicate: 'r1', condition: null }], trajectories: true }), card({ derived: [pt] })], base)
+    expect(all.files).toEqual(['runs/runs.json', 'export/entities.parquet', 'export/measurements.parquet', 'runs/trajectories.parquet', 'runs/r/engine/knobs.json', 'runs/r/engine/parity.json', 'runs/r/engine/model.wasm', 'runs/r/engine/model.json', 'derived/curves.parquet', 'derived/sources.json'])
+    expect(all.kinds).toEqual(['measured', 'model, simulated by the atlas (sbmlsim-core 0.106.0)', 'derived (ptmcurve)'])
+    // the derived chip on with no derived curve drawn names neither file; a stored fit names the trajectories
+    const stored = csvSources([card({ fitted: [pt], trajectories: true })], { ...base, fittedFrom: 'stored', simulates: false, changed: false })
+    expect(stored.files).toEqual(['runs/runs.json', 'export/entities.parquet', 'runs/trajectories.parquet', 'runs/r/engine/knobs.json', 'runs/r/engine/parity.json'])
+    expect(stored.kinds).toEqual(['model (stored trajectories)'])
+    expect(csvSources([card({ fitted: [pt], changed: [pt], computed: ['log2 of the model lines'] })], { ...base, changed: true }).kinds).toEqual([
+      'model, simulated by the atlas (sbmlsim-core 0.106.0)', 'your change, simulated by the atlas (sbmlsim-core 0.106.0)', 'computed by the atlas (log2 of the model lines)',
+    ])
+  })
+  it('says what is drawn on the cards and not in it', () => {
+    expect(csvSources([card({ fitted: [pt] })], base).notInFile).toBeNull()
+    expect(csvSources([card({ fitted: [pt] })], { ...base, similar: true }).notInFile).toBe('not in this file: the similar curves (Similar: top k) drawn on the cards')
+    expect(csvSources([card({ fitted: [pt] })], { ...base, similar: true, changePoints: true }).notInFile).toBe('not in this file: the similar curves (Similar: top k) and the change points (computed by the atlas, cpdust) drawn on the cards')
   })
 })
 
