@@ -350,14 +350,33 @@ function mount(el, graph, opts = {}) {
   const zenNone = (n) => !n.mover && !n.has && !(isNum(n.fv) && n.peak > 0) && !n.data;
   /** the hover tip's values: as the card names them, in words where words() has them (atlas patch) */
   function zenTip(n) { const [ring, fill] = zenRows(n); return `: as fitted ${esc(ring.value)}, your change ${esc(fill.value)}`; }
+  /* atlas patch: Zen's layers are drawn from copies of each shape, filled or outlined, at its radius in device pixels
+     (to 0.5 px up to 24 px, in 2 % steps above: under 1 % off), unscaled at whole pixels, where each was a path filled or
+     stroked a node a frame; the rings keep their width (it is part of the drawing) */
+  const ZSHAPE = new Map();
+  const zq = (r) => (r <= 24 ? Math.max(0.5, Math.round(r * 2) / 2) : 24 * Math.pow(1.02, Math.round(Math.log(r / 24) / Math.log(1.02))));
+  function zenShape(how, shp, col, r, lw) {   // how: "fill", "line" or "dash"; r, lw in CSS pixels
+    const rd = zq(r * DPR), key = how + shp + col + rd + "|" + lw;
+    let c = ZSHAPE.get(key);
+    if (!c) {
+      if (ZSHAPE.size > 4000) ZSHAPE.clear();
+      const w = Math.ceil(2 * (rd * 1.35 + lw * DPR) + 4); c = document.createElement("canvas"); c.width = c.height = w;
+      const g = c.getContext("2d"); shapePath(g, shp, w / 2, w / 2, rd);
+      if (how === "fill") { g.fillStyle = col; g.fill(); } else { g.strokeStyle = col; g.lineWidth = lw * DPR; if (how === "dash") g.setLineDash([3 * DPR, 2.5 * DPR]); g.stroke(); }
+      ZSHAPE.set(key, c);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cx0 * DPR - c.width / 2), Math.round(cy0 * DPR - c.height / 2)); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  let cx0 = 0, cy0 = 0;
   const zenR = (n, lv, sc) => (n.r * (0.62 + 0.85 * lv) * 0.8 + 1.6) * Math.min(2.4, sc) * uiK();   // screenR's scale, for any level
   function zenNode(n, x, y, sc, f, col) {
     const shp = n.shape || n.g.shp, ring = isNum(n.fv) && n.peak > 0 ? n.fnv : null, fill = n.has && n.peak > 0 ? n.nv : null, obs = n.data ? zlevel(n, dataAt(n, tplay)) : null;
     // the node's ground, your change over it, then as fitted and measured as outlines
-    if (ring !== null || fill !== null) { ctx.globalAlpha = f; ctx.fillStyle = C.fill; shapePath(ctx, shp, x, y, zenR(n, Math.max(ring ?? 0, fill ?? 0), sc)); ctx.fill(); }
-    if (fill !== null) { ctx.globalAlpha = f * 0.9; ctx.fillStyle = col; shapePath(ctx, shp, x, y, zenR(n, fill, sc)); ctx.fill(); }
-    if (ring !== null) { ctx.globalAlpha = f; ctx.strokeStyle = C.t1; ctx.lineWidth = 1.1; shapePath(ctx, shp, x, y, zenR(n, ring, sc)); ctx.stroke(); }
-    if (obs !== null) { ctx.globalAlpha = f * 0.95; ctx.strokeStyle = C.t1; ctx.lineWidth = 1.4; ctx.setLineDash([3, 2.5]); shapePath(ctx, shp, x, y, zenR(n, obs, sc)); ctx.stroke(); ctx.setLineDash([]); }
+    cx0 = x; cy0 = y;   // atlas patch: each layer from its shape's copy (zenShape)
+    if (ring !== null || fill !== null) { ctx.globalAlpha = f; zenShape("fill", shp, C.fill, zenR(n, Math.max(ring ?? 0, fill ?? 0), sc), 0); }
+    if (fill !== null) { ctx.globalAlpha = f * 0.9; zenShape("fill", shp, col, zenR(n, fill, sc), 0); }
+    if (ring !== null) { ctx.globalAlpha = f; zenShape("line", shp, C.t1, zenR(n, ring, sc), 1.1); }
+    if (obs !== null) { ctx.globalAlpha = f * 0.95; zenShape("dash", shp, C.t1, zenR(n, obs, sc), 1.4); }
     // no value at all: a faint dotted outline, never a value of 0
     if (ring === null && fill === null && obs === null) { ctx.globalAlpha = f * 0.55; ctx.strokeStyle = n.g.col; ctx.lineWidth = 1; ctx.setLineDash([1.5, 2.5]); shapePath(ctx, shp, x, y, zenR(n, 0, sc)); ctx.stroke(); ctx.setLineDash([]); }
   }
@@ -537,7 +556,7 @@ function mount(el, graph, opts = {}) {
     const cs = getComputedStyle(root), v = (n) => cs.getPropertyValue(n).trim();
     C = {glow: parseFloat(v("--glow")) || 1, blend: v("--blend") || "lighter", light: v("--blend") === "source-over", card: v("--card"), t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), line: v("--line2"),
       up: hex6(v("--up")), down: hex6(v("--down")), accent: hex6(v("--accent")), fill: hex6(v("--nodefill"))};
-    HALO = new Map(); CORE = new Map(); SCALED.clear(); ZHALO.clear();   // atlas patch: no copies of the last theme's sprites
+    HALO = new Map(); CORE = new Map(); SCALED.clear(); ZHALO.clear(); ZSHAPE.clear();   // atlas patch: no copies of the last theme's sprites
     G.forEach((g, i) => { g.col = g.color ? hex6(g.color) : i < 11 ? hex6(v("--c" + i)) : hslHex((i * 137.5) % 360, 0.65, C.light ? 0.38 : 0.62); g.shp = g.shape || SHAPES[i % SHAPES.length]; });
   }
   const colOf = (n) => (scaleMode() === "diverging" && n.has ? (n.v < 0 ? C.down : C.up) : n.role === "core" ? C.accent : n.g.col);
