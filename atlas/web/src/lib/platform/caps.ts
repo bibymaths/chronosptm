@@ -91,7 +91,7 @@ export async function capabilities(): Promise<Caps> {
       what: 'cross-origin isolation (so no SharedArrayBuffer)',
       slower: '“Compare with every curve” posts a copy of the curve rows to each worker instead of sharing one buffer (more memory, slower start).',
     })
-  if (!simd) missing.push({ what: 'WebAssembly SIMD', slower: 'The ptmcurve posterior and the similarity kernels run their scalar builds (same numbers, slower).' })
+  if (!simd) missing.push({ what: 'WebAssembly SIMD', slower: 'The similarity kernels run their scalar builds (same numbers, slower).' })
   if (!opfs)
     missing.push({ what: 'the origin private file system (OPFS)', slower: 'Verified files are kept in Cache Storage instead, by sha256, where the browser has it; else in memory for this tab only, and each visit downloads and checks them again.' })
   if (!workers) missing.push({ what: 'Web Workers', slower: 'Parquet decoding and the similarity search run on the page’s own thread, one at a time.' })
