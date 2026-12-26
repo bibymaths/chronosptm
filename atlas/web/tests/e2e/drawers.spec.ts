@@ -233,8 +233,10 @@ test.describe('the model card', () => {
     const button = page.getByTestId('model-card')
     await expect(button).toBeEnabled()
     await button.click()
-    const card = page.getByRole('dialog', { name: 'Model card' })
+    // rooted at the drawer's test id (a role and name read before the many reads below crashed Firefox's page)
+    const card = page.getByTestId('model-card-drawer')
     await expect(card).toBeVisible()
+    await expect(card).toHaveAccessibleName('Model card')
     await expect(page.getByRole('dialog')).toHaveCount(1)
     // fit, as the run card states it
     const fit = card.getByTestId('card-fit')
@@ -249,7 +251,9 @@ test.describe('the model card', () => {
     // how the model was checked: parity.json, in words
     const parity = json('runs/run-open-1/engine/parity.json')
     const checked = card.getByTestId('card-parity')
-    await expect(checked).toContainText('reproduces the run’s stored trajectories')
+    await expect(checked.getByTestId('parity-result')).toHaveText('the compiled model reproduces the run’s stored trajectories within the tolerance below')
+    // that the Explorer simulates it is said only of a browser that runs it, as this one does
+    await expect(checked.getByTestId('parity-here')).toHaveText('this browser runs the compiled model: the Explorer’s curves are simulated by the atlas (sbmlsim-core 0.106.0)')
     await expect(checked).toContainText(`${parity.n_compared} points compared, ${parity.n_failed} outside the tolerance`)
     // parity.json's own rule, verbatim, then its numbers; the worst point's time in the run's unit
     await expect(checked.getByTestId('parity-rule')).toHaveText(parity.rule)
