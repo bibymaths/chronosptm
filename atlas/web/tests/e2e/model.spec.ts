@@ -1751,6 +1751,21 @@ test.describe('change points', () => {
         const spans = [...el.querySelectorAll('[data-testid=cp-mark][data-curve=measured]')].map((m) => m.getBoundingClientRect())
         return spans.length > 0 && spans.every((r) => r.top >= axis - 0.5 && r.bottom <= svg.bottom + 0.5)
       }), await c.locator('h3').textContent() ?? '').toBe(true)
+    // their rows are laid out on the card's own time axis: spans of a row are more than 8 px apart, and a span is on a
+    // further row only where it would come within 8 px of a span on each row before it (a wide card stacks no more
+    // rows than its spans need)
+    for (const c of await page.getByTestId('card').all())
+      expect(await c.evaluate((el) => {
+        const spans = [...el.querySelectorAll('[data-testid=cp-mark][data-curve=measured] line.cp-span')].map((l) => {
+          const r = l.getBoundingClientRect()
+          return { x1: r.left, x2: r.right, y: Math.round(r.top + r.height / 2) }
+        })
+        const rows = [...new Set(spans.map((sp) => sp.y))].sort((a, b) => a - b)
+        return spans.every((sp) => {
+          if (spans.some((u) => u !== sp && u.y === sp.y && u.x1 <= sp.x1 && u.x2 + 8 >= sp.x1 + 0.5)) return false
+          return rows.slice(0, rows.indexOf(sp.y)).every((y) => spans.some((u) => u.y === y && u.x1 <= sp.x1 + 0.5 && u.x2 + 8 >= sp.x1 - 0.5))
+        })
+      }), await c.locator('h3').textContent() ?? '').toBe(true)
     // in words in the plot's label
     await expect(card.getByRole('img')).toHaveAttribute('aria-label', /; change points \(computed by the atlas, cpdust\): as fitted at t = [\d., ]+; your change at t = [\d., ]+; measured at t = [\d., ]+$/)
     // no two curves' scrubber marks cover each other: each curve's are in a height of their own

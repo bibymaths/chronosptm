@@ -15,7 +15,7 @@
   import { DISTANCE_WORDS } from '../data/words'
   import { fmtNum } from '../plots/segments'
   import { sampleWords, type CardCurves, type Pt } from './cards'
-  import { hoverWords, skippedWords, type Mark } from './changes'
+  import { hoverWords, skippedWords, spanRowsOn, type Mark } from './changes'
   import { fmtDistance, type Distance } from './distance'
   import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels, tickWords } from './dosefan'
   import SimilarLines from './SimilarLines.svelte'
@@ -92,10 +92,11 @@
   const PLOT_MIN = 120
   /** a row of measured's change-point spans under the time axis: the plot grows by it, the data keep their room */
   const CP_ROW = 10
-  /** the time axis (px) the spans are put in rows on: about the narrowest a card has (a 1024 px window, the knobs panel
-   *  at its widest), so spans 8 px apart there are at least that far apart wherever they are drawn */
+  /** the time axis (px) the room for the spans' rows is kept on: about the narrowest a card has (a 1024 px window, the
+   *  knobs panel at its widest). Spans laid out on a wider axis need no more rows than on this one, so the plot's least
+   *  height keeps room for every row it draws, from the spans' times alone, never from the box it is drawn in */
   const SPAN_AXIS = 120
-  const plotMin = $derived.by(() => PLOT_MIN + spanRows * CP_ROW)
+  const plotMin = $derived.by(() => PLOT_MIN + spanRoom * CP_ROW)
   const plotH = $derived(Math.max(plotMin, boxH))
   const finite = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 
@@ -235,7 +236,7 @@
   })
   /** measured's: one span per change, the replicates that share it named together, each on a row under the time axis
    *  (and the dose lines' words below it); spans that would come within 8 px of each other go on the next row */
-  const spanMarks = $derived.by(() => {
+  const spanGroups = $derived.by(() => {
     if (!cpOn || !domain || !card.measuredSeries.length) return []
     const by = new Map<string, { t: number; after: number; until: number; of: { replicate: string | null; condition: string | null }[] }>()
     for (const m of marks!.measured.filter(inRun)) {
@@ -244,16 +245,18 @@
       if (one) one.of.push(m)
       else by.set(k, { t: m.t, after: m.after, until: m.until, of: [m] })
     }
-    // rows from the times alone, on a time axis SPAN_AXIS px wide (as narrow as a card's gets): the plot's height
-    // (its rows) never depends on the box it is drawn in, and two spans of a row are 8 px apart at any width
-    const at = (v: number) => ((v - t0) / (t1 - t0 || 1)) * SPAN_AXIS
-    const rows: number[] = []
-    return [...by.values()].sort((a, b) => a.after - b.after).map((m, i) => {
-      let row = rows.findIndex((end) => end + 8 < at(m.after))
-      if (row < 0) row = rows.push(at(m.until)) - 1
-      else rows[row] = at(m.until)
-      return { id: i, t: m.t, after: m.after, until: m.until, row, words: hoverWords('measured', m, m.of) }
-    })
+    return [...by.values()].sort((a, b) => a.after - b.after)
+  })
+  /** the rows the plot keeps room for (on SPAN_AXIS) */
+  const spanRoom = $derived(spanGroups.length ? Math.max(...spanRowsOn(spanGroups, t0, t1, SPAN_AXIS)) + 1 : 0)
+  /** the rows on the card's own time axis, so a wide card stacks no more than its spans need. Its width is the plot's
+   *  box less the margins: as wide as the plot is drawn where the card has no dose lines (MR is then 14); with dose
+   *  lines their labels' column sets MR from the plot's height, which the rows set, so there the rows stay on SPAN_AXIS.
+   *  Never narrower than SPAN_AXIS, so never more rows than the room kept; the drawing alone follows them */
+  const spanAxis = $derived(lines ? SPAN_AXIS : Math.max(SPAN_AXIS, width - ML - 14))
+  const spanMarks = $derived.by(() => {
+    const rows = spanRowsOn(spanGroups, t0, t1, spanAxis)
+    return spanGroups.map((m, i) => ({ id: i, t: m.t, after: m.after, until: m.until, row: rows[i], words: hoverWords('measured', m, m.of) }))
   })
   const spanRows = $derived(spanMarks.length ? Math.max(...spanMarks.map((m) => m.row)) + 1 : 0)
   /** where they are drawn: under the time axis's words and the rows of the dose lines' words */

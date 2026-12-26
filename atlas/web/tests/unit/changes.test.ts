@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { Measurement } from '../../src/lib/data/types'
 import type { Knobs, Parity, SimResult } from '../../src/lib/engine/types'
 import { cardCurves, type CardContext, type CardCurves, type MeasuredSeries } from '../../src/lib/explore/cards'
-import { changePoints, finiteRuns, hoverWords, legendWords, scrubberMarks, type Mark, type StoredChangepoints } from '../../src/lib/explore/changes'
+import { changePoints, finiteRuns, hoverWords, legendWords, scrubberMarks, spanRowsOn, type Mark, type StoredChangepoints } from '../../src/lib/explore/changes'
 import { buildGraph } from '../../src/lib/explore/graph'
 import type { Change } from '../../src/lib/wasm/changepoints'
 import { folderFetcher } from './helpers'
@@ -207,5 +207,24 @@ describe('the stored change points (engine/changepoints.json)', () => {
     expect(two).toEqual(one)
     expect(await storedChangepoints(a, 'runs/a/engine')).toEqual({ file: { series: [] }, why: null })
     expect(reads).toBe(2)
+  })
+})
+
+describe('the rows of measured’s spans under a card’s time axis', () => {
+  // three spans over a run of 0–240 min: 0–20, 30–50 and 45–60
+  const spans = [{ after: 0, until: 20 }, { after: 30, until: 50 }, { after: 45, until: 60 }]
+  it('puts a span on the first row whose last span ends more than 8 px before it, on the axis it is drawn on', () => {
+    // on 600 px (2.5 px a minute): 25 px from 0–20's end to 30–50's start, one row; 45–60 overlaps 30–50, a second
+    expect(spanRowsOn(spans, 0, 240, 600)).toEqual([0, 0, 1])
+    // on 120 px (0.5 px a minute): 5 px from 0–20 to 30–50, a second row; 45–60 starts 12.5 px after 0–20 ends
+    expect(spanRowsOn(spans, 0, 240, 120)).toEqual([0, 1, 0])
+    // on 60 px: no two more than 8 px apart, three rows
+    expect(spanRowsOn(spans, 0, 240, 60)).toEqual([0, 1, 2])
+  })
+  it('a wider axis takes fewer rows where spans that are close on a narrow one are apart on it', () => {
+    const close = [{ after: 0, until: 10 }, { after: 14, until: 30 }]
+    // 4 min apart: 2 px on 120 px (a second row), 10 px on 600 px (one row)
+    expect(spanRowsOn(close, 0, 240, 120)).toEqual([0, 1])
+    expect(spanRowsOn(close, 0, 240, 600)).toEqual([0, 0])
   })
 })

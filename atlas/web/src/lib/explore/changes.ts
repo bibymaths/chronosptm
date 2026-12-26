@@ -47,6 +47,19 @@ export const cpKey = (node: string, curve: CurveName) => `${node}:${curve}`
 export const legendWords = (curve: CurveName) => `${CURVE_WORDS[curve]} — change point (computed by the atlas, cpdust)`
 const at = (v: number) => fmtNum(+v.toPrecision(4))
 const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+/** The row of each of measured's spans under a card's time axis `axis` px wide (from t0 to t1), the spans in order of
+ *  their start: the first row whose last span ends more than 8 px before it starts, else a new row. */
+export function spanRowsOn(spans: readonly { after: number; until: number }[], t0: number, t1: number, axis: number): number[] {
+  const at = (v: number) => ((v - t0) / (t1 - t0 || 1)) * axis
+  const rows: number[] = []
+  return spans.map((m) => {
+    let row = rows.findIndex((end) => end + 8 < at(m.after))
+    if (row < 0) row = rows.push(at(m.until)) - 1
+    else rows[row] = at(m.until)
+    return row
+  })
+}
+
 /** The hover's words: "measured: changes between t = 30 and 60", the replicates it is of after them, each condition
  *  with its own ("condition A, replicates r1 and r2; condition B, replicate r1"): never mixed. */
 export function hoverWords(curve: CurveName, m: { after: number; until: number }, of: { replicate: string | null; condition?: string | null }[] = []): string {
