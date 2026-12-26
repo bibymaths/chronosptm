@@ -208,23 +208,6 @@ export class Snapshot {
     return this.replacedCheck
   }
 
-  /** Reads every file of `paths` not read or stored yet (each checked once and stored): the whole snapshot offline.
-   *  Resolves with how many of them are held now. */
-  async keep(paths: string[]): Promise<{ held: number; total: number }> {
-    let held = 0
-    for (const path of paths) {
-      const e = this.byPath.get(path)
-      if (!e) continue
-      try {
-        if (this.memory.has(path) || (this.cache && (await this.cache.get(e.sha256, e.bytes)))) held++
-        else if (await this.read(path)) held++
-      } catch {
-        /* refused or offline: not held */
-      }
-    }
-    return { held, total: paths.length }
-  }
-
   async text(path: string): Promise<string> {
     return new TextDecoder().decode(await this.bytes(path))
   }

@@ -16,7 +16,6 @@ class SiteState {
   updated = $state(false)
   failed = $state<FileEvent[]>([])
   events = $state.raw<FileEvent[]>([])
-  offline = $state<{ shell: string; data: string } | null>(null)
 
   async load(base = './data/') {
     try {
