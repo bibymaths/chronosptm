@@ -279,6 +279,38 @@ describe('the layout off the page\'s thread (layout.ts)', () => {
     expect(w.terminated).toBe(true)
   })
 
+  it('closed during a layout, it never lays out on the page: the layout is refused, as is any after', async () => {
+    // a worker that answers its init and holds every layout
+    const posted: { id: number; type: string }[] = []
+    const w = {
+      onmessage: null as ((ev: { data: unknown }) => void) | null,
+      onerror: null,
+      terminated: false,
+      postMessage(m: { id: number; type: string }) {
+        posted.push(m)
+        if (m.type === 'init') queueMicrotask(() => w.onmessage?.({ data: { id: m.id, positions: null } }))
+      },
+      terminate() {
+        w.terminated = true
+      },
+    }
+    const local = vi.fn(async (i: ForceInput): Promise<Positions> => ({ x: Float64Array.from(i.x), y: Float64Array.from(i.y), z: Float64Array.from(i.z) }))
+    const k = layoutKernel({ spawn: () => w as unknown as Worker, core, local })
+    const pending = k.run(input)
+    await vi.waitFor(() => expect(posted.map((m) => m.type)).toEqual(['init', 'layout']))
+    k.close()
+    await expect(pending).rejects.toThrow('the layout worker was closed')
+    await expect(k.run(input)).rejects.toThrow('the layout worker was closed')
+    expect(w.terminated).toBe(true)
+    expect(local).not.toHaveBeenCalled()
+    // closed while the worker is still being made ready: the same
+    const slow = layoutKernel({ spawn: () => w as unknown as Worker, core: () => new Promise(() => {}), local })
+    const held = slow.run(input)
+    slow.close()
+    await expect(held).rejects.toThrow('the layout worker was closed')
+    expect(local).not.toHaveBeenCalled()
+  })
+
   it('lays out on the page when the worker fails, and from then on', async () => {
     const { w, posted } = fakeWorker(100, true)
     const local = vi.fn(async (i: ForceInput): Promise<Positions> => ({ x: Float64Array.from(i.x, (v) => v - 1), y: Float64Array.from(i.y), z: Float64Array.from(i.z) }))

@@ -2,6 +2,7 @@
 // in a worker of its own (layout.worker.ts), so a large network (about 1.2 s at 1500 nodes) never holds up the page's
 // thread. The worker gets the module the page compiled and checked (atlas-core.ts atlasCore()), never bytes of its
 // own. Where no worker can start, or the worker fails, the layout runs on the page (force.ts forceLayout) from then on.
+// Once closed (Zen left), a layout is refused, never run on the page: the viewer that asked for it is gone.
 import { atlasCore, type Isa } from '../wasm/atlas-core'
 import { forceLayout, type ForceInput, type Positions } from './force'
 
@@ -16,7 +17,7 @@ export interface LayoutDeps {
 
 export interface LayoutKernel {
   run(input: ForceInput): Promise<Positions>
-  /** ends the worker */
+  /** ends the worker: a layout pending or asked for from then on is refused ("the layout worker was closed") */
   close(): void
 }
 
@@ -28,6 +29,13 @@ export function layoutKernel(deps: LayoutDeps): LayoutKernel {
   /** the worker failed once: the page lays out from then on */
   let down = false
   let next = 0
+  /** closed: no layout runs any more, in the worker or on the page */
+  let closed = false
+  const closedError = () => new Error('the layout worker was closed')
+  let shut: (e: Error) => void = () => {}
+  /** rejects when closed: a layout waiting for the worker to be ready stops waiting */
+  const whenClosed = new Promise<never>((_, fail) => (shut = fail))
+  whenClosed.catch(() => {})
   const waiting = new Map<number, { ok: (p: Positions | null) => void; fail: (e: Error) => void }>()
   const failAll = (e: Error) => {
     down = true
@@ -76,20 +84,25 @@ export function layoutKernel(deps: LayoutDeps): LayoutKernel {
   }
   return {
     async run(input) {
+      if (closed) throw closedError()
       const on = start()
       if (on) {
         try {
-          await on
+          await Promise.race([on, whenClosed])
+          if (closed) throw closedError()
           const p = await ask({ type: 'layout', input })
           if (p) return p
         } catch {
-          // said once by failAll; the page lays out from here on
+          // said once by failAll; the page lays out from here on, unless closed
         }
       }
+      if (closed) throw closedError()
       return deps.local(input)
     },
     close() {
-      for (const w of waiting.values()) w.fail(new Error('the layout worker was closed'))
+      closed = true
+      shut(closedError())
+      for (const w of waiting.values()) w.fail(closedError())
       waiting.clear()
       worker?.terminate()
       worker = null

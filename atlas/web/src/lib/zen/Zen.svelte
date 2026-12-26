@@ -7,7 +7,7 @@
   // tokens to it, so the header and the knobs take its look). The layout runs in a worker (layout.ts); the network is
   // shown once it has landed, never as the seeded cloud snapping into place. Space plays and pauses, unless the focus
   // is in a field, a button or a slider.
-  import { onDestroy, untrack, type Snippet } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import type { Measurement } from '../data/types'
   import type { Knobs, SimResult } from '../engine/types'
   import { cardCurves, scaledCurves, type CardContext } from '../explore/cards'
@@ -112,27 +112,29 @@
   let host = $state<HTMLDivElement>()
   /** the first layout has landed: until then the network is hidden */
   let laid = $state(false)
-  const layout = zenLayout()
-  const kernel = (input: LayoutInput) => layout.run(input).finally(() => (laid = true))
   let view: View | null = null
-  // mounted once there is as fitted; new results change the values only (the layout, the camera and the time stay)
+  // mounted once there is as fitted; new results change the values only (the layout, the camera and the time stay).
+  // Its layout kernel is its own, closed when it goes: the viewer first, so the layout the kernel then refuses is
+  // dropped (a living viewer would lay out by itself on the page's thread)
   $effect(() => {
     const a = api, el = host
     if (!a || !el || !ready) return
     const d = untrack(() => doc!)
+    const layout = zenLayout()
+    const kernel = (input: LayoutInput) => layout.run(input).finally(() => (laid = true))
     const v = a.mount(el, d, { theme: 'midnight', lockTheme: true, mode: 'orbit', labels: 'tap', narrowBelow: NARROW, layoutKernel: kernel })
     if (!d.nodes.length) laid = true
     view = v
     return () => {
       v.destroy()
       view = null
+      layout.close()
     }
   })
   $effect(() => {
     const d = doc
     if (d && view) untrack(() => view!.setValues(d))
   })
-  onDestroy(() => layout.close())
 
   /** Space plays and pauses the network's time, but in a field, on a button or a slider (theirs) */
   function onkeydown(e: KeyboardEvent) {
