@@ -187,14 +187,21 @@ not derived for. The unit is k_B times the reactions' rate unit, read from the r
 every paired reaction's rate is in 1/min. When the rate units disagree or are not stated, no unit is given and the
 readout says "in the model's units".
 
-**Pairs.** Every reaction of the models is one-way (`reversible="false"`), so opposite reactions are paired as each
-other's reverse. Two reactions pair when the net stoichiometry of one (products minus reactants) is exactly the
-negative of the other's. In the order of the model's reactions, each reaction takes the first later one that is its
-negative. Of a pair, the forward reaction is the one that produces a species:
+**Pairs.** The atlas reads every reaction of a model as one-way, so opposite reactions are paired as each other's
+reverse. (PhosKinTime 0.8.0 writes its reactions `reversible="false"`, except that a mechanism may mark a site's
+phosphorylation reversible where its fitted drive is negative somewhere. The atlas does not read that flag.) Two
+reactions pair when the net stoichiometry of one (products minus reactants) is exactly the negative of the other's.
+In the order of the model's reactions, each reaction not yet paired takes the first later reaction, not yet paired,
+that is its negative. Of a pair, the forward reaction is the one that produces a species. When both do, the earlier
+one is forward. The pair's node is the first species its forward reaction produces. A reaction whose net
+stoichiometry is empty, or not known (a stoichiometry not stated as a number), pairs with nothing. In the models
+this gives:
 
 - mRNA: transcription (J⁺) and mRNA decay (J⁻);
 - protein: translation (J⁺) and protein decay (J⁻);
-- site: phosphorylation (J⁺) and dephosphorylation (J⁻).
+- site: phosphorylation (J⁺) and dephosphorylation (J⁻), where the phosphorylation is listed first. Both produce a
+  species, so the one listed first is forward and the pair's node follows it. The term is the same either way:
+  swapping J⁺ and J⁻ leaves it unchanged.
 
 The decay of a phosphorylated form has no opposite. It is left out of σ, and the legend says "phospho-decay left out".
 `knobs.json` lists the pairs (`reaction_pairs`) and the reactions left out (`unpaired`).
@@ -224,7 +231,8 @@ model as fitted (`engine/sigma.json`, at the times of the parity simulation). Th
 **Total.** σ is the sum of the terms. It reads "σ = … k_B/min", or "σ ≥ … k_B/min" when any term is a bound. A missing
 term is never counted as zero. Every term is at least 0, so the sum of the terms present is a lower bound, shown
 "σ ≥ … (n terms missing)", with how many pairs it sums ("over n of m pairs"). When every term at a time is missing, σ
-at that time is missing, never 0.
+at that time is missing, never 0, and a model with no pair has no σ. Where the terms present add up to more than a
+float64 holds, σ at that time is missing too: "σ missing (too large to add up)".
 
 The terms and their sums are computed by atlas-core's kernels (`sigma_terms`, `sigma_total`; `atlas/FORMAT.md`). The
 browser and the precompute that writes `engine/sigma.json` give the same bits for the same rates.
