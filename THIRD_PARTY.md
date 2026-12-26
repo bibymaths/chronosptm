@@ -33,6 +33,7 @@ origin and the commit it was copied from.
 | `crates/atlas-core/src/changepoint/{mod,lanes}.rs` (adapted: the change-point detector `cpdust` without its C ABI, its candidate loops recast for SIMD lanes); in `crates/atlas-core/tests/changepoint.rs`, its tests `ramps_merge_plateaus_do_not` and `solvers_agree` and the module `e1` (the solvers as first adapted); in `crates/atlas-build/src/bench.rs`, its test generators `lcg` and `normal` | bibymaths/phoskintime, `rust/cpdust/src/lib.rs` | v0.8.0, 64c8f8664c6968a1486483a719035a92fdac0126 | BSD-3-Clause, © 2025 Abhinav Mishra ([text](atlas/LICENSES/phoskintime.txt), [the crate's copy](crates/atlas-core/LICENSES/BSD-3-Clause-phoskintime.txt)) |
 | `crates/atlas-core/src/ln.rs` (adapted: the function `log` and its constants, every NaN written as one, and the same computation recast on SIMD lanes; the series of its R for the σ kernel); in `crates/atlas-core/tests/ln.rs`, the module `origin` (`log` unchanged but for its `no_panic` attribute) | rust-lang/compiler-builtins, `libm/src/math/log.rs` (the crate libm 0.2.16 from crates.io; from musl's `log.c` and FreeBSD msun's `e_log.c`, the fdlibm of Sun Microsystems) | libm 0.2.16, dfd2203a4d6110820ad7bb65cafe1bf331a03a3d | MIT, © 2018 Jorge Aparicio, portions © 2005-2020 Rich Felker, et al. ([text](atlas/LICENSES/libm.txt)); the file keeps Sun Microsystems' notice (© 1993, "Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved") |
 | `atlas/web/src/vendor/livegraph/{viewer.js,viewer.css}` (unchanged) | livegraph 1.0.0 by Aditya Mishra, a zip supplied by the user on 2026-12-25 (`livegraph.zip`), `livegraph/viewer/{viewer.js,viewer.css}` | no repository: the zip, sha256 c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51 | MIT, © 2026 Aditya Mishra ([text](atlas/web/src/vendor/livegraph/LICENSE)) |
+| `crates/atlas-core/src/force.rs` (adapted: the iterations of the function `relayout`, as the force-layout kernel of Zen mode; the viewer keeps the seeding, the camera and the drawing) | livegraph 1.0.0 by Aditya Mishra, the same zip (sha256 `c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51`), `livegraph/viewer/viewer.js`, the function `relayout` | no repository: the zip | MIT, © 2026 Aditya Mishra ([text](atlas/web/src/vendor/livegraph/LICENSE)) |
 | `docs/superpowers/mockups/2026-12-25-explore-the-model-v4-livegraph/{viewer.js,viewer.css}` (patched for the mockup; the atlas site does not ship it, the docs site publishes it) | livegraph 1.0.0 by Aditya Mishra, the same zip (sha256 `c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51`), `livegraph/viewer/{viewer.js,viewer.css}` | no repository: the zip | MIT, © 2026 Aditya Mishra ([text](docs/superpowers/mockups/2026-12-25-explore-the-model-v4-livegraph/LICENSE), beside the copy) |
 
 The atlas's Python environment ([atlas/pyproject.toml](atlas/pyproject.toml)) installs phoskintime-models 0.2.0
@@ -42,12 +43,15 @@ nothing of them is copied.
 The atlas's site ([atlas/web/package.json](atlas/web/package.json)) installs **sbmlsim-core 0.106.0** (MIT, © 2026
 Matthias König, <https://github.com/matthiaskoenig/sbmlsim-core>) from npm. The gather compiles each run's model with
 its compiler (`runs/<run_id>/engine/model.wasm` of a snapshot, which contains no third-party code), and its runtime
-simulates it. Its runtime, `engine.wasm`, links third-party code under its own licences, which sbmlsim-core's
-`runtime/THIRD_PARTY.md` lists with their texts: SUNDIALS 7.9.0 (CVODES, IDA; BSD-3-Clause, commit
+simulates it. Its runtime (`engine.wasm`, `mathlib.wasm`) links third-party code under its own licences, which
+sbmlsim-core's `runtime/THIRD_PARTY.md` lists with their texts: in the modules, the Rust standard library (MIT OR
+Apache-2.0); in `engine.wasm`, SUNDIALS 7.9.0 (CVODES, IDA; BSD-3-Clause, commit
 312fc0f3684f27209ca9dc9249d194436eb41a7a), a Rust port of AMD 3.3.4 from SuiteSparse v7.14.1 (BSD-3-Clause, commit
-e202a5bcef55f5a780c26830ebd6ff13af193baf), and, in `engine.wasm` and `mathlib.wasm`, the Rust standard library,
-serde, serde_json and other crates (MIT OR Apache-2.0), wasi-libc, `exp`, `log` and `pow` of ARM optimized-routines
-(MIT) and libm 0.2.16 (MIT, from musl and the fdlibm of Sun Microsystems). The site's
+e202a5bcef55f5a780c26830ebd6ff13af193baf), the crates serde, serde_json, itoa, rand_core, rand_pcg and thiserror (MIT
+OR Apache-2.0), memchr (Unlicense OR MIT) and zmij (MIT), and wasi-libc (Apache-2.0 WITH LLVM-exception OR Apache-2.0
+OR MIT, with parts of musl under MIT); in `mathlib.wasm`, libm 0.2.16 (MIT, from musl and the fdlibm of Sun
+Microsystems) and `exp`, `log` and `pow` of ARM optimized-routines (MIT OR Apache-2.0 WITH LLVM-exception, used under
+MIT; its `pow` is in the solvers of `engine.wasm` too). The site's
 `THIRD_PARTY-LICENSES.txt` reproduces sbmlsim-core's LICENSE and that file in full (`atlas/web/scripts/licenses.ts`).
 Nothing of sbmlsim-core is copied into this repository.
 

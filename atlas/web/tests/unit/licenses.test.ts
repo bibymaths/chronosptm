@@ -35,6 +35,15 @@ describe('licences of the built site', () => {
       'none@1.0.0: states no licence',
     ])
   })
+  it('THIRD_PARTY.md has a row for each Rust file adapted into atlas-core, force.rs (livegraph) among them', () => {
+    const third = readFileSync(resolve(web, '../../THIRD_PARTY.md'), 'utf8')
+    const row = (file: string) => third.split('\n').find((l) => l.startsWith(`| \`${file}\``)) ?? ''
+    expect(row('crates/atlas-core/src/force.rs')).toMatch(/livegraph 1\.0\.0 by Aditya Mishra.*c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51.*`livegraph\/viewer\/viewer\.js`, the function `relayout`.*MIT, © 2026 Aditya Mishra/)
+    for (const f of ['crates/atlas-core/src/ln.rs', 'crates/atlas-core/src/wasm_abi.rs', 'crates/atlas-core/src/changepoint/{mod,lanes}.rs', 'crates/atlas-core/src/lanes/{avx2,neon,wasm}.rs']) expect(row(f), f).not.toBe('')
+    // the crates sbmlsim-core's runtime links, each under the licence expression its runtime/THIRD_PARTY.md states
+    expect(third.replace(/\s+/g, ' ')).toContain('memchr (Unlicense OR MIT) and zmij (MIT)')
+    expect(third.replace(/\s+/g, ' ')).not.toContain('other crates (MIT OR Apache-2.0)')
+  })
   it('a real build: THIRD_PARTY-LICENSES.txt names every package rollup bundled, with its version', { timeout: 300_000 }, async () => {
     const { build } = await import('vite')
     const res = await build({ root: web, configFile: join(web, 'vite.config.ts'), logLevel: 'silent', build: { write: false } })
@@ -62,11 +71,29 @@ describe('licences of the built site', () => {
     expect(notes).toBeGreaterThan(0)
     expect(text.slice(notes, text.indexOf('\n7. COPIED.md\n', notes))).toContain('see Data sources on Home')
     expect(text).not.toContain('About page')
-    // atlas-core's wasm ships code adapted from PhosKinTime's cpdust: its BSD-3-Clause notice, under atlas-core
+    // atlas-core's wasm ships code adapted from PhosKinTime's cpdust: its BSD-3-Clause notice, under atlas-core; the
+    // texts part 2 reproduces (livegraph's, alignwave's) are there, and atlas-core's part says so
     const part5 = text.slice(text.indexOf('\n5. WebAssembly modules'), notes)
     const phoskintime = readFileSync(resolve(web, '../LICENSES/phoskintime.txt'), 'utf8').replace(/[ \t]+$/gm, '').replace(/\s+$/, '')
     expect(part5).toContain('adapted from PhosKinTime v0.8.0, rust/cpdust/src/lib.rs')
     expect(part5).toContain(phoskintime)
+    // everything else adapted into atlas-core, each with its notice: libm's log (Sun Microsystems' notice, libm's
+    // LICENSE.txt with Rich Felker's), ptmcurve's alloc and free exports, livegraph's relayout (force.rs, Aditya
+    // Mishra), alignwave's lanes
+    const core = part5.slice(part5.indexOf('\natlas-core ('), part5.indexOf('\nsbmlsim-core '))
+    expect(core).toContain('Copyright (C) 1993 by Sun Microsystems, Inc.')
+    expect(core).toContain('Copyright © 2005-2020 Rich Felker, et al.')
+    expect(core).toContain('adapted from ptmcurve v0.6.0, ptmcurve-wasm/src/lib.rs')
+    expect(core).toContain('Its force layout (src/force.rs) is adapted from livegraph 1.0.0')
+    expect(core).toContain('Copyright (c) 2026 Aditya Mishra')
+    expect(core).toContain('src/lanes/wasm.rs')
+    expect(core).toContain('alignwave v0.1.0')
+    expect(core).toContain('Copyright (c) 2026 Abhinav Mishra')
+    const part2 = text.slice(text.indexOf('\n2. Code copied or adapted'), text.indexOf('\n3. PKV Sans'))
+    for (const [said, licence] of [['reproduced\nin part 2 (livegraph 1.0.0)', 'src/vendor/livegraph/LICENSE'], ['reproduced in part 2 (alignwave\nv0.1.0)', '../LICENSES/alignwave.txt']]) {
+      expect(core).toContain(said)
+      expect(part2).toContain(readFileSync(resolve(web, licence), 'utf8').replace(/[ \t]+$/gm, '').replace(/\s+$/, ''))
+    }
     for (const s of ['SIL OPEN FONT LICENSE Version 1.1', 'Copyright (c) 2021 Guido Zuidhof', '7. COPIED.md', '# Copied and adapted files', 'phoskintime-vis v0.6.0', 'alignwave v0.1.0', 'ptmcurve v0.6.0', 'sbmlsim-core 0.106.0 (https://github.com/matthiaskoenig/sbmlsim-core), MIT', 'Copyright (c) 2026 Matthias König', 'Lawrence Livermore National Security', 'AMD (SuiteSparse)']) expect(text).toContain(s)
   })
 })

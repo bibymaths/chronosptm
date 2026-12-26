@@ -6,8 +6,9 @@
 //   - PKV Sans (Noto Sans and Noto Sans Math, subset and renamed by phoskintime-vis): SIL Open Font License 1.1;
 //   - every npm package rollup bundled into dist/ (main build and workers), with name, version, licence and the
 //     licence files of its package in node_modules;
-//   - the WebAssembly modules in dist/wasm/: atlas-core, with the code it adapts (libm's log, ptmcurve's alloc and
-//     free exports, PhosKinTime's cpdust);
+//   - the WebAssembly modules in dist/wasm/: atlas-core, with the code it adapts and each one's licence text, or where
+//     in the file it is (libm's log, ptmcurve's alloc and free exports, PhosKinTime's cpdust, livegraph's relayout,
+//     alignwave's lanes);
 //   - sbmlsim-core, which compiles each run's model (runs/<run_id>/engine/model.wasm) and simulates it, with its
 //     runtime's third-party notices (SUNDIALS, AMD and the rest of its runtime/THIRD_PARTY.md);
 //   - COPIED.md itself.
@@ -207,6 +208,17 @@ export function render(packages: BundledPackage[], web: string, version: string)
   part5 += `ptmcurve's licence (atlas/LICENSES/ptmcurve.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/ptmcurve.txt'))}\n\n`
   part5 += 'Its change-point detector (src/changepoint/) is adapted from PhosKinTime v0.8.0, rust/cpdust/src/lib.rs (the crate\n'
   part5 += `cpdust), under PhosKinTime's licence (atlas/LICENSES/phoskintime.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/phoskintime.txt'))}\n\n`
+  // a licence text part 2 already reproduces is pointed to, else reproduced here
+  const livegraph = read(join(web, 'src/vendor/livegraph/LICENSE'))
+  part5 += 'Its force layout (src/force.rs) is adapted from livegraph 1.0.0 by Aditya Mishra: the iterations of the function\n'
+  part5 += 'relayout of livegraph/viewer/viewer.js, in the zip supplied by the user on 2026-12-25 (sha256\n'
+  part5 += 'c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51), MIT, Copyright (c) 2026 Aditya Mishra. '
+  part5 += repos.has('livegraph') ? 'Its LICENSE is reproduced\nin part 2 (livegraph 1.0.0).\n\n' : `Its LICENSE\n(src/vendor/livegraph/LICENSE):\n\n${livegraph}\n\n`
+  part5 += 'Its WebAssembly lanes (src/lanes/wasm.rs) are adapted from alignwave v0.1.0 (6efffdedec4e36e7e1b41f4ee7a652b83284ed32),\n'
+  part5 += 'crates/alignwave-core/src/dp/kernel/simd128.rs: the pattern of a zero-sized ISA token and of a #[target_feature] entry\n'
+  part5 += 'calling an #[inline(always)] kernel (its AVX2 and NEON lanes, adapted from avx2.rs and neon.rs there, are in no\n'
+  part5 += 'WebAssembly module), MIT, Copyright (c) 2026 Abhinav Mishra. '
+  part5 += repos.has('alignwave') ? "alignwave's LICENSE is reproduced in part 2 (alignwave\nv0.1.0).\n\n" : `alignwave's LICENSE\n(atlas/LICENSES/alignwave.txt):\n\n${read(join(repoRoot, 'atlas/LICENSES/alignwave.txt'))}\n\n`
   part5 += sbmlsimCore(web)
   out += section('5. WebAssembly modules (dist/wasm/, and the compiled models of the snapshot)', part5)
   out += section('6. Notes', 'The snapshot data (dist/data/) carries its own licences: see Data sources on Home and each study and run.')
