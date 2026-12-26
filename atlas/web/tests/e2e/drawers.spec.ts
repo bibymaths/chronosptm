@@ -502,11 +502,13 @@ test.describe('the simulation’s failure line', () => {
     await go(`${MODEL}?x=${x(['inhibit', 'K10001', 1, 30, 60])}`)
     await expect(page.getByTestId('sim-failure')).toHaveText(/^The solver stopped at t = 30\.6 min: /)
     await page.getByRole('button', { name: 'Changed', exact: true }).click()
+    await expect.poll(() => decodeURIComponent(new URL(page.url()).hash)).toContain('view=changed')
     const empty = page.getByRole('region', { name: 'Curve cards' }).locator('p.empty')
     await expect(empty).toHaveText('Your change could not be simulated: the note above says why.')
     // the next change starts (and is held): the failure of the last one is no longer said
     await page.evaluate(() => ((window as unknown as { hold: boolean }).hold = true))
-    await page.evaluate((h) => (location.hash = h), `#${MODEL}?x=${x(['d5'])}`)
+    // the link holds the cards shown (view=changed), as a shared one does
+    await page.evaluate((h) => (location.hash = h), `#${MODEL}?view=changed&x=${x(['d5'])}`)
     await expect(page.getByTestId('net-changes')).toHaveText('1 change')
     await expect(page.getByTestId('sim-failure')).toHaveCount(0)
     await expect(empty).toHaveText('Your change is being simulated…')
