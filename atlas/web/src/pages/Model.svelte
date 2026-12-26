@@ -39,6 +39,7 @@
   import { leaveChange, readState, shareState, withDelta, writeState, type ExploreState, type MatchSource } from '../lib/explore/url'
   import { atlasProvenanceLines } from '../vendor/pkv/lib/export/settings'
   import { app } from '../vendor/pkv/lib/ui/state.svelte'
+  import { keepTopBar } from '../lib/state.svelte'
 
   let { atlas, id, params }: { atlas: Atlas; id: string; params: Record<string, string> } = $props()
 
@@ -540,11 +541,11 @@
 </script>
 
 {#if loadError}
-  <div class="alert" role="alert" data-testid="failed">{loadError}</div>
+  <div class="alert" role="alert" data-testid="failed" {@attach keepTopBar}>{loadError}</div>
 {:else if data === undefined}
   <p class="muted pad" role="status">Reading the run…</p>
 {:else if data === null}
-  <div class="pad">
+  <div class="pad" {@attach keepTopBar}>
     <h1>Model not found</h1>
     <p>The snapshot has no run <code>{id}</code>.</p>
   </div>
@@ -558,7 +559,7 @@
     />
   {:catch e}
     <!-- Zen's own chunk did not load: said, with the way out Zen's own Exit Zen would have been -->
-    <div class="pad" data-testid="zen-failed">
+    <div class="pad" data-testid="zen-failed" {@attach keepTopBar}>
       <h1>{id}</h1>
       <p class="alert" role="alert">{sentence(`Zen mode could not be loaded in this browser: ${String((e as Error | null)?.message ?? e).trim() || 'no reason was given'}`)}</p>
       <button type="button" onclick={exitZen}>Leave Zen</button>

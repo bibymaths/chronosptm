@@ -1,6 +1,7 @@
 // The site's state: the snapshot (once atlas.json is read), capabilities, and every file event — refusals above all,
 // which are shown at once and never hidden; a refusal because the snapshot was replaced since the page read it is said
 // once, as that; so is a page whose site was updated while it loaded.
+import { untrack } from 'svelte'
 import { Snapshot, type FileEvent } from './data/snapshot'
 import { Atlas } from './data/atlas'
 import type { Caps } from './platform/caps'
@@ -19,6 +20,8 @@ class SiteState {
   siteUpdated = $state<'loading' | 'open' | null>(null)
   failed = $state<FileEvent[]>([])
   events = $state.raw<FileEvent[]>([])
+  /** how many failures are shown that keep the top bar on a Zen link (keepTopBar) */
+  keepBar = $state(0)
 
   async load(base = './data/') {
     try {
@@ -39,3 +42,13 @@ class SiteState {
 }
 
 export const site = new SiteState()
+
+/** An attachment (`{@attach keepTopBar}`) for what is shown in place of a page, Zen mode's above all, that could not be
+ *  read or opened (a file or the site's code that could not be read, a run not in the snapshot): while it is shown the
+ *  top bar stays (App.svelte), the way out Zen's own Exit Zen would have been. */
+export function keepTopBar() {
+  untrack(() => site.keepBar++)
+  return () => {
+    untrack(() => site.keepBar--)
+  }
+}

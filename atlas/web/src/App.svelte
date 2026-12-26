@@ -6,8 +6,9 @@
   import { app } from './vendor/pkv/lib/ui/state.svelte'
   import { okabeIto } from './vendor/pkv/lib/ui/palette'
   import { router, landing } from './lib/route.svelte'
+  import { readState } from './lib/explore/url'
   import { bestModelFor, modelIndex } from './lib/search'
-  import { site } from './lib/state.svelte'
+  import { keepTopBar, site } from './lib/state.svelte'
   import TopBar from './lib/ui/TopBar.svelte'
   import Banners from './lib/ui/Banners.svelte'
   import Palette from './lib/ui/Palette.svelte'
@@ -48,6 +49,10 @@
     main?.focus({ preventScroll: true })
   })
   const r = $derived(router.route)
+  /** Zen mode stands alone, with no top bar: on a model page whose link asks for it, while it is shown or on its way
+   *  (the snapshot, the page and Zen's code read). Where it cannot be shown (a file or code that could not be read, a
+   *  run not in the snapshot), what is shown in its place keeps the bar (keepTopBar): it has no Exit Zen */
+  const bare = $derived(r.page === 'model' && readState(r.params).zen && site.keepBar === 0)
   // an old link lands where its page went: a run's at once, an entity's once the snapshot says which model fits it
   $effect(() => {
     const m = r.moved
@@ -96,19 +101,18 @@
 <div class="window">
   {#if width < DESKTOP}<p class="narrow" role="note" data-testid="narrow">Made for screens 1024 px and wider.</p>{/if}
   <div class="shell" data-testid="shell">
-    <!-- Zen mode (the Explorer's zen=1) stands alone: no top bar -->
-    {#if !(r.page === 'model' && r.params.zen === '1')}<TopBar />{/if}
+    {#if !bare}<TopBar />{/if}
     <main id="main" tabindex="-1" bind:this={main} data-page={r.page}>
       <Banners />
       {#if site.loadError}
-        <div class="alert" role="alert" data-testid="load-error"><b>The snapshot could not be read.</b> {site.loadError}</div>
+        <div class="alert" role="alert" data-testid="load-error" {@attach keepTopBar}><b>The snapshot could not be read.</b> {site.loadError}</div>
       {:else if !site.atlas}
         <p role="status" class="muted" data-testid="loading">Reading atlas.json…</p>
       {:else}
         {#key r.page === 'model' ? `${r.page}/${r.id}` : r.raw}
           {#if r.page === 'home'}<Home atlas={site.atlas} />
           {:else if r.page === 'study'}<StudyPage atlas={site.atlas} key={r.id} />
-          {:else if r.page === 'model'}{#await import('./pages/Model.svelte') then m}<m.default atlas={site.atlas} id={r.id} params={r.params} />{/await}
+          {:else if r.page === 'model'}{#await import('./pages/Model.svelte') then m}<m.default atlas={site.atlas} id={r.id} params={r.params} />{:catch e}<div class="alert" role="alert" data-testid="page-failed" {@attach keepTopBar}>The model page could not be loaded in this browser: {String((e as Error | null)?.message ?? e).trim().replace(/[.!?]+$/, '') || 'no reason was given'}.</div>{/await}
           {:else}<p role="status" class="muted" data-testid="opening">Opening the link #{r.raw}…</p>{/if}
         {/key}
       {/if}

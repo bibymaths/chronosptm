@@ -60,6 +60,8 @@ test.describe('where Zen cannot be shown', () => {
     const failed = page.getByTestId('zen-failed')
     await expect(failed.getByRole('alert')).toHaveText(/^Zen mode could not be loaded in this browser: .+\.$/)
     await expect(failed.locator('h1')).toHaveText('run-open-1')
+    // no Exit Zen here: the top bar stays
+    await expect(page.getByTestId('open-palette')).toBeVisible()
     await failed.getByRole('button', { name: 'Leave Zen' }).click()
     await expect.poll(() => hash(page)).not.toContain('zen=1')
     await expect(page.getByTestId('transport')).toBeVisible()
@@ -68,5 +70,49 @@ test.describe('where Zen cannot be shown', () => {
     // the browser's own report of the module it could not load is expected here; any other error still fails
     const expected = (e: string) => /Zen-[^/ ]+\.js|status of 404|dynamically imported module/.test(e)
     pageErrors.splice(0, pageErrors.length, ...pageErrors.filter((e) => !expected(e)))
+  })
+})
+
+// The top bar is left out only while Zen is shown (or on its way): what is shown in its place, which has no Exit Zen,
+// keeps it.
+test.describe('the top bar on a Zen link', () => {
+  test('zen shown: no top bar', async ({ page, go }) => {
+    await go(`${MODEL}?zen=1`)
+    await laidOut(page)
+    await expect(page.getByTestId('zen-exit')).toBeVisible()
+    await expect(page.getByTestId('open-palette')).toHaveCount(0)
+  })
+
+  test('a run the snapshot does not have keeps the top bar', async ({ page, go }) => {
+    await go('/model/run-invented-none?zen=1')
+    await expect(page.locator('main h1')).toHaveText('Model not found')
+    await expect(page.getByTestId('open-palette')).toBeVisible()
+    await expect(page.getByTestId('zen')).toHaveCount(0)
+  })
+
+  test.describe('a file or code that could not be read', () => {
+    test.use({ serviceWorkers: 'block' })
+
+    test('a run whose file is refused keeps the top bar', async ({ page }, info) => {
+      await page.route('**/data/export/measurements.parquet', async (route) => {
+        const res = await route.fetch()
+        const body = Buffer.from(await res.body())
+        body[body.length >> 1] ^= 0xff
+        await route.fulfill({ response: res, body })
+      })
+      await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}?zen=1`)
+      await expect(page.locator('main [data-testid=failed]')).toBeVisible()
+      await expect(page.getByTestId('open-palette')).toBeVisible()
+      await expect(page.getByTestId('zen')).toHaveCount(0)
+    })
+
+    test("the model page's code that does not load is said, and keeps the top bar", async ({ page, pageErrors }, info) => {
+      await page.route(/\/assets\/Model-[^/]+\.js$/, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }))
+      await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}?zen=1`)
+      await expect(page.getByTestId('page-failed')).toHaveText(/^The model page could not be loaded in this browser: .+\.$/)
+      await expect(page.getByTestId('open-palette')).toBeVisible()
+      const expected = (e: string) => /Model-[^/ ]+\.js|status of 404|dynamically imported module/.test(e)
+      pageErrors.splice(0, pageErrors.length, ...pageErrors.filter((e) => !expected(e)))
+    })
   })
 })
