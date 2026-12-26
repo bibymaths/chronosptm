@@ -136,7 +136,6 @@ ${built.map(([h, o]) => line({ here: h, origin: o, tag: `${REPOS.ptmcurve.tag}, 
 - livegraph's viewer comes from a zip, not a repository: this file records the origin, and src/vendor/livegraph holds
   the licence (LICENSE), the patches (CHANGES.md, each with the sha256 it leaves) and our types (livegraph.d.ts).
   viewer.css carries no origin header, so that it stays the zip's bytes; viewer.js, patched, carries one.
-- tfopt-vis v0.3.0 is commit ad20baaa6a244b830512a1838f59b5a20520c6af. No file of kinopt-vis or tfopt-vis is copied.
 - sbmlsim-core (MIT) is an npm dependency, not a copy from these repositories; so is every other package in
   package.json. scripts/copy-assets.mjs copies its engine, its math library and its pool's worker scripts unchanged
   from node_modules/sbmlsim-core into public/wasm/sbmlsim at build time.
