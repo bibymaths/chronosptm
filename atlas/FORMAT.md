@@ -379,11 +379,13 @@ or there is no pair, `unit` is null, and the readout says "in the model's units"
 of `reaction_pairs`, with each term (`value`) and whether it is a lower bound (`bound`: one of the two rates is at or
 below `atol`, where the logarithm is not resolved; a negative rate there counts as zero). `total` is σ, the sum of the
 terms at each time (`sigma_total`); `missing` counts the terms left out of it (null: a rate the simulation did not
-give, or a reaction it did not report). A missing term is never counted as zero: every term is at least 0, so the sum
-of the terms present is a lower bound, and `bound` is true when a term is missing or any term summed is a bound: σ is
-then at least `total` (shown "σ ≥ … (n terms missing)"). When every term of a time is missing, σ at that time is
-missing: `total` is null (never 0) and `bound` false. With no pair at all, every `total` is null. `total` is also null
-where the sum is not finite; a term that is not finite is null. Nothing is imputed. The reactions of `unpaired` are
+give, a reaction it did not report, or a term too large to hold, whose rates are near 10³⁰⁸ or 10³⁰⁸ apart). A missing
+term is never counted as zero: every term is at least 0, so the sum of the terms present is a lower bound, and `bound`
+is true when a term is missing or any term summed is a bound: σ is then at least `total` (shown "σ ≥ … (n terms
+missing)"). When every term of a time is missing, σ at that time is missing: `total` is null (never 0) and `bound`
+false. With no pair at all, every `total` is null. Where the terms present add up to more than a float64 holds,
+`total` is null too, with `bound` false and `missing` below `n_pairs` (shown "σ missing (too large to add up)"). A
+null `value` is always counted in `missing`. Nothing is imputed. The reactions of `unpaired` are
 not in σ. `isa` names the instruction set that ran; every instruction set gives the same bytes otherwise. The site and
 `atlas.json` label these "σ, opposite reactions paired (computed by the atlas)".
 
@@ -509,7 +511,9 @@ d = jf − jr, s = jf + jr, u = d / s with those. Both above `atol`: d · L, whe
 and s is finite (z = u · u, w = z · z, t1 = w · (Lg2 + w · (Lg4 + w · Lg6)), t2 = z · (Lg1 + w · (Lg3 + w · (Lg5 + w ·
 Lg7))), fdlibm's series for ln((1 + u) / (1 − u)) = ln(jf / jr), its constants Lg1..Lg7), else L = ln(jf / jr) with the
 log below. Exactly one at or below `atol`: the lower bound d · (2u) = 2 (jf − jr)² / (jf + jr), a bound. Both at or
-below: +0.0. The computed bound is never above the computed exact term of the same fluxes, and no term is below 0.
+below: +0.0. A term that comes out not finite (+∞, where the ratio, its log or the product overflows): missing, the
+canonical NaN, not a bound. The computed bound is never above the computed exact term of the same fluxes where both are
+present, and no term is below 0.
 
 **Natural log** (`ln`, IEEE float64): fdlibm's `__ieee754_log` as libm 0.2.16 writes it (`crates/atlas-core/src/ln.rs`,
 from musl and FreeBSD msun's `e_log.c`): x = 2^k · (1 + f) with √½ ≤ 1 + f < √2, computed on the words of x
@@ -521,11 +525,12 @@ platform's log (`Math.log`) need not.
 
 **σ total** (`sigma_total`): the terms of P pairs at T times, pair-major (term[p · T + t]); for each time t, the terms
 of the pairs p < 4 · ⌊P / 4⌋ go to accumulator a_(p mod 4), each summed in increasing p from +0.0, then
-σ = (a_0 + a_1) + (a_2 + a_3), then the terms of the remaining pairs added in increasing p. A NaN term is missing: left
-out (an accumulator adds +0.0) and counted, never as zero: a time's bound flag is set when any of its terms is missing
-(the sum of the others is a lower bound) or is a bound. When every term of a time is missing (P > 0), its total is the
-canonical NaN, flag 0; with no pair (P = 0) every total is +0.0, flag 0, nothing missing. A NaN sum (an infinity of
-each sign, from terms `sigma_terms` does not write) is the canonical NaN.
+σ = (a_0 + a_1) + (a_2 + a_3), then the terms of the remaining pairs added in increasing p. A term that is not finite
+(NaN, or ±∞ from terms `sigma_terms` does not write) is missing: left out (an accumulator adds +0.0) and counted, never
+as zero: a time's bound flag is set when any of its terms is missing (the sum of the others is a lower bound) or is a
+bound. When every term of a time is missing (P > 0), its total is the canonical NaN, flag 0; with no pair (P = 0) every
+total is +0.0, flag 0, nothing missing. A sum that is not finite (the terms present overflow, or an infinity of each
+sign between accumulators) is the canonical NaN, flag 0, its missing terms still counted.
 
 The method sentence shown with every result: "Linear interpolation of each curve onto R points over its own time
 range (minutes), compared on S points over the range both curves share (at least half of this curve's range), as the

@@ -276,6 +276,56 @@ fn a_missing_term_makes_the_total_a_lower_bound_all_missing_is_null() {
 }
 
 #[test]
+fn a_term_or_a_total_too_large_is_missing_and_counted_so() {
+    // the pairs A and B, every rate reported, and two times of fluxes far apart (INVENTED numbers)
+    let mut knobs = knobs();
+    knobs["reaction_pairs"] = json!([
+        {"node": "A", "forward": "rx_make_A", "reverse": "rx_lose_A"},
+        {"node": "B", "forward": "rx_a_to_b", "reverse": "rx_b_to_a"}]);
+    let w = COLUMNS.len();
+    let mut f = fluxes();
+    // t = 1: J⁺ = 1e308 against J⁻ = 1e-7 (both above atol), the ratio is ∞ and so would A's term be: missing, and
+    // counted
+    f[2 * w + 1] = 1e308;
+    f[2 * w + 2] = 1e-7;
+    // t = 5: two terms of about 1e308 each, (1e306 − J⁻) · ln(e¹⁰⁰): finite, but their sum is not
+    let far = 1e306 * (-100.0f64).exp();
+    (f[3 * w + 1], f[3 * w + 2], f[3 * w + 3], f[3 * w + 4]) = (1e306, far, 1e306, far);
+    let dir = fresh("too-large", &knobs, Some((&fluxes_json(6), &f)));
+    let out = precompute(&dir, &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let got = written(&dir);
+    let nodes = got["nodes"].as_array().unwrap();
+    // A's term at t = 1 is missing (null), never written as null with nothing counted
+    assert!(nodes[0]["value"][2].is_null(), "{}", nodes[0]["value"]);
+    assert_eq!(got["missing"][2], 1);
+    // the total there is B's term alone, a lower bound
+    assert_eq!(got["total"][2], nodes[1]["value"][2]);
+    assert_eq!(got["bound"][2], true);
+    // at t = 5 both terms are present and finite, nothing is missing, and the total is missing (too large to add up):
+    // null, not a bound, with fewer missing than pairs
+    for n in nodes {
+        assert!(
+            n["value"][3]
+                .as_f64()
+                .is_some_and(|v| v > 1e307 && v.is_finite()),
+            "{}",
+            n["value"]
+        );
+    }
+    assert_eq!(
+        (&got["total"][3], &got["bound"][3], &got["missing"][3]),
+        (&Value::Null, &json!(false), &json!(0))
+    );
+    // no other time is touched
+    assert_eq!(got["missing"], json!([0, 0, 1, 0, 0, 1]));
+}
+
+#[test]
 fn the_unit_is_k_b_times_the_rate_unit_every_paired_reaction_states() {
     // the pairs A and B, every rate reported
     let mut knobs = knobs();

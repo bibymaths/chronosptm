@@ -72,7 +72,8 @@ struct Node<'a> {
     bound: Vec<bool>,
 }
 
-/// A value, or null where it is NaN (missing) or not finite (which JSON cannot hold).
+/// A value, or null where it is not finite (which JSON cannot hold). The kernels write no infinity: a term or a total
+/// that is not finite is missing, NaN (a term so is counted in `missing`), so null is exactly missing.
 fn finite(v: f64) -> Option<f64> {
     v.is_finite().then_some(v)
 }
@@ -178,8 +179,10 @@ fn sigma(engine: &Path, o: &Options) -> Result<Vec<u8>> {
         atol: fluxes.atol,
         fluxes: FLUXES_FILE,
         t: (0..rows).map(|r| finite(data[r * width])).collect(),
-        // a time whose every term is missing has no total (the kernel's NaN), nor has any time with no pair at all;
-        // with some terms missing the total is a lower bound (the kernel's flag)
+        // a time whose every term is missing has no total (the kernel's NaN), nor has any time with no pair at all,
+        // nor a time whose sum is too large to add up (the kernel's NaN, with fewer missing than pairs, flag false);
+        // with some terms missing the total is a lower bound (the kernel's flag). A term that overflowed is missing,
+        // and counted, as one whose rate is not finite (the kernel's rule).
         total: (total.iter())
             .map(|&t| if n_pairs == 0 { None } else { finite(t) })
             .collect(),

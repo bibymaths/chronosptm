@@ -224,6 +224,65 @@ describe.skipIf(!have)('σ, opposite reactions paired', () => {
     expect([sigmaWords(z, 0), z.unit, z.perNode.size]).toEqual(['missing', null, 0])
   })
 
+  it('a term or a total too large for a float64 is missing, counted, and said so', () => {
+    // J⁺ = 1e300 against J⁻ = 1e-10 (both above an atol of 1e-12): the ratio is ∞, and the term would be. It is
+    // missing, as a rate that is not finite makes it, and counted, never a null with nothing missing
+    expect(sigmaTerm(1e300, 1e-10, 1e-12)).toEqual({ value: null, bound: false })
+    expect(sigmaTerm(Number.MAX_VALUE, 0, ATOL)).toEqual({ value: null, bound: false })
+    for (const [jf, jr, atol] of [[1e300, 1e-10, 1e-12], [1e-10, Number.MAX_VALUE, ATOL], [Number.MAX_VALUE, 0, ATOL], [1e-300, 1e300, 0]]) {
+      agrees(c, jf, jr, atol)
+      expect(kernel(c, jf, jr, atol).bound).toBe(false)
+    }
+    // three times of two pairs (INVENTED rates): A overflows at t = 0; at t = 1 both terms are about 1e308, finite,
+    // and their sum is not; at t = 2 nothing is out of range. A node with both pairs on it sums them by the total's rule
+    const far = 1e306 * Math.exp(-100)
+    const { knobs, result, rates } = model([0, 1, 2], [['R_G1', [1e308, 1e306, 2], [1e-7, far, 1]], ['X_G1_S_1', [2, 1e306, 3], [1, far, 1]]])
+    const s = sigmaWith(c, result, knobs, ATOL, rates)
+    expect(Array.from(s.missing)).toEqual([1, 0, 0])
+    expect(Number.isNaN(s.perNode.get('R_G1')![0])).toBe(true)
+    expect(s.total[0]).toBe(s.perNode.get('X_G1_S_1')![0])
+    expect(sigmaWords(s, 0)).toBe('σ ≥ 0.693 k_B/min (1 term missing)')
+    // too large to add up: no total, no bound, nothing missing, and the words say why
+    for (const node of ['R_G1', 'X_G1_S_1']) expect(s.perNode.get(node)![1]).toBeGreaterThan(1e307)
+    expect([Number.isNaN(s.total[1]), s.bound[1], s.missing[1]]).toEqual([true, 0, 0])
+    expect(sigmaWords(s, 1)).toBe('σ missing (too large to add up)')
+    expect(sigmaWords(s, 2)).toMatch(/^σ = /)
+    // every term missing, or no pair, still reads "missing"
+    const none = model([0], [['R_G1', [NaN], [1]]])
+    expect(sigmaWords(sigmaWith(c, none.result, none.knobs, ATOL, none.rates), 0)).toBe('missing')
+    // two pairs on one node whose sum is too large: the node's term is missing, not a bound, nothing counted
+    const one = model([0], [['R_G1', [1e306], [far]], ['R_G1', [1e306], [far]]])
+    const o = sigmaWith(c, one.result, one.knobs, ATOL, one.rates)
+    expect([Number.isNaN(o.perNode.get('R_G1')![0]), o.nodeBound.get('R_G1')![0], o.nodeMissing.get('R_G1')![0]]).toEqual([true, 0, 0])
+    expect(sigmaNodeWords(o, 'R_G1', 0)).toBe('missing')
+    // sigma.json of the same σ (null where missing) reads back the same, in the same words
+    const json = (v: number) => (Number.isFinite(v) ? v : null)
+    const file: SigmaFile = {
+      format: 'chronosptm-atlas-sigma/1', label: SIGMA_LABEL, unit: s.unit, isa: 'relaxed', atol: ATOL, fluxes: 'fitted-fluxes.f64',
+      t: Array.from(s.t, json), total: Array.from(s.total, json), bound: Array.from(s.bound, (b) => b === 1), missing: Array.from(s.missing), n_pairs: 2,
+      nodes: knobs.reaction_pairs!.map((p) => ({ ...p, value: Array.from(s.perNode.get(p.node!)!, json), bound: Array.from(s.nodeBound.get(p.node!)!, (b) => b === 1) })),
+      unpaired: [],
+    }
+    const stored = sigmaStored(file)
+    expect(stored).toEqual(s)
+    expect([0, 1, 2].map((i) => sigmaWords(stored, i))).toEqual([0, 1, 2].map((i) => sigmaWords(s, i)))
+  })
+
+  it('makes the views of a pair once, not once per time', () => {
+    const times = Array.from({ length: 200 }, (_, i) => i)
+    const { knobs, result, rates } = model(times, [['R_G1', times.map((t) => 2 + t), times.map(() => 1)], ['R_G1', times.map(() => 3), times.map(() => 1)]])
+    const f = vi.spyOn(Float64Array.prototype, 'subarray')
+    const u = vi.spyOn(Uint8Array.prototype, 'subarray')
+    try {
+      sigmaWith(c, result, knobs, ATOL, rates)
+      // two pairs: a value view and a bound view each
+      expect(f.mock.calls.length + u.mock.calls.length).toBeLessThanOrEqual(8)
+    } finally {
+      f.mockRestore()
+      u.mockRestore()
+    }
+  })
+
   it('P_<G> maps to Ptotal_<G>', () => {
     expect(zenNode('P_G1')).toBe('Ptotal_G1')
     expect(['R_G1', 'X_G1_S_1', 'Ptotal_G1', 'TFD_G2', 'K_K1'].map(zenNode)).toEqual(['R_G1', 'X_G1_S_1', 'Ptotal_G1', 'TFD_G2', 'K_K1'])

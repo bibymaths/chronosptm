@@ -213,29 +213,34 @@ or below `atol`, and a one-way reaction's rate is never negative. With `d = jf �
 - both above `atol`: `d · ln(jf / jr)`; for `|u| < 1/8` with `jf + jr` finite, the log is `2u + u · R(u²)`
   (fdlibm's series, the R of the log below), else the portable log of `jf / jr`;
 - exactly one at or below `atol`: the lower bound `d · (2u)`, `2 (jf − jr)² / (jf + jr)`, flag 1;
-- both at or below `atol`: +0.0, flag 0.
+- both at or below `atol`: +0.0, flag 0;
+- a term that comes out not finite (+∞: the ratio, its log or the product overflowed, for fluxes near 10³⁰⁸ or
+  10³⁰⁸ apart, J⁺ = 1e300 against J⁻ = 1e-10, say): missing, `0x7ff8000000000000`, flag 0. No term is ±∞.
 
 The log is `src/ln.rs`, a port of fdlibm's `__ieee754_log` (libm 0.2.16's `log`: range reduction to [√½, √2) on the
 words of x, `s = f / (2 + f)`, its polynomial, the final sum in the order written), so it gives the same bits in every
 module and natively; a platform log (`Math.log`) need not. The computed bound is never above the computed exact term of
-the same two fluxes, and no term is below 0.
+the same two fluxes where both are present, and no term is below 0.
 
 `atlas_sigma_total` sums the terms of each of `n_times` times over `n_pairs` pairs: `terms` (float64) and `bound`
 (bytes) are `n_pairs × n_times`, pair-major (`terms[p · n_times + t]`, one series per pair, as `atlas_sigma_terms`
 writes them for pair-major fluxes). `out_total` (`n_times` float64) receives each time's sum, `out_missing`
-(`n_times` u32) the number of missing (NaN) terms left out of it, `out_bound` (`n_times` bytes) 1 when the sum is a
-lower bound of σ: a term is missing (a missing term is never counted as zero; every term is at least 0, so the sum of
-the others is a lower bound), or any of its terms is a bound. A time whose every term is missing has no total:
-`0x7ff8000000000000`, flag 0. With no pair (`n_pairs` 0) every total is +0.0, flag 0, nothing missing. A NaN sum
-(`∞ − ∞`, from terms `atlas_sigma_terms` does not write) is `0x7ff8000000000000`. On an error neither writes anything.
+(`n_times` u32) the number of missing terms left out of it (a term that is not finite: NaN, or ±∞ from terms
+`atlas_sigma_terms` does not write), `out_bound` (`n_times` bytes) 1 when the sum is a lower bound of σ: a term is
+missing (a missing term is never counted as zero; every term is at least 0, so the sum of the others is a lower
+bound), or any of its terms is a bound. A time whose every term is missing has no total: `0x7ff8000000000000`, flag 0.
+A sum that is not finite (finite terms whose sum overflows, near 10³⁰⁸, or `∞ − ∞` between the accumulators) is
+missing too, though its terms are not: `0x7ff8000000000000`, flag 0, the missing terms still counted (fewer than
+`n_pairs`: too large to add up). With no pair (`n_pairs` 0) every total is +0.0, flag 0, nothing missing. On an error
+neither writes anything.
 
 The order of a time's sum is fixed, and it is the definition (the scalar kernel): the terms of the pairs
 `p < 4 · ⌊n_pairs / 4⌋` go to four accumulators by `p mod 4` (each from +0.0, in increasing p), combined as
 `(a0 + a1) + (a2 + a3)`; the remaining pairs are then added in increasing p. IEEE float64, no fused multiply-add.
 simd128 and relaxed SIMD compute 4 terms, or 4 times, at once in two `f64x2` (a missing term adds +0.0, which changes
 no sum: an accumulator is never −0.0), and give the same bits as the scalar module; so do AVX2 and NEON natively.
-What a missing term makes of a total (the flag, and NaN when every term is missing) is one pass shared by every
-instruction set.
+What a missing term makes of a total (the flag, and NaN when every term is missing or the sum is too large) is one
+pass shared by every instruction set.
 
 ## Example
 

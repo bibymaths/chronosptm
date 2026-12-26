@@ -20,10 +20,11 @@
 //   and the grid leaves out no pair inside the cut-off;
 // - the same seeded fluxes (lengths 0 to 10000, six tolerances, at and around atol, below it, near equilibrium,
 //   subnormal, huge, not finite) give bit-identical σ terms and bound flags (atlas_sigma_terms) in all of these, equal
-//   to a JavaScript reading of the rule with fdlibm's log as src/ln.rs ports it (a negative flux counted as +0); and
-//   seeded terms (1 to 100 pairs, 0 to 1000 times, NaN, infinities, both signs) bit-identical totals, flags and
-//   missing counts (atlas_sigma_total), equal to a JavaScript reading of the canonical order (a missing term makes
-//   the total a lower bound; every term missing, no total);
+//   to a JavaScript reading of the rule with fdlibm's log as src/ln.rs ports it (a negative flux counted as +0; a
+//   term that overflows, missing); and seeded terms (1 to 100 pairs, 0 to 1000 times, NaN, infinities, near the
+//   largest float64, both signs) bit-identical totals, flags and missing counts (atlas_sigma_total), equal to a
+//   JavaScript reading of the canonical order (a term that is not finite is missing and makes the total a lower
+//   bound; every term missing, or a sum too large to add up, no total);
 // - the error codes of invalid arguments, and that a refused change-point, rss, force or σ call writes nothing.
 //
 // --bench also times the distance and Frechet kernels, the force layout of INVENTED Zen graphs of 1500 and 200
@@ -774,16 +775,16 @@ function lnRatioReference(s) {
   const t2 = z * (LG[0] + w * (LG[2] + w * (LG[4] + w * LG[6])));
   return 2 * s + s * (t2 + t1);
 }
-// the rule of one term (src/sigma.rs): the value and the bound flag; a flux below 0, or -0, counts as +0
+// the rule of one term (src/sigma.rs): the value and the bound flag; a flux below 0, or -0, counts as +0; a term
+// that comes out not finite (an overflow) is missing, as a flux that is not finite makes it
 function sigmaTermReference(jf, jr, atol) {
   if (!Number.isFinite(jf) || !Number.isFinite(jr)) return [NaN, 0];
   [jf, jr] = [jf > 0 ? jf : 0, jr > 0 ? jr : 0];
   const d = jf - jr, sum = jf + jr, u = d / sum;
-  if (jf > atol && jr > atol) {
-    return [d * (Math.abs(u) < 0.125 && sum < Infinity ? lnRatioReference(u) : lnReference(jf / jr)), 0];
-  }
-  if (jf > atol || jr > atol) return [d * (2 * u), 1];
-  return [0, 0];
+  const [v, b] = jf > atol && jr > atol
+    ? [d * (Math.abs(u) < 0.125 && sum < Infinity ? lnRatioReference(u) : lnReference(jf / jr)), 0]
+    : jf > atol || jr > atol ? [d * (2 * u), 1] : [0, 0];
+  return Number.isFinite(v) ? [v, b] : [NaN, 0];
 }
 const hex64 = (v) => new BigUint64Array(new Float64Array([Number.isNaN(v) ? NaN : v]).buffer)[0].toString(16);
 const fromBits64 = (b) => new Float64Array(new BigUint64Array([BigInt.asUintN(64, b)]).buffer)[0];
@@ -825,8 +826,9 @@ function sigmaTotal(x, terms, flags, nPairs, nTimes) {
   return { rc, totals, any, missing };
 }
 // the canonical order of one time (pair-major terms): pairs p < 4 floor(P / 4) into a[p mod 4], (a0 + a1) + (a2 + a3),
-// then the rest in order; a NaN term left out and counted; the flag when any flag is set or a term is missing (the
-// total is then a lower bound); every term missing (of at least one pair): no total, NaN, flag 0
+// then the rest in order; a term that is not finite (NaN, ±∞) left out and counted; the flag when any flag is set or a
+// term is missing (the total is then a lower bound); every term missing (of at least one pair), or a sum that is not
+// finite (too large to add up): no total, NaN, flag 0, the missing terms still counted
 function sigmaTotalReference(terms, flags, nPairs, nTimes, t) {
   const full = nPairs - (nPairs % 4);
   const a = [0, 0, 0, 0];
@@ -834,15 +836,15 @@ function sigmaTotalReference(terms, flags, nPairs, nTimes, t) {
   for (let p = 0; p < nPairs; p++) {
     const v = terms[p * nTimes + t];
     if (flags[p * nTimes + t] !== 0) any = 1;
-    if (Number.isNaN(v)) missing++;
+    if (!Number.isFinite(v)) missing++;
     else if (p < full) a[p % 4] = a[p % 4] + v;
   }
   let sum = a[0] + a[1] + (a[2] + a[3]);
   for (let p = full; p < nPairs; p++) {
     const v = terms[p * nTimes + t];
-    if (!Number.isNaN(v)) sum = sum + v;
+    if (Number.isFinite(v)) sum = sum + v;
   }
-  if (nPairs > 0 && missing === nPairs) [sum, any] = [NaN, 0];
+  if ((nPairs > 0 && missing === nPairs) || !Number.isFinite(sum)) [sum, any] = [NaN, 0];
   else if (missing > 0) any = 1;
   return { total: hex64(sum), any, missing };
 }
@@ -868,7 +870,7 @@ function sigmaFlux(rng, atol) {
 }
 const SIGMA_ATOLS = [1e-8, 1e-12, 0, 1e-300, 5e-324, 0.5];
 const sigmaLengths = [...Array.from({ length: 41 }, (_, i) => i), 63, 64, 65, 1000, 10000];
-const sigmaKinds = { exact: 0, near: 0, bound: 0, zero: 0, missing: 0, negativeSide: 0 };
+const sigmaKinds = { exact: 0, near: 0, bound: 0, zero: 0, missing: 0, negativeSide: 0, overflowed: 0 };
 for (const n of sigmaLengths) {
   for (const atol of SIGMA_ATOLS) {
     const jf = [], jr = [];
@@ -890,7 +892,11 @@ for (const n of sigmaLengths) {
         fail(`sigma term (${jf[i]}, ${jr[i]}) at atol ${atol}: ${got.values[i]} ${got.flags[i]}, the rule gives ${hex64(v)} ${b}`);
       }
       const both = jf[i] > atol && jr[i] > atol;
-      if (Number.isNaN(v)) sigmaKinds.missing++;
+      if (Number.isNaN(v)) {
+        sigmaKinds.missing++;
+        // finite fluxes whose term overflowed
+        if (Number.isFinite(jf[i]) && Number.isFinite(jr[i])) sigmaKinds.overflowed++;
+      }
       else if (b === 1) {
         sigmaKinds.bound++;
         if (jf[i] < 0 || jr[i] < 0) sigmaKinds.negativeSide++;
@@ -901,14 +907,15 @@ for (const n of sigmaLengths) {
     }
   }
 }
-// a comparison that says something: many terms of each kind, and many bounds with a negative side
-const { negativeSide, ...kinds } = sigmaKinds;
-if (!Object.values(kinds).every((c) => c > 3000) || negativeSide < 500) {
+// a comparison that says something: many terms of each kind, many bounds with a negative side, and overflows
+const { negativeSide, overflowed, ...kinds } = sigmaKinds;
+if (!Object.values(kinds).every((c) => c > 3000) || negativeSide < 500 || overflowed < 10) {
   fail(`sigma terms: ${JSON.stringify(sigmaKinds)}`);
 }
 
-// the totals: terms of many scales and both signs (the order shows in the bits), NaN and infinities among them
-let sigmaLeftOut = 0, sigmaAllMissing = 0;
+// the totals: terms of many scales and both signs (the order shows in the bits), NaN and infinities among them, and
+// terms near the largest float64, two of which overflow a sum
+let sigmaLeftOut = 0, sigmaAllMissing = 0, sigmaTooLarge = 0;
 const sigmaShapes = [];
 for (let p = 0; p <= 13; p++) for (const t of [0, 1, 2, 3, 4, 5, 7, 8, 9, 37]) sigmaShapes.push([p, t]);
 sigmaShapes.push([100, 241], [7, 250], [64, 65], [1, 1000]);
@@ -917,7 +924,7 @@ for (const [nPairs, nTimes] of sigmaShapes) {
   const terms = Array.from({ length: cells }, () => {
     const w = sigmaRng.below(12);
     if (w === 0) return NaN;
-    if (w === 1) return sigmaRng.pick([Infinity, -Infinity, 0, -0, 1e300, -1e300]);
+    if (w === 1) return sigmaRng.pick([Infinity, -Infinity, 0, -0, 1e300, -1e300, 1.7976931348623157e308, -1.7976931348623157e308, 1e308]);
     if (w === 2) return (unit53(sigmaRng) - 0.5) * 1e17;
     return logUniform(sigmaRng, 1e-12, 1e4) * (sigmaRng.below(5) === 0 ? -1 : 1);
   });
@@ -931,10 +938,11 @@ for (const [nPairs, nTimes] of sigmaShapes) {
     }
     sigmaLeftOut += want.missing;
     if (nPairs > 0 && want.missing === nPairs) sigmaAllMissing++;
+    else if (want.total === hex64(NaN)) sigmaTooLarge++;
   }
 }
-if (sigmaLeftOut < 1000 || sigmaAllMissing < 50) {
-  fail(`sigma totals: ${sigmaLeftOut} terms left out, ${sigmaAllMissing} times all missing`);
+if (sigmaLeftOut < 1000 || sigmaAllMissing < 50 || sigmaTooLarge < 10) {
+  fail(`sigma totals: ${sigmaLeftOut} terms left out, ${sigmaAllMissing} times all missing, ${sigmaTooLarge} too large`);
 }
 
 const sigmaErrs = same("sigma error codes", runs((x) => {

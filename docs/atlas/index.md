@@ -200,7 +200,8 @@ model as fitted (`engine/sigma.json`, at the times of the parity simulation). Th
   node's card says "σ ≥ … (one-way, lower bound)". The rate at or below atol enters the bound as it is, and a
   negative rate counts as zero;
 - both rates at or below atol: 0;
-- a rate that is not a finite number: the term is missing, never 0.
+- a rate that is not a finite number: the term is missing, never 0;
+- a term too large for a float64 (rates near 10³⁰⁸, or 10³⁰⁸ apart): missing too, and counted with the missing terms.
 
 **Total.** σ is the sum of the terms. It reads "σ = … k_B/min", or "σ ≥ … k_B/min" when any term is a bound. A missing
 term is never counted as zero. Every term is at least 0, so the sum of the terms present is a lower bound, shown

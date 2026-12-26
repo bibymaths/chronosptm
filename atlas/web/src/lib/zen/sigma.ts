@@ -8,7 +8,8 @@
 // with J⁺ the rate of a pair's forward reaction and J⁻ that of its reverse: the engine's fluxes (SimResult.fluxes) on
 // the simulated grid. Phospho-decay has no opposite and is left out (knobs.json unpaired). A term whose one side is at
 // or below the solver's atol is the guaranteed lower bound 2 (J⁺ − J⁻)² / (J⁺ + J⁻) (ln x ≥ 2(x − 1)/(x + 1)), marked
-// "≥"; with both there it is 0; a flux that is not finite makes it missing, never 0 (sigmaTerm states the rule).
+// "≥"; with both there it is 0; a flux that is not finite makes it missing, never 0, and so does a term too large for
+// a float64 (sigmaTerm states the rule). A total whose terms add up to more than a float64 holds is missing too.
 //
 // The terms and their sums are atlas-core's sigma_terms and sigma_total (wasm/atlas-core.ts), the kernels atlas-build
 // ran natively for engine/sigma.json: the same bits for the same fluxes. sigmaTerm is the rule in TypeScript, the
@@ -62,17 +63,19 @@ export type RateUnits = Pick<FluxesFile, 'columns' | 'units'>
 
 /**
  * σ at each time `t`. NaN is missing, never 0: `total[i]` is NaN only where σ at that time is missing, which is when
- * every term of the time is missing (`missing[i]` = `nPairs`), when the model has no pair at all, or where the sum is
- * not finite (fluxes near 10³⁰⁸); the readout says "missing" there. Where some terms are missing, `total[i]` is the
- * sum of the others (each term is ≥ 0, so a lower bound: "σ ≥ … (n terms missing)"). `bound[i]` is 1 where the total
- * is a lower bound: a term is a bound, or some (not all) terms are missing; at a time with no total it is 0, as in
- * sigma.json.
+ * every term of the time is missing (`missing[i]` = `nPairs`) or the model has no pair at all (the readout says
+ * "missing"), or where the terms present add up to more than a float64 holds (`missing[i]` < `nPairs`; "σ missing (too
+ * large to add up)"). A term too large for a float64 is itself missing, and counted in `missing`. Where some terms are
+ * missing, `total[i]` is the sum of the others (each term is ≥ 0, so a lower bound: "σ ≥ … (n terms missing)").
+ * `bound[i]` is 1 where the total is a lower bound: a term is a bound, or some (not all) terms are missing; at a time
+ * with no total, whichever of the three reasons, it is 0 (the kernel's flag), as in sigma.json.
  */
 export interface Sigma {
   t: Float64Array
   total: Float64Array
   /** by Zen node (zenNode of the pair's node), its term at each time; NaN where missing. A pair with no node counts in
-   *  the total only; two pairs on one node are their sum, by the total's rules. */
+   *  the total only; two pairs on one node are their sum, by the total's rules (a sum too large is missing, not a
+   *  bound). */
   perNode: Map<string, Float64Array>
   /** by Zen node, 1 where its term is a lower bound (one side at or below atol, or, for a node with several pairs,
    *  one of them missing) */
@@ -95,15 +98,18 @@ export interface Sigma {
  * - both above atol: the exact term (jf − jr) · ln(jf / jr);
  * - exactly one at or below atol (its log is not resolved): the lower bound 2 (jf − jr)² / (jf + jr), `bound` true;
  *   that side enters it as it is, a negative flux (no rate of a one-way reaction) as 0;
- * - both at or below atol: 0.
+ * - both at or below atol: 0;
+ * - a term that comes out not finite (too large for a float64: rates near 10³⁰⁸, or 10³⁰⁸ apart): missing too.
  */
 export function sigmaTerm(jf: number, jr: number, atol: number): { value: number | null; bound: boolean } {
   if (!Number.isFinite(jf) || !Number.isFinite(jr)) return { value: null, bound: false }
   const f = jf > 0 ? jf : 0
   const r = jr > 0 ? jr : 0
-  if (f > atol && r > atol) return { value: (f - r) * Math.log(f / r), bound: false }
-  if (f <= atol && r <= atol) return { value: 0, bound: false }
-  return { value: (2 * (f - r) ** 2) / (f + r), bound: true }
+  const t =
+    f > atol && r > atol ? { value: (f - r) * Math.log(f / r), bound: false }
+    : f <= atol && r <= atol ? { value: 0, bound: false }
+    : { value: (2 * (f - r) ** 2) / (f + r), bound: true }
+  return Number.isFinite(t.value) ? t : { value: null, bound: false }
 }
 
 /** The Zen node of a pair's node: translation's pair is on P_<G>, the free protein, and Zen draws the protein as
@@ -127,13 +133,11 @@ export function sigmaUnit(pairs: readonly ReactionPair[], rates: RateUnits | nul
   return first.startsWith('1/') ? `k_B/${first.slice(2)}` : `k_B·${first}`
 }
 
-/** a sum not finite, or a term the kernel could not give (NaN, an overflow to ∞), is missing: NaN, as sigma.json's
- *  null */
-const finite = (a: Float64Array) => a.map((v) => (Number.isFinite(v) ? v : NaN))
 const MAX_PAIRS = 0xffff
 
 /** The terms by Zen node from the terms by pair (each `n` times): a node with one pair has its term; one with several,
- *  their sum in pair order, by the total's rules (missing terms left out and counted; all missing: NaN). */
+ *  their sum in pair order, by the total's rules (a term that is not finite left out and counted; all missing: NaN;
+ *  a sum too large to add up: NaN, not a bound). Each pair's views are taken once. */
 function byNode(pairs: readonly ReactionPair[], value: (p: number) => Float64Array, bound: (p: number) => Uint8Array, n: number) {
   const groups = new Map<string, number[]>()
   pairs.forEach((p, i) => {
@@ -150,20 +154,22 @@ function byNode(pairs: readonly ReactionPair[], value: (p: number) => Float64Arr
     const v = new Float64Array(n)
     const b = new Uint8Array(n)
     const m = new Uint16Array(n)
+    const values = idx.map(value)
+    const bounds = idx.map(bound)
     for (let t = 0; t < n; t++) {
       let sum = 0
       let flag = 0
-      for (const p of idx) {
-        const x = value(p)[t]
-        if (Number.isNaN(x)) m[t]++
+      for (let k = 0; k < idx.length; k++) {
+        const x = values[k][t]
+        if (!Number.isFinite(x)) m[t]++
         else {
           sum += x
-          flag |= bound(p)[t]
+          flag |= bounds[k][t]
         }
       }
-      if (m[t] === idx.length) v[t] = NaN
+      if (m[t] === idx.length || !Number.isFinite(sum)) v[t] = NaN
       else {
-        v[t] = Number.isFinite(sum) ? sum : NaN
+        v[t] = sum
         b[t] = flag || m[t] > 0 ? 1 : 0
       }
     }
@@ -196,14 +202,14 @@ export function sigmaWith(core: AtlasCore, result: SimResult, k: Knobs, atol: nu
     put(jf, i, p.forward)
     put(jr, i, p.reverse)
   })
+  // the kernels write no infinity: a term or a total that is not finite is missing (NaN), the term counted
   const terms = core.sigmaTerms(jf, jr, atol)
   const sum = core.sigmaTotal(terms.value, terms.bound, pairs.length, n)
-  const value = finite(terms.value)
-  const nodes = byNode(pairs, (p) => value.subarray(p * n, (p + 1) * n), (p) => terms.bound.subarray(p * n, (p + 1) * n), n)
+  const nodes = byNode(pairs, (p) => terms.value.subarray(p * n, (p + 1) * n), (p) => terms.bound.subarray(p * n, (p + 1) * n), n)
   return {
     t: result.times.slice(),
     // with no pair at all there is no σ (sigma.json's null), never 0
-    total: pairs.length ? finite(sum.total) : new Float64Array(n).fill(NaN),
+    total: pairs.length ? sum.total : new Float64Array(n).fill(NaN),
     ...nodes,
     bound: sum.bound,
     missing: Uint16Array.from(sum.missing),
@@ -245,11 +251,12 @@ const amount = (v: number, unit: string | null) => `${num(v)} ${unit ?? IN_MODEL
 const missingWords = (m: number) => `(${m} ${m === 1 ? 'term' : 'terms'} missing)`
 
 /** The readout of σ at time index i: "σ = … k_B/min"; "σ ≥ … k_B/min" when a term is a bound; "σ ≥ … k_B/min (n terms
- *  missing)" when some are missing; "missing" when σ is (every term missing, or no pair). */
+ *  missing)" when some are missing; "missing" when σ is (every term missing, or no pair); "σ missing (too large to add
+ *  up)" when the terms present add up to more than a float64 holds. */
 export function sigmaWords(s: Sigma, i: number): string {
   const v = s.total[i]
-  if (Number.isNaN(v)) return 'missing'
   const m = s.missing[i]
+  if (Number.isNaN(v)) return s.nPairs > 0 && m < s.nPairs ? 'σ missing (too large to add up)' : 'missing'
   if (m > 0) return `σ ≥ ${amount(v, s.unit)} ${missingWords(m)}`
   return `σ ${s.bound[i] ? '≥' : '='} ${amount(v, s.unit)}`
 }

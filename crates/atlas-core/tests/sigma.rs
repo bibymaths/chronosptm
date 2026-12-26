@@ -4,11 +4,11 @@
 //!
 //! The rule, element by element: a flux that is not finite makes the term missing (NaN); both above atol, the exact
 //! `(jf − jr) · ln(jf / jr)`; exactly one at or below atol, the lower bound `2 (jf − jr)² / (jf + jr)`, flagged; both at
-//! or below atol, 0. With `d = jf − jr` and `u = d / (jf + jr)`, the bound is `d · (2u)`, and the log of a ratio
+//! or below atol, 0; a term that overflows, missing too. With `d = jf − jr` and `u = d / (jf + jr)`, the bound is `d · (2u)`, and the log of a ratio
 //! near 1 (|u| < 1/8, `jf + jr` finite) is fdlibm's series `2u + u · R(u²)` rather than the log of the rounded ratio.
 //! The total of a time sums its pairs' terms in the canonical order (four accumulators by pair index
 //! mod 4 over the whole blocks of four, combined as `(a0 + a1) + (a2 + a3)`, then the rest in order), leaves a missing
-//! term out and counts it, and is flagged when a term's flag is set.
+//! (not finite) term out and counts it, and is flagged when a term's flag is set; a sum that overflows is missing.
 //!
 //! `term` and `total` below write the rule and the order out a second time, separately from the crate: the scalar
 //! kernel must give their bits, and every instruction set the scalar kernel's. Every input is seeded and INVENTED.
@@ -106,7 +106,8 @@ mod sigma {
         }
     }
 
-    /// The rule of one term, read from the documentation: the value's bits and the bound flag.
+    /// The rule of one term, read from the documentation: the value's bits and the bound flag. A term that is not
+    /// finite (a quotient or the product overflowed) is missing, as a flux that is not finite makes it.
     fn term(jf: f64, jr: f64, atol: f64) -> (u64, u8) {
         if !jf.is_finite() || !jr.is_finite() {
             return (f64::NAN.to_bits(), 0);
@@ -114,24 +115,27 @@ mod sigma {
         let (jf, jr) = (rate(jf), rate(jr));
         let d = jf - jr;
         let u = d / (jf + jr);
-        if jf > atol && jr > atol {
+        let (v, flag) = if jf > atol && jr > atol {
             let near = u.abs() < 0.125 && (jf + jr).is_finite();
-            (
-                (d * if near { ln_ratio(u) } else { ln(jf / jr) }).to_bits(),
-                0,
-            )
+            (d * if near { ln_ratio(u) } else { ln(jf / jr) }, 0)
         } else if jf > atol || jr > atol {
-            ((d * (2.0 * u)).to_bits(), 1)
+            (d * (2.0 * u), 1)
         } else {
-            (0.0f64.to_bits(), 0)
+            (0.0, 0)
+        };
+        if v.is_finite() {
+            (v.to_bits(), flag)
+        } else {
+            (f64::NAN.to_bits(), 0)
         }
     }
 
     /// The canonical order of one time's total, read from the documentation: the terms of pairs `p < 4 * (P / 4)`
     /// (pair-major: `terms[p * n_times + t]`) go to accumulator `p % 4`, the four are combined as `(a0 + a1) + (a2 +
-    /// a3)`, the pairs after them are added in order; a NaN term is left out and counted; the flag is set when any of
-    /// the time's flags is, or a term is missing (the total is then a lower bound). A NaN total is `f64::NAN`; with
-    /// every term missing (and a pair) the total is `f64::NAN` and the flag 0.
+    /// a3)`, the pairs after them are added in order; a term that is not finite (NaN, ±∞) is missing: left out and
+    /// counted; the flag is set when any of the time's flags is, or a term is missing (the total is then a lower
+    /// bound). With every term missing (and a pair) the total is `f64::NAN` and the flag 0; so it is where the sum of
+    /// the terms present is not finite (too large to add up), with the missing ones still counted.
     fn total(
         terms: &[f64],
         bound: &[u8],
@@ -148,7 +152,7 @@ mod sigma {
             if bound[p * n_times + t] != 0 {
                 flag = 1;
             }
-            if v.is_nan() {
+            if !v.is_finite() {
                 missing += 1;
             } else if p < full {
                 a[p % 4] = a[p % 4] + v;
@@ -157,20 +161,16 @@ mod sigma {
         let mut sum = (a[0] + a[1]) + (a[2] + a[3]);
         for p in full..n_pairs {
             let v = terms[p * n_times + t];
-            if !v.is_nan() {
+            if v.is_finite() {
                 sum = sum + v;
             }
         }
-        if n_pairs > 0 && missing as usize == n_pairs {
+        if (n_pairs > 0 && missing as usize == n_pairs) || !sum.is_finite() {
             (sum, flag) = (f64::NAN, 0);
         } else if missing > 0 {
             flag = 1;
         }
-        (
-            if sum.is_nan() { f64::NAN } else { sum }.to_bits(),
-            flag,
-            missing,
-        )
+        (sum.to_bits(), flag, missing)
     }
 
     /// The terms kernel's output: the values' bits and the flags.
@@ -244,7 +244,7 @@ mod sigma {
     fn sigma_every_isa_equals_scalar_bit_for_bit() {
         let isas = simd_isas();
         let mut rng = Rng(0x5eed_51c0_ffee_0001);
-        let (mut exact, mut bounds, mut zeros, mut missing, mut infinite) = (0, 0, 0, 0, 0);
+        let (mut exact, mut bounds, mut zeros, mut missing, mut overflowed) = (0, 0, 0, 0, 0);
         let lengths: Vec<usize> = (0..=40).chain([63, 64, 65, 1000, 10_000]).collect();
         for &n in &lengths {
             for &atol in &ATOLS {
@@ -259,7 +259,8 @@ mod sigma {
                         (false, _, true) if !(jf[i] > atol && jr[i] > atol) => zeros += 1,
                         _ => exact += 1,
                     }
-                    infinite += usize::from(x.is_infinite());
+                    // finite fluxes whose term overflowed: missing too
+                    overflowed += usize::from(x.is_nan() && jf[i].is_finite() && jr[i].is_finite());
                 }
                 assert_eq!(
                     run_terms(Isa::Scalar, &jf, &jr, atol),
@@ -276,11 +277,12 @@ mod sigma {
             }
         }
         assert!(
-            exact > 10_000 && bounds > 10_000 && zeros > 5_000 && missing > 5_000 && infinite > 10,
-            "exact {exact}, bounds {bounds}, zeros {zeros}, missing {missing}, infinite {infinite}"
+            exact > 10_000 && bounds > 10_000 && zeros > 5_000 && missing > 5_000 && overflowed > 10,
+            "exact {exact}, bounds {bounds}, zeros {zeros}, missing {missing}, overflowed {overflowed}"
         );
 
-        // the totals: terms of many scales and both signs (the order shows in the bits), NaN among them, any flag
+        // the totals: terms of many scales and both signs (the order shows in the bits), NaN and infinities among
+        // them, sums that overflow, any flag
         let mut shapes: Vec<(usize, usize)> = Vec::new();
         for p in 0..=13 {
             for t in [0, 1, 2, 3, 4, 5, 7, 8, 9, 37] {
@@ -288,13 +290,24 @@ mod sigma {
             }
         }
         shapes.extend([(100, 241), (7, 250), (64, 65), (1, 1000)]);
-        let mut counted = 0u64;
+        let (mut counted, mut too_large) = (0u64, 0u64);
         for (n_pairs, n_times) in shapes {
             let cells = n_pairs * n_times;
             let terms: Vec<f64> = (0..cells)
                 .map(|_| match rng.below(12) {
                     0 => f64::NAN,
-                    1 => rng.pick(&[f64::INFINITY, f64::NEG_INFINITY, 0.0, -0.0, 1e300, -1e300]),
+                    // near f64::MAX two of them overflow a sum
+                    1 => rng.pick(&[
+                        f64::INFINITY,
+                        f64::NEG_INFINITY,
+                        0.0,
+                        -0.0,
+                        1e300,
+                        -1e300,
+                        f64::MAX,
+                        -f64::MAX,
+                        1e308,
+                    ]),
                     2 => (rng.unit() - 0.5) * 1e17,
                     _ => rng.log_uniform(1e-12, 1e4) * if rng.below(5) == 0 { -1.0 } else { 1.0 },
                 })
@@ -308,6 +321,9 @@ mod sigma {
                 w
             });
             counted += want.2.iter().map(|&m| m as u64).sum::<u64>();
+            too_large += (want.0.iter().zip(&want.2))
+                .filter(|&(&v, &m)| f64::from_bits(v).is_nan() && (m as usize) < n_pairs)
+                .count() as u64;
             assert_eq!(
                 run_total(Isa::Scalar, &terms, &bound, n_pairs, n_times),
                 want,
@@ -321,7 +337,10 @@ mod sigma {
                 );
             }
         }
-        assert!(counted > 1000, "{counted} missing terms counted");
+        assert!(
+            counted > 1000 && too_large > 10,
+            "{counted} missing terms counted, {too_large} sums too large"
+        );
     }
 
     #[test]
@@ -365,7 +384,8 @@ mod sigma {
                 _ => rng.log_uniform(1.0 + 1e-9, 1e15),
             };
             let big = small * ratio;
-            // (above 10³⁰⁰ the terms overflow: sigma_every_isa_equals_scalar_bit_for_bit covers them)
+            // (above 10³⁰⁰ the terms can overflow, and are then missing: sigma_too_large_is_missing and
+            // sigma_every_isa_equals_scalar_bit_for_bit cover them)
             if big > 1e300 || big <= small {
                 continue;
             }
@@ -417,8 +437,8 @@ mod sigma {
                 d * (jf / jr).ln()
             };
             if want.is_infinite() {
-                // the product overflows (fluxes near 10³⁰⁸, far apart)
-                assert_eq!(exact, want, "{jf:e}, {jr:e}");
+                // the product overflows (fluxes near 10³⁰⁸, far apart): the term is missing
+                assert!(exact.is_nan(), "{jf:e}, {jr:e}: {exact:e}");
             } else {
                 // 8 ε relative, and in the subnormal range a few units of 2⁻¹⁰⁷⁴
                 let tiny = 4.0 * f64::from_bits(1);
@@ -574,9 +594,67 @@ mod sigma {
                 "{isa:?}: missing, never 0"
             );
             assert_eq!(b, vec![0; cases.len()]);
-            // a sum that is NaN (∞ − ∞) is f64::NAN, and not counted as missing
-            let (t, _, m) = run_total(isa, &[inf, ninf], &[0, 0], 2, 1);
-            assert_eq!((t, m), (vec![nan.to_bits()], vec![0]));
+            // a term that is not finite is missing in the total too, whoever wrote it: ±∞ are left out and counted
+            let (t, flag, m) = run_total(isa, &[inf, ninf], &[0, 0], 2, 1);
+            assert_eq!((t, flag, m), (vec![nan.to_bits()], vec![0], vec![2]));
+            let (t, flag, m) = run_total(isa, &[inf, 2.0, 0.5], &[0, 0, 0], 3, 1);
+            assert_eq!((t, flag, m), (vec![2.5f64.to_bits()], vec![1], vec![1]));
+        }
+    }
+
+    #[test]
+    fn sigma_too_large_is_missing() {
+        // finite fluxes whose term overflows (fluxes near 10³⁰⁸, or 10³⁰⁸ apart) have no term: missing, as a flux
+        // that is not finite makes it, never ∞ (sigma.json cannot hold it, and it would be written as no term with
+        // nothing counted missing). J⁺ = 1e300 against J⁻ = 1e-10: the ratio is ∞, and so would the term be.
+        let nan = f64::NAN.to_bits();
+        let atol = 1e-12;
+        let cases = [
+            // the exact term: the ratio overflows, ln(∞) = ∞
+            (1e300, 1e-10, atol),
+            // the exact term: the ratio underflows to 0, ln(0) = −∞ (both sides above an atol of 0)
+            (1e-300, 1e300, 0.0),
+            // the exact term: the ratio and its log are finite, the product overflows
+            (f64::MAX, 1.0, atol),
+            (1e-10, f64::MAX, atol),
+            // the bound (the other side at or below atol): d · 2u overflows
+            (f64::MAX, 0.0, atol),
+            (-3.0, f64::MAX, atol),
+        ];
+        // in lanes of 4 and after them: each case among finite terms, at every place of a block of 4 and in the tail
+        for isa in [Isa::Scalar].into_iter().chain(simd_isas()) {
+            for &(f, r, atol) in &cases {
+                for at in 0..6 {
+                    let (mut jf, mut jr) = (vec![2.0; 6], vec![1.0; 6]);
+                    (jf[at], jr[at]) = (f, r);
+                    let (v, b) = run_terms(isa, &jf, &jr, atol);
+                    assert_eq!((v[at], b[at]), (nan, 0), "{isa:?}: ({f:e}, {r:e}) at {at}");
+                    for k in (0..6).filter(|&k| k != at) {
+                        assert_eq!((v[k], b[k]), (term(2.0, 1.0, atol).0, 0), "{isa:?}: at {k}");
+                    }
+                }
+            }
+            // a term just below the overflow is kept, and exact
+            let (v, b) = run_terms(isa, &[1e300], &[1e-5], atol);
+            assert_eq!((v, b), (vec![term(1e300, 1e-5, atol).0], vec![0]));
+            assert!(f64::from_bits(term(1e300, 1e-5, atol).0).is_finite());
+
+            // a total whose sum overflows, though no term is missing, is missing: NaN, flag 0 (no total to bound),
+            // nothing counted (the readout says "too large to add up"); with a term missing, it is counted
+            let big = f64::MAX;
+            let (t, flag, m) = run_total(isa, &[big, big], &[0, 1], 2, 1);
+            assert_eq!((t, flag, m), (vec![nan], vec![0], vec![0]), "{isa:?}");
+            let (t, flag, m) = run_total(isa, &[big, f64::NAN, big], &[0, 0, 0], 3, 1);
+            assert_eq!((t, flag, m), (vec![nan], vec![0], vec![1]), "{isa:?}");
+            // at 9 times (the lanes, and the times after the last block of 4): every other time overflows
+            let terms: Vec<f64> = (0..18)
+                .map(|c| if (c % 9) % 2 == 0 { big } else { 1.0 })
+                .collect();
+            let (t, flag, m) = run_total(isa, &terms, &[0; 18], 2, 9);
+            for k in 0..9 {
+                let want = if k % 2 == 0 { nan } else { 2.0f64.to_bits() };
+                assert_eq!((t[k], flag[k], m[k]), (want, 0, 0), "{isa:?}: time {k}");
+            }
         }
     }
 

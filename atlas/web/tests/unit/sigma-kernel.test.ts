@@ -40,7 +40,7 @@ async function cores(): Promise<[string, AtlasCore][]> {
 const bits = (a: Float64Array) => Array.from(new BigUint64Array(a.slice().buffer), (b) => b.toString(16))
 
 /** seeded INVENTED fluxes (mulberry32): rates of many scales, near equilibrium and far from it, at and below atol, not
- *  finite */
+ *  finite, and near the largest float64 (terms that overflow, and so are missing) */
 function seeded(seed: number, n: number, atol: number) {
   const r = () => {
     seed = (seed + 0x6d2b79f5) | 0
@@ -52,6 +52,7 @@ function seeded(seed: number, n: number, atol: number) {
     const w = r()
     if (w < 0.05) return [NaN, Infinity, -Infinity][Math.floor(r() * 3)]
     if (w < 0.15) return [0, -0, atol, atol / 2, -1e-12][Math.floor(r() * 5)]
+    if (w < 0.18) return [1e300, 1e306, Number.MAX_VALUE, 1e-300][Math.floor(r() * 4)]
     return Math.exp(Math.log(1e-6) + r() * Math.log(1e10))
   }
   const jf = Float64Array.from({ length: n }, flux)
@@ -125,6 +126,23 @@ describe.skipIf(!have)('the σ kernels in the browser (atlas-core sigma_terms, s
       expect(Number.isNaN(t.total[2]), isa).toBe(true)
       // as JSON (sigma.json): null, never 0
       expect(Array.from(t.total, (v) => (Number.isFinite(v) ? v : null))).toEqual([3, 0.5, null])
+    }
+  })
+
+  it('a term or a sum too large for a float64 is missing, the term counted, in every module', async () => {
+    for (const isa of ISAS) {
+      const c = await core(isa)
+      // in a block of 4 and after it: J⁺ = 1e300 against J⁻ = 1e-10 (atol 1e-12) overflows the ratio
+      const jf = Float64Array.from([2, 1e300, 2, 2, 2, 1e300])
+      const jr = Float64Array.from([1, 1e-10, 1, 1, 1, 1e-10])
+      const t = c.sigmaTerms(jf, jr, 1e-12)
+      expect([1, 5].map((i) => [Number.isNaN(t.value[i]), t.bound[i]]), isa).toEqual([[true, 0], [true, 0]])
+      expect([0, 2, 3, 4].every((i) => t.value[i] > 0 && Number.isFinite(t.value[i])), isa).toBe(true)
+      // 1 pair at 6 times: the two overflowed terms counted missing, the others summed
+      expect(Array.from(c.sigmaTotal(t.value, t.bound, 1, 6).missing), isa).toEqual([0, 1, 0, 0, 0, 1])
+      // two finite terms whose sum is not: no total, no bound, nothing missing (the readout's "too large to add up")
+      const big = c.sigmaTotal(Float64Array.from([Number.MAX_VALUE, Number.MAX_VALUE]), Uint8Array.from([1, 0]), 2, 1)
+      expect([Number.isNaN(big.total[0]), big.bound[0], big.missing[0]], isa).toEqual([true, 0, 0])
     }
   })
 
