@@ -1,6 +1,6 @@
 // No dead code: every .ts and .svelte file under src/ is reached from src/main.ts through static or dynamic imports
-// (workers included, which are named by `new URL('./x.worker.ts', import.meta.url)`). Vendored code (src/vendor) is
-// followed but not required to be reached; declaration files (.d.ts) are read by the compiler, not imported.
+// (workers included, which are named by `new URL('./x.worker.ts', import.meta.url)`), vendored code (src/vendor, and
+// its one plain script) like our own. Declaration files (.d.ts) are read by the compiler, not imported.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,9 @@ const rel = (f: string) => relative(SRC, f).split(sep).join('/')
 
 /** Built ahead of the page that imports them, and only until it does: Zen mode (plan task H2). A file listed here
  *  that main.ts reaches, or that is gone, fails the test: the list only ever shrinks. */
-const AWAITING = ['lib/zen/force.ts', 'lib/zen/load.ts']
+const AWAITING = ['lib/zen/force.ts', 'lib/zen/load.ts', 'vendor/livegraph/viewer.js']
+/** Reached otherwise than by an import: the empty module vite.config.ts puts in place of jsPDF's optional renderers. */
+const BY_ALIAS = ['vendor/pkv/lib/export/empty.ts']
 
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]))
 
@@ -57,17 +59,26 @@ function reachedFrom(entry: string): Set<string> {
 
 describe('no dead code', () => {
   const reached = reachedFrom(join(SRC, 'main.ts'))
-  const sources = walk(SRC).map(rel).filter((f) => /\.(ts|svelte)$/.test(f) && !f.endsWith('.d.ts') && !f.startsWith('vendor/'))
+  const sources = walk(SRC).map(rel).filter((f) => /\.(ts|js|svelte)$/.test(f) && !f.endsWith('.d.ts'))
+
+  it('looks at the whole of src/', () => {
+    // a floor, so that a walk that finds little or nothing cannot pass the tests below
+    expect(sources.length).toBeGreaterThan(100)
+    for (const f of ['main.ts', 'pages/Model.svelte', 'vendor/pkv/lib/export/fonts.ts']) expect(sources, f).toContain(f)
+  })
 
   it('follows dynamic imports and worker URLs', () => {
     for (const f of ['pages/Model.svelte', 'lib/data/parquet.worker.ts', 'lib/similarity/worker.ts']) expect(reached, f).toContain(f)
   })
 
   it('every source file is reachable', () => {
-    expect(sources.filter((f) => !reached.has(f) && !AWAITING.includes(f)).sort()).toEqual([])
+    expect(sources.filter((f) => !reached.has(f) && !AWAITING.includes(f) && !BY_ALIAS.includes(f)).sort()).toEqual([])
   })
 
-  it('a file awaiting its importer is still there and still not reached', () => {
-    expect(AWAITING.filter((f) => !sources.includes(f) || reached.has(f))).toEqual([])
+  it('a file the lists except is still there and still not reached', () => {
+    expect([...AWAITING, ...BY_ALIAS].filter((f) => !sources.includes(f) || reached.has(f))).toEqual([])
+  })
+  it('the alias of the excepted empty module is still in vite.config.ts', () => {
+    expect(readFileSync(join(SRC, '../vite.config.ts'), 'utf8')).toContain('./src/vendor/pkv/lib/export/empty.ts')
   })
 })
