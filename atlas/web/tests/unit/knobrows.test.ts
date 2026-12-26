@@ -272,3 +272,16 @@ describe('the changes', () => {
     expect(items[2].without).toEqual({ experiments: s.experiments.filter((_, i) => i !== 1), params: s.params })
   })
 })
+
+describe('a slider’s words for a screen reader', () => {
+  it('say the value with every status that does not carry it', () => {
+    const rows = parameterGroups(KNOBS, { experiments: [], params: {} }, (id) => id).flatMap((g) => g.rows)
+    expect(rows.length).toBeGreaterThan(0)
+    for (const r of rows) expect(r.valueText).toMatch(new RegExp(`^(no fitted value|[^,]+), ${r.status.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))
+  })
+  it('say a changed value once', () => {
+    const p = KNOBS.parameters.find((x) => x.sbml_id !== null)!
+    const rows = parameterGroups(KNOBS, { experiments: [], params: { [p.sbml_id!]: 0.25 } }, (id) => id).flatMap((g) => g.rows)
+    expect(rows.find((r) => r.id === `param:${p.id}`)!.valueText).toBe('0.25')
+  })
+})

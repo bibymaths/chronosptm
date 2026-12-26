@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Toggle from './Toggle.svelte'
   // The Experiments tab: PhosKinTime's experiments on the run's fitted model (knobrows.ts experimentGroups) in the
   // knob rows. An inhibition's ⋯ holds its time window (the boxes show the run's own window, 0 to its end, until one is
   // typed; an entry the model cannot take is refused in words and the box goes back) and the dose response with its Δ
@@ -78,7 +79,7 @@
     {#if !e}<p class="fan">Set how much first: the window is of the inhibition.</p>{/if}
   {/if}
   <div class="orow">
-    <button type="button" class="tog" class:on={dosed(r.id)} role="switch" aria-checked={dosed(r.id)} aria-label="Dose response" onclick={() => onscenario(withDose(scenario, r.id, !dosed(r.id)), true)}></button>
+    <Toggle on={dosed(r.id)} label="Dose response" onclick={() => onscenario(withDose(scenario, r.id, !dosed(r.id)), true)} />
     <span>Dose response</span>
     <!-- Δ: only while this row's dose response is on -->
     <label class="dd" title={DELTA}>
@@ -96,6 +97,7 @@
 />
 
 <style>
+  .orow { --tog-off: var(--atlas-surface); }
   .orow { display: flex; align-items: center; gap: 7px; white-space: nowrap; flex-wrap: wrap; }
   .dd { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-weight: 600; cursor: pointer; }
   .dd input { margin: 0; accent-color: var(--atlas-accent); }
@@ -103,9 +105,4 @@
   .num { width: 64px; background: var(--atlas-surface); color: var(--atlas-ink); border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--atlas-border-strong); padding: 1px 7px; font: inherit; font-variant-numeric: tabular-nums; }
   .fan { margin: 0; color: var(--atlas-ink-3); font-size: 11.5px; line-height: 1.35; white-space: normal; }
   .refused { margin: 0; color: var(--atlas-ink); font-size: 11.5px; line-height: 1.35; white-space: normal; }
-  .tog { width: 30px; height: 17px; padding: 0; border: 0; border-radius: 999px; background: var(--atlas-surface); box-shadow: inset 0 0 0 1.5px var(--atlas-border-strong); position: relative; flex: none; cursor: pointer; }
-  .tog::after { content: ''; position: absolute; left: 4px; top: 4px; width: 9px; height: 9px; background: var(--atlas-ink); transform: rotate(45deg); border-radius: 1.5px; }
-  .tog.on { background: var(--atlas-change); box-shadow: none; }
-  .tog.on::after { left: auto; right: 3px; top: 3px; width: 11px; height: 11px; border-radius: 50%; transform: none; background: var(--atlas-surface); }
-  .tog:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; }
 </style>

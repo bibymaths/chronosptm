@@ -61,7 +61,7 @@
               <th scope="row">{entityName(e.entity_id, e.entity_kind)}</th>
               <td>{fmt(e)}</td>
               <td class:on={!!c}>{changed ? fmt(c) : '–'}</td>
-              <td>{e.n}</td>
+              <td>{e.n}<small>{e.left_out ? ` · ${e.left_out} left out` : ''}</small></td>
             </tr>
           {/each}
         </tbody>

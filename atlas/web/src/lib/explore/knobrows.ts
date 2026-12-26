@@ -33,6 +33,8 @@ export interface KnobRow {
   control: Control
   /** the status in words: "no change", "80 %", "removed", "kept", "applied", "at bound", "not in this model", … */
   status: string
+  /** a slider's value and status, for a screen reader (the status alone says no value unless it changed) */
+  valueText?: string
   /** the row differs from the model as fitted */
   changed: boolean
   /** why the row cannot be changed; null when it can */
@@ -367,6 +369,7 @@ export function parameterGroups(k: Knobs, s: Scenario, name: (id: string) => str
     const profile = p.profile_lower !== null && p.profile_upper !== null ? `; profile ${fmt(p.profile_lower)} … ${fmt(p.profile_upper)}` : ''
     return {
       id: `param:${p.id}`, label, name: label, search: [p.id, p.sbml_id, p.group, p.layer, ...inner].filter(Boolean).join(' '),
+      valueText: current !== undefined ? status : `${p.value === null ? 'no fitted value' : fmt(p.value)}, ${status}`,
       control: slider(0, SPAN, 1, current !== undefined && sc ? sc.pos(current) : ref, ref, band), status, changed: current !== undefined, disabled: locked, more: false,
       title: `${label}: ${fitted}, ${bounds}${profile}${p.identifiability_label ? `; ${p.identifiability_label}` : ''}${sc && p.lower! > 0 && p.upper! / p.lower! >= 10 ? '; the slider is logarithmic' : ''}`,
     }

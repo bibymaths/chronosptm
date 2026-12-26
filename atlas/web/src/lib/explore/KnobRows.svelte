@@ -6,6 +6,8 @@
   import type { Snippet } from 'svelte'
   import { filterGroups, startsFolded, type KnobGroup, type KnobRow } from './knobrows'
 
+  import Toggle from './Toggle.svelte'
+  const uid = $props.id()
   let { groups, label, disabled = null, hint = null, onedit, options }: {
     groups: KnobGroup[]
     /** the tab's name, for the filter's label */
@@ -50,13 +52,14 @@
     {@const folded = isFolded(g)}
     {@const changed = g.rows.filter((r) => r.changed).length}
     <section class="grp" class:toggles={!g.rows.some((r) => r.control.kind === 'slider')} data-group={g.id} style:--namew={namew(g)}>
-      <button type="button" class="grp-h" aria-expanded={!folded} onclick={() => (folds = { ...folds, [g.id]: !folded })}>
+      <button type="button" class="grp-h" aria-expanded={!folded} aria-controls={folded ? undefined : `${uid}-${g.id}`} onclick={() => (folds = { ...folds, [g.id]: !folded })}>
         <span class="chev" aria-hidden="true">{folded ? '▸' : '▾'}</span>
         <span>{g.label}</span>
         <span class="n" title="{g.rows.length} row{g.rows.length === 1 ? '' : 's'}">{g.rows.length}</span>
         {#if changed}<span class="chgn">{changed} changed</span>{/if}
       </button>
       {#if !folded}
+       <div id="{uid}-{g.id}">
         {#each g.rows as r (r.id)}
           {@const off = why(r)}
           {@const c = r.control}
@@ -71,14 +74,14 @@
                 {#if r.changed}<span class="fill" aria-hidden="true" style:left={pos(Math.min(f, ref))} style:width="calc((100% - 14px) * {Math.abs(f - ref)})"></span>{/if}
                 <span class="dia" aria-hidden="true" style:left={pos(ref)}></span>
                 <input
-                  type="range" min={c.min} max={c.max} step={c.step} value={c.value} aria-label={r.name} aria-valuetext={r.status} disabled={off !== null}
+                  type="range" min={c.min} max={c.max} step={c.step} value={c.value} aria-label={r.name} aria-valuetext={r.valueText ?? r.status} disabled={off !== null}
                   oninput={(e) => onedit(r.id, Number(e.currentTarget.value), false)}
                   onchange={(e) => onedit(r.id, Number(e.currentTarget.value), true)}
                 />
               </span>
             {:else if c.kind === 'toggle'}
               <span class="tcell">
-                <button type="button" class="tog" class:on={c.on} role="switch" aria-checked={c.on} aria-label={r.name} disabled={off !== null} onclick={() => onedit(r.id, !c.on, true)}></button>
+                <Toggle on={c.on} label={r.name} disabled={off !== null} onclick={() => onedit(r.id, !c.on, true)} />
               </span>
             {:else}
               <span class="tcell">
@@ -87,16 +90,17 @@
             {/if}
             <span class="st" class:on={r.changed} data-testid="knob-status" title={r.status}>{r.status}</span>
             {#if r.more && options}
-              <button type="button" class="more" class:open={open === r.id} aria-expanded={open === r.id} aria-label="Options of {r.name}" title="Options" disabled={off !== null} onclick={() => (open = open === r.id ? null : r.id)}>⋯</button>
+              <button type="button" class="more" class:open={open === r.id} aria-expanded={open === r.id} aria-controls={open === r.id && off === null ? `${uid}-options` : undefined} aria-label="Options of {r.name}" title="Options" disabled={off !== null} onclick={() => (open = open === r.id ? null : r.id)}>⋯</button>
             {:else}
               <span></span>
             {/if}
           </div>
           {#if open === r.id && r.more && options && off === null}
-            <div class="kopt" data-testid="knob-options">{@render options(r)}</div>
+            <div class="kopt" id="{uid}-options" data-testid="knob-options">{@render options(r)}</div>
           {/if}
         {/each}
         {#if g.note}<p class="gnote">{g.note}</p>{/if}
+       </div>
       {/if}
     </section>
   {:else}
@@ -152,12 +156,6 @@
   .ms input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--atlas-accent-soft); border-color: var(--atlas-accent); }
   .ms input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--atlas-accent-soft); border-color: var(--atlas-accent); }
   .tcell { display: flex; align-items: center; }
-  .tog { width: 30px; height: 17px; padding: 0; border: 0; border-radius: 999px; background: var(--atlas-surface-2); box-shadow: inset 0 0 0 1.5px var(--atlas-border-strong); position: relative; flex: none; cursor: pointer; }
-  .tog::after { content: ''; position: absolute; left: 4px; top: 4px; width: 9px; height: 9px; background: var(--atlas-ink); transform: rotate(45deg); border-radius: 1.5px; }
-  .tog.on { background: var(--atlas-change); box-shadow: none; }
-  .tog.on::after { left: auto; right: 3px; top: 3px; width: 11px; height: 11px; border-radius: 50%; transform: none; background: var(--atlas-surface); }
-  .tog:disabled { cursor: not-allowed; opacity: 0.55; }
-  .tog:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; }
   .applyb { padding: 2px 10px; font-size: 12px; }
   .kopt { margin: 1px 0 6px 10px; background: var(--atlas-surface-2); border-radius: 9px; padding: 8px 10px; font-size: 12px; display: grid; gap: 7px; color: var(--atlas-ink-2); }
   .gnote { margin: 2px 0 6px; font-size: 11px; line-height: 1.35; color: var(--atlas-ink-3); }

@@ -60,6 +60,9 @@ const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAni
 /** The engine has answered: a simulation, or the stored curves when the model does not run here. */
 const answered = (page: Page) => expect(page.getByTestId('engine-status')).toHaveText(/simulated by the atlas|stored trajectories/)
 
+/** A knob row's status in words. */
+const status = (page: Page, row: string) => page.getByTestId('knobs').locator(`[data-row="${row}"]`).getByTestId('knob-status')
+
 test.describe('the Explorer', () => {
   test('model opens with the band closed, cascade, and the knobs shown', async ({ page, go }) => {
     await go(MODEL)
@@ -347,7 +350,6 @@ test.describe('a model that cannot run here', () => {
 
 // The knobs panel: Experiments, Parameters and Changes in one row layout; the reference fixture's kinase is K10001.
 test.describe('the knobs', () => {
-  const status = (page: Page, row: string) => page.getByTestId('knobs').locator(`[data-row="${row}"]`).getByTestId('knob-status')
   const link = (page: Page) => decodeURIComponent(new URL(page.url()).hash)
 
   test('inhibit K10001 80 % changes the curves and the band; Changes lists it', async ({ page, go }) => {
@@ -375,9 +377,26 @@ test.describe('the knobs', () => {
     await expect(knobs.getByTestId('change-text')).toHaveText(['Inhibit K10001 · 80 %'])
     const total = knobs.getByTestId('distance-total')
     await expect(total).toContainText('all 7 entities')
-    await expect(total).toContainText('76')
+    await expect(total.locator('td').nth(2)).toHaveText('76')
+    // an entity with a measured value left out says so in its row, not only in its title
+    for (const row of await knobs.getByTestId('distances').locator('tbody tr').all()) {
+      const left = ((await row.getAttribute('title')) ?? '').match(/^\d+/)?.[0]
+      await expect(row.locator('td').nth(2)).toHaveText(left ? new RegExp(`^\\d+ · ${left} left out$`) : /^\d+$/)
+    }
     await expect(knobs.getByTestId('distances')).toContainText('computed by the atlas')
     await expect(knobs.getByRole('button', { name: 'Copy link' })).toBeEnabled()
+    // the sliders say their value, and what each control opens is named
+    const grp = knobs.locator('section.grp').first()
+    await knobs.getByRole('tab', { name: /Parameters/ }).click()
+    const slider = knobs.getByRole('slider').first()
+    await expect(slider).toHaveAttribute('aria-valuetext', /^[0-9.e+-]+, /)
+    const head = grp.locator('button.grp-h')
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click()
+    await expect(knobs.locator(`[id="${await head.getAttribute('aria-controls')}"]`)).toBeVisible()
+    await knobs.getByRole('tab', { name: /Inhibit|Experiments/ }).first().click()
+    const more = knobs.getByRole('button', { name: /^Options of / }).first()
+    await more.click()
+    await expect(knobs.locator(`[id="${await more.getAttribute('aria-controls')}"]`)).toBeVisible()
   })
 
   test('a parameter drag re-simulates within 100 ms of the last input', async ({ page, go }) => {
@@ -711,7 +730,6 @@ test.describe('the knobs, with a slow solver', () => {
     expect([...new Set(seen.map((x) => x.d).filter((d) => d !== ''))], 'one drawing of the fitted curve').toHaveLength(1)
   })
 
-  const status = (page: Page, row: string) => page.getByTestId('knobs').locator(`[data-row="${row}"]`).getByTestId('knob-status')
 })
 
 // Moved here from F4: the renderers in a real page.
