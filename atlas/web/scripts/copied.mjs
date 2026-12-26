@@ -63,6 +63,22 @@ for (const [file, sha] of Object.entries(LIVEGRAPH.files)) {
   rows.push({ here: to, origin: `livegraph:livegraph/viewer/${file}`, tag: LIVEGRAPH.origin, licence: LIVEGRAPH.licence, changed: same ? 'no' : 'yes (see src/vendor/livegraph/CHANGES.md)' })
 }
 
+// test fixtures: an earlier release's own file of this repository, byte for byte, used only by the unit tests (its
+// header is the release's, so the scan below would take it for an adapted file of the site)
+const FIXTURES = [
+  { to: 'tests/unit/fixtures/sw-v0.1.4.js', from: 'atlas/web/public/sw.js', tag: 'v0.1.4', commit: 'd5a0a695c9d8823f74f1b3821c8ec5b42794e98c', test: 'tests/unit/speed.test.ts' },
+]
+for (const f of FIXTURES) {
+  vendored.add(f.to)
+  rows.push({
+    here: f.to,
+    origin: `chronosptm:${f.from} (this repository's own service worker of ${f.tag}, itself adapted from coi-serviceworker v0.1.7)`,
+    tag: `${f.tag}, ${f.commit}`,
+    licence: 'MIT, © 2026 Abhinav Mishra (this repository); the coi-serviceworker notice, MIT, © 2021 Guido Zuidhof and contributors, kept in the file',
+    changed: `no: byte for byte, used only as a test fixture (${f.test} checks it against git show ${f.tag}:${f.from} where the tag is fetched)`,
+  })
+}
+
 // adapted files: parse their header (the first lines up to the first blank or code line). Skipped: what the build
 // writes or installs (node_modules, dist, the contract validators, test results) and the site's snapshot and wasm
 // folders, public/data and public/wasm; a source folder named data or wasm (src/lib/data, src/lib/wasm) is read.

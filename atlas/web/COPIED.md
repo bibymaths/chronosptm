@@ -209,6 +209,7 @@ the footer of Home and of every study page.
 | src/vendor/pkv/LICENSE | phoskintime-vis:LICENSE | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/livegraph/viewer.js | livegraph:livegraph/viewer/viewer.js | livegraph 1.0.0, zip supplied by the user on 2026-12-25, sha256 c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51 | MIT, Copyright (c) 2026 Aditya Mishra | yes (see src/vendor/livegraph/CHANGES.md) |
 | src/vendor/livegraph/viewer.css | livegraph:livegraph/viewer/viewer.css | livegraph 1.0.0, zip supplied by the user on 2026-12-25, sha256 c619132138e3a9ade9527c8f3a037753169977d37338a3fe0e2a4ff1897cdd51 | MIT, Copyright (c) 2026 Aditya Mishra | no |
+| tests/unit/fixtures/sw-v0.1.4.js | chronosptm:atlas/web/public/sw.js (this repository's own service worker of v0.1.4, itself adapted from coi-serviceworker v0.1.7) | v0.1.4, d5a0a695c9d8823f74f1b3821c8ec5b42794e98c | MIT, © 2026 Abhinav Mishra (this repository); the coi-serviceworker notice, MIT, © 2021 Guido Zuidhof and contributors, kept in the file | no: byte for byte, used only as a test fixture (tests/unit/speed.test.ts checks it against git show v0.1.4:atlas/web/public/sw.js where the tag is fetched) |
 
 ## Adapted
 
@@ -222,7 +223,6 @@ the footer of Home and of every study page.
 | src/lib/similarity/pool.ts | alignwave:web/src/lib/pool.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 | src/lib/ui/Palette.svelte | phoskintime-vis:src/lib/ui/CommandPalette.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
 | tests/e2e/fixtures.ts | alignwave:web/tests/fixtures.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
-| tests/unit/fixtures/sw-v0.1.4.js | alignwave:web/public/coi-serviceworker.js (coi-serviceworker v0.1.7, MIT, © 2021 Guido Zuidhof and contributors, as vendored there) | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2021 Guido Zuidhof and contributors (notice kept in the file) | yes (adapted: the file header says how) |
 
 ## Notes
 
