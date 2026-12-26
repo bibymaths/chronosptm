@@ -336,6 +336,15 @@ def _engine(bundle: Path, dst: Path, run_id: str, joinable: dict[tuple, str], re
     return None if built is None else f"runs/{run_id}/engine"
 
 
+def _model_entities(knobs: Path) -> list[str]:
+    """The ids of the genes and kinases of a run's model (its engine/knobs.json), sorted, each once: the Explorer's own
+    entities. Empty without knobs.json (a run with no engine)."""
+    if not knobs.is_file():
+        return []
+    k = json.loads(knobs.read_text())
+    return sorted({x["id"] for x in [*k.get("genes", []), *k.get("kinases", [])] if x.get("id")})
+
+
 def _bundle_tables(zip_path: Path) -> tuple[dict, dict[str, bytes], list[str]]:
     with zipfile.ZipFile(zip_path) as z:
         names = z.namelist()
@@ -473,7 +482,9 @@ def gather_runs(cfg: dict | None, sources: dict, export: dict, out: Path, rec: R
                           "path": f"runs/{run_id}/{card['mechanism']['file']}"},
             "sbml": [{"inside_bundle": n} for n in sbml], **model_paths,
             "licence": {k: lic.get(k) for k in ("license", "doi", "attribution", "redistribute_data")},
-            "entities": sorted(entities), "layers": manifest.get("layers"), "producer": manifest.get("producer"),
+            "entities": sorted(entities),
+            "model_entities": _model_entities(dst / "engine" / "knobs.json") if model_paths["engine"] else [],
+            "layers": manifest.get("layers"), "producer": manifest.get("producer"),
             "data_ref": {k: (card.get("data_ref") or {}).get(k) for k in (
                 "records_sha256", "api_version", "n_records", "source", "via", "time_unit", "value_type")}}))
         rec.licences.append({"scope": "run", "key": run_id, "license": lic.get("license"), "doi": lic.get("doi"),

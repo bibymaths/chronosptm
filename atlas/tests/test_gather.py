@@ -372,6 +372,34 @@ def test_run_engine_files(snapshot):
     assert verify(seal_copy(snapshot)) == []
 
 
+def test_runs_json_lists_each_models_entities(snapshot):
+    # model_entities: the ids of the genes and kinases of the run's model (engine/knobs.json), sorted, each once. They
+    # are the Explorer's own entities: the model an entity opens (an old link, Home's search) is read from runs.json
+    runs = json.loads((snapshot / "runs" / "runs.json").read_text())["runs"]
+    assert runs
+    for run in runs:
+        knobs = json.loads((snapshot / run["engine"] / "knobs.json").read_text())
+        assert run["model_entities"] == sorted({x["id"] for x in knobs["genes"] + knobs["kinases"]})
+        assert run["model_entities"] == ["K10001", "P10001", "P10002", "T10001"]
+        # entities stays the join to the export: the model's TF gene and its kinase are not measured
+        assert run["entities"] == ["P10001", "P10001-S-5-phospho", "P10001-T-9-phospho", "P10002",
+                                   "P10002-Y-3-phospho"]
+
+
+def test_a_run_without_an_engine_has_no_model_entities(inputs, tmp_path, monkeypatch):
+    from atlas.build import engine
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("an invented failure of the engine")
+
+    monkeypatch.setattr(engine, "build", fail)
+    out = gather(config_with(inputs, tmp_path, "no-engine"))
+    runs = json.loads((out / "runs" / "runs.json").read_text())["runs"]
+    assert [r["run_id"] for r in runs] == ["run-open-1", "run-open-2"]
+    for run in runs:
+        assert run["engine"] is None and run["model_entities"] == []
+
+
 def test_without_node_the_gather_still_finishes(inputs, tmp_path, monkeypatch, capsys):
     from atlas.build import engine
 

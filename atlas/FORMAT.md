@@ -118,8 +118,8 @@ recompute the curve for another length scale. It is present only for sources tha
 null"}, "model": "runs/<run_id>/model.xml or null", "petab_v1": "runs/<run_id>/petab/v1/problem.yaml or null",
 "petab_v2": "runs/<run_id>/petab/v2/problem.yaml or null", "engine": "runs/<run_id>/engine or null", "mechanism":
 {"file", "sha256", "path"}, "sbml": [{"inside_bundle": "<path>"}], "licence": {…}, "entities": ["<entity_id>"],
-"layers": [<bundle manifest layers>], "producer": {…}, "rivals": ["<run_id>"], "data_ref": {"records_sha256",
-"api_version", "n_records", …}}], "note": "…"}`
+"model_entities": ["<id>"], "layers": [<bundle manifest layers>], "producer": {…}, "rivals": ["<run_id>"],
+"data_ref": {"records_sha256", "api_version", "n_records", …}}], "note": "…"}`
 
 A run is in the snapshot only if all hold: its card is under `models/` with `visibility` public; `pktmodels.licence.load`
 reads its study's licence record (and its measured drive's) and `pktmodels.licence.may_publish_bundle` allows each;
@@ -131,6 +131,12 @@ the run's licence gate; each is null when the bundle does not hold that file. A 
 `..` or an absolute path is refused: the run is left out and listed in `joins`.
 
 `rivals` are the other public runs on the same study key with a different mechanism (a join, not a comparison).
+
+`entities` are the export's entities the run's stored trajectories join to (as `runs/trajectories.parquet` joins
+them). `model_entities` are the ids of the genes and kinases of the run's model, as its `engine/knobs.json` lists them
+(`genes[].id`, `kinases[].id`), sorted, each once: the Explorer's own entities, a model's TF gene and its kinases among
+them, measured or not. It is empty when `engine` is null. The site picks the model an entity opens (an old link, Home's
+search) from these two lists, the export's study order and `runs/distances.json`; it reads no `knobs.json` for it.
 
 ### runs/<run_id>/engine/
 
