@@ -1626,8 +1626,13 @@ test.describe('similar curves, top k', () => {
     // pool 3 (phospho) has 6 curves, pools 4 and 5 four each: less the card's own study and entity (both runs')
     await expect.poll(() => counts(page)).toEqual(['S5 phospho: 4 model, 0 measured', 'T9 phospho: 4 model, 0 measured', 'mRNA: 2 model, 0 measured', 'Protein: 2 model, 0 measured'])
     const notes = page.getByTestId('card').getByTestId('card-note')
-    await expect(notes.nth(0)).toContainText('similar model curves: to as fitted, from the index; 4 of 5: only 4 curves share this value type')
-    await expect(notes.nth(2)).toContainText('similar model curves: to as fitted, from the index; 2 of 5: only 2 curves share this value type')
+    await expect(notes.nth(0)).toContainText('similar model curves: to as fitted, from the index; 4 of 5: only 4 curves can be compared with it')
+    await expect(notes.nth(2)).toContainText('similar model curves: to as fitted, from the index; 2 of 5: only 2 curves can be compared with it')
+    // what cannot be seen apart is said: two runs' identical curves drawn as one line, mRNA's two under as fitted
+    await expect(notes.nth(0)).toContainText('4 similar curves are drawn as 2 lines (they coincide)')
+    await expect(notes.nth(2)).toContainText('2 similar curves lie under as fitted')
+    await expect(notes.nth(3)).toContainText('2 similar curves are drawn as 1 line (they coincide)')
+    await expect(notes.nth(3)).not.toContainText('under as fitted')
     await expect(page.getByTestId('sim').getByRole('button', { name: 'model', exact: true })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -1703,7 +1708,7 @@ test.describe('similar curves, top k', () => {
     await answered(page)
     const card = page.getByTestId('card').first()
     await expect(card.locator('path.changed')).toHaveAttribute('d', /^M/)
-    await expect(card.getByTestId('card-note')).toContainText('similar model curves: to your change, searched live with atlas-core’s kernels; 4 of 5: only 4 curves share this value type')
+    await expect(card.getByTestId('card-note')).toContainText('similar model curves: to your change, searched live with atlas-core’s kernels; 4 of 5: only 4 curves can be compared with it')
     await expect(card.getByTestId('sim-line')).toHaveCount(4)
     await expect(card.getByTestId('sim-line').first()).toHaveAttribute('data-via', 'live')
     // measured: from the index, whatever the change
@@ -1731,6 +1736,45 @@ test.describe('similar curves, top k', () => {
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
       expect(r.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)).toEqual([])
     })
+
+  test('with the curves folded the band keeps its bright nodes and its words', async ({ page, go }) => {
+    await go(`${MODEL}?plots=closed&net=open&sim=5`)
+    await answered(page)
+    await expect(page.getByTestId('card')).toHaveCount(0)
+    await expect(page.getByTestId('net-sim')).toHaveText('similar, top 5: the cards’ nodes and this model’s nodes of their matches stay bright; the rest is dimmed')
+    for (const k of [...BANDS_OWN, 'site:P10002_Y_3']) await expect(node(page, k)).toHaveAttribute('opacity', '1')
+    for (const k of ['kinase:K10001', 'tf:T10001']) await expect(node(page, k)).toHaveAttribute('opacity', '0.35')
+    // opened again: the same, with the lines on the cards
+    await page.getByTestId('plots-toggle').click()
+    await expect(page.getByTestId('card').first().getByTestId('sim-line')).toHaveCount(4)
+    await expect(node(page, 'kinase:K10001')).toHaveAttribute('opacity', '0.35')
+  })
+
+  test('a slider held starts no live search; letting it go starts one', async ({ page, go }) => {
+    await go(`${MODEL}?sim=5`)
+    await answered(page)
+    const card = page.getByTestId('card').first()
+    await expect(card.getByTestId('sim-line')).toHaveCount(4)
+    const knobs = page.getByTestId('knobs')
+    await knobs.getByRole('tab', { name: 'Parameters' }).click()
+    const slider = knobs.getByRole('slider', { name: 'Dp_i[P10001_S_5]' })
+    await slider.scrollIntoViewIfNeeded()
+    const b = (await slider.boundingBox())!
+    const at = b.x + 8 + ((b.width - 16) * Number(await slider.inputValue())) / 1000, y = b.y + b.height / 2
+    await page.mouse.move(at, y)
+    await page.mouse.down()
+    for (let i = 1; i <= 6; i++) {
+      await page.mouse.move(at - 8 * i, y)
+      await page.waitForTimeout(40)
+    }
+    // held: your change is drawn, and its search waits for the slider
+    await expect(card.locator('path.changed')).toHaveAttribute('d', /^M/)
+    await expect(card.getByTestId('card-note')).toContainText('similar model curves: your change is searched once it is let go and simulated')
+    await expect(card.getByTestId('sim-line')).toHaveCount(0)
+    await page.mouse.up()
+    await expect(card.getByTestId('card-note')).toContainText('similar model curves: to your change, searched live with atlas-core’s kernels')
+    await expect(card.getByTestId('sim-line').first()).toHaveAttribute('data-via', 'live')
+  })
 
   test('in the Δ view no match is drawn, and the control says why', async ({ page, go }) => {
     const DOSE = x(['dose', ['inhibit', 'K10001', 0.8]])

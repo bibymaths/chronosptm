@@ -417,9 +417,13 @@
   let simBright = $state.raw<ReadonlySet<string> | null>(null)
   const simDim = $derived(simBright && graph ? new Set(graph.nodes.map((n) => n.key).filter((k) => !simBright!.has(k))) : undefined)
   const simDimWords = $derived(s.sim && simBright ? `similar, top ${s.sim.k}: the cards’ nodes and this model’s nodes of their matches stay bright; the rest is dimmed` : null)
+  /** the change a live top-k search may search (its share-link text; '' none): the one the cards draw, once no slider is
+   *  held and the change let go is simulated (or failed, the cards then drawing the last one the solver finished); null
+   *  until then, so a drag starts no search, and one starts when it settles */
+  const simChange = $derived(draft !== null ? null : !changed ? '' : changedKey === key || simFailure !== null ? changedKey : null)
   const similar = $derived(data && data.run ? {
     atlas, run: { runId: id, studyKey: data.run.study_key }, sim: s.sim, onsim: (sim: ExploreState['sim']) => setState({ sim }),
-    entities: data.entities, nodes: bandEntities, linkTo, onbright: (b: ReadonlySet<string> | null) => (simBright = b),
+    entities: data.entities, nodes: bandEntities, linkTo, change: simChange, onbright: (b: ReadonlySet<string> | null) => (simBright = b),
   } : null)
   /** the entity the link keeps, in words as this page names it: a site's id is the site of its gene */
   const keptWords = $derived.by(() => {

@@ -2,6 +2,7 @@
 // A stored query is answered from the precomputed rows (topk.i32, topk.f32); a live query, resampled by the index's
 // rules and searched with atlas-core's kernels, gives the same answer for a stored curve, bit for bit, on every module
 // and instruction set; k is clamped to 1–20 and the pool picks the query (model and measured are never ranked together).
+// A drag starts no live search, one starts when it settles, and a newer change cancels the older's.
 import { describe, expect, it } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -10,7 +11,8 @@ import { Atlas } from '../../src/lib/data/atlas'
 import { SimilarityData } from '../../src/lib/similarity/data'
 import { InlineDistancer, rowValue, sharedGrid } from '../../src/lib/similarity/search'
 import { AtlasCore, ISA_CODE, type Isa } from '../../src/lib/wasm/atlas-core'
-import { brightNodes, cardQuery, clampK, hoverWords, simLines, simWords, topK, type LiveCurve, type Match, type QueryCurve, type Searcher } from '../../src/lib/explore/topk'
+import { brightNodes, cardQuery, clampK, hiddenUnder, hoverWords, linesDrawn, unseenWords, simLines, simWords, topK, TopKSearches, type LiveCurve, type Match, type QueryCurve, type Searcher } from '../../src/lib/explore/topk'
+import { isAbortError } from '../../src/lib/similarity/search'
 import { SNAPSHOT, folderFetcher, haveSnapshot } from './helpers'
 
 const manifestPath = 'public/wasm/manifest.json'
@@ -68,6 +70,7 @@ describe.skipIf(!haveSnapshot || !have)('Similar: top k', () => {
           const c = data.curve(m.row)
           expect(m).toMatchObject({ id: c.id, kind: c.kind, entity: c.entity_id, study: c.study_key, run_id: c.kind === 'model' ? c.source : null, valueType: c.value_type, scaled: data.poolOf(m.row).scaled, via: 'index' })
           const g = sharedGrid(q0, c, data.index.grid, data.index.min_overlap)!
+          expect(m.grid).toEqual(g)
           expect(m.range).toEqual([g[0], g[g.length - 1]])
         }
       }
@@ -170,14 +173,18 @@ describe.skipIf(!haveSnapshot || !have)('Similar: top k', () => {
     const s = searcher(data, await core('scalar'))
     const q = cardQuery({ entityId: S5, entityKind: 'ptm_site', changedStored: null }, { data, runId: RUN, studyKey: STUDY, timeUnit: 'min' })
     const m = await topK(q, 5, 'model', s)
-    expect(simWords(q, m, 5, 'model')).toEqual(['similar model curves: to as fitted, from the index; 4 of 5: only 4 curves share this value type'])
+    expect(simWords(q, m, 5, 'model')).toEqual(['similar model curves: to as fitted, from the index; 4 of 5: only 4 curves can be compared with it'])
     const r = await topK(q, 5, 'measured', s)
     expect(simWords(q, r, 5, 'measured')).toEqual(['similar measured curves: to the card’s measured values (2 replicates), from the index; your change does not change them'])
     expect(simWords(q, [...m, ...r], 5, 'both')).toEqual([...simWords(q, m, 5, 'model'), ...simWords(q, r, 5, 'measured')])
     const live: QueryCurve = { model: { live: { kind: 'model', valueType: 'fold change (phospho)', noise: null, study: STUDY, entity: S5, times: [], values: [] } }, measured: q.measured }
     expect(simWords(live, m.slice(0, 4), 4, 'model')).toEqual(['similar model curves: to your change, searched live with atlas-core’s kernels'])
     expect(simWords({ model: { none: 'no entity' }, measured: { none: 'none here' } }, [], 5, 'both')).toEqual(['no similar model curve: no entity', 'no similar measured curve: none here'])
-    expect(simWords(q, [], 5, 'model')).toEqual(['similar model curves: to as fitted, from the index; 0 of 5: no curve shares this value type'])
+    expect(simWords(q, [], 5, 'model')).toEqual(['similar model curves: to as fitted, from the index; 0 of 5: no curve can be compared with it'])
+    expect(simWords(q, m.slice(0, 1), 5, 'model')).toEqual(['similar model curves: to as fitted, from the index; 1 of 5: only 1 curve can be compared with it'])
+    // a live search waiting for the slider, or failed: said as such
+    expect(simWords(live, [], 5, 'model', { waiting: true })).toEqual(['similar model curves: your change is searched once it is let go and simulated'])
+    expect(simWords(live, [], 5, 'model', { failed: 'no wasm here' })).toEqual(['no similar model curve: your change could not be searched in this browser (no wasm here)'])
   })
 
   it('a match is drawn over the range compared, at the grid points, on the card’s scale, and named in words', async () => {
@@ -191,9 +198,10 @@ describe.skipIf(!haveSnapshot || !have)('Similar: top k', () => {
       expect(lines.map((l) => l.kind)).toEqual(['model', 'model', 'measured', 'measured'])
       for (const [j, l] of lines.entries()) {
         const m = both[j], c = data.curve(m.row)
+        // at the grid points it was compared at, those of the comparison itself (never rebuilt from its ends)
         expect(l.pts).toHaveLength(S)
-        expect(l.pts[0].t).toBe(m.range[0])
-        expect(l.pts[S - 1].t).toBe(m.range[1])
+        expect(l.pts.map((p) => p.t)).toEqual(sharedGrid(data.curve(q.model && 'row' in q.model ? q.model.row : -1), c, S, data.index.min_overlap))
+        expect([l.pts[0].t, l.pts[S - 1].t]).toEqual(m.range)
         for (const p of l.pts) {
           const v = rowValue(data.row(m.row), c.t0, c.t1, p.t)
           // a model match is a fold change: as it is on fold change, its log2 on log2; a measured one is a log2 fold change
@@ -210,7 +218,7 @@ describe.skipIf(!haveSnapshot || !have)('Similar: top k', () => {
   })
 
   it('the band keeps the cards’ nodes and this model’s nodes of their matches bright', () => {
-    const at = (o: Partial<Match>): Match => ({ row: 0, id: '', kind: 'model', entity: null, entityKind: null, study: STUDY, run_id: RUN, valueType: null, distance: 0.1, scaled: false, range: [0, 1], via: 'index', ...o })
+    const at = (o: Partial<Match>): Match => ({ row: 0, id: '', kind: 'model', entity: null, entityKind: null, study: STUDY, run_id: RUN, valueType: null, distance: 0.1, scaled: false, grid: [0, 1], range: [0, 1], via: 'index', ...o })
     const nodes = [
       { key: 'site:S5', entityId: S5, entityKind: 'ptm_site' },
       { key: 'site:T9', entityId: 'P10001-T-9-phospho', entityKind: 'ptm_site' },
@@ -231,15 +239,141 @@ describe.skipIf(!haveSnapshot || !have)('Similar: top k', () => {
     ]
     expect([...brightNodes(['site:S5'], matches, { runId: RUN, studyKey: STUDY }, nodes)].sort()).toEqual(['protein:P2', 'site:S5', 'site:T9'])
   })
+
+  const CTX = { runId: RUN, studyKey: STUDY, timeUnit: 'min' }
+  /** the S5 card with your change at a drag step: its values move with the step */
+  const card = (step: number) => ({ key: 'site:S5', entityId: S5, entityKind: 'ptm_site', changedStored: { unit: 'fold change', times: Float64Array.from([0, 30, 60, 120, 240]), values: Float64Array.from([1, 1.5 + step / 10, 2, 1.8, 1.2]) } })
+  const counting = (data: SimilarityData, c: AtlasCore) => {
+    const n = { engine: 0 }
+    const s: Searcher = { data, engine: async () => (n.engine++, { core: c, distancer: new InlineDistancer(c) }) }
+    return { s, n }
+  }
+
+  it('a drag of N steps starts no live search; one starts when it settles, once per card for that change', async () => {
+    const { data } = await snapshot()
+    const { s, n } = counting(data, await core('scalar'))
+    const searches = new TopKSearches(s)
+    const N = 12
+    // while the slider is held (change null): the index answers come, the live part waits, no search starts
+    for (let step = 0; step < N; step++) {
+      const [a] = await searches.answer([card(step)], { k: 5, pool: 'both', change: null, ...CTX })
+      expect(a.live).toEqual({ waiting: true })
+      expect(a.ms.every((m) => m.kind === 'measured' && m.via === 'index')).toBe(true)
+      expect(a.ms).toHaveLength(5)
+    }
+    expect([searches.started, n.engine]).toEqual([0, 0])
+    // let go and simulated: one live search, answered as the live path answers it
+    const [a] = await searches.answer([card(N - 1)], { k: 5, pool: 'both', change: 'x=settled', ...CTX })
+    expect(searches.started).toBe(1)
+    expect(a.live).toBeNull()
+    const want = await topK(cardQuery(card(N - 1), { data, ...CTX }), 5, 'model', s)
+    expect(a.ms.filter((m) => m.kind === 'model')).toEqual(want)
+    expect(want.every((m) => m.via === 'live')).toBe(true)
+    // the same change again (another pool, the playhead, the scale): no new search
+    await searches.answer([card(N - 1)], { k: 5, pool: 'model', change: 'x=settled', ...CTX })
+    await searches.answer([card(N - 1)], { k: 5, pool: 'both', change: 'x=settled', ...CTX })
+    expect(searches.started).toBe(1)
+    // another k is another search; a card from the index never starts one
+    await searches.answer([card(N - 1), { key: 'mrna:P10001', entityId: 'P10001', entityKind: 'transcript', changedStored: null }], { k: 6, pool: 'model', change: 'x=settled', ...CTX })
+    expect(searches.started).toBe(2)
+  })
+
+  it('a newer change cancels the older’s live search: its answer is dropped, the newer one answers', async () => {
+    const { data } = await snapshot()
+    const { s } = counting(data, await core('scalar'))
+    const searches = new TopKSearches(s)
+    const older = searches.answer([card(1)], { k: 5, pool: 'model', change: 'x=one', ...CTX })
+    const newer = searches.answer([card(2)], { k: 5, pool: 'model', change: 'x=two', ...CTX })
+    const err = await older.then(() => null, (e: unknown) => e)
+    expect(isAbortError(err)).toBe(true)
+    const [b] = await newer
+    expect(b.ms).toEqual(await topK(cardQuery(card(2), { data, ...CTX }), 5, 'model', s))
+    expect(searches.started).toBe(2)
+  })
+
+  it('a live search that fails is said on its card only; the index answers stay, and it is tried again', async () => {
+    const { data } = await snapshot()
+    const searches = new TopKSearches({ data, engine: () => Promise.reject(new Error('no wasm here')) })
+    const mrna = { key: 'mrna:P10001', entityId: 'P10001', entityKind: 'transcript', changedStored: null }
+    const [a, b] = await searches.answer([card(1), mrna], { k: 5, pool: 'both', change: 'x=one', ...CTX })
+    expect(a.live).toEqual({ failed: 'no wasm here' })
+    expect(a.ms.map((m) => m.kind)).toEqual(['measured', 'measured', 'measured', 'measured', 'measured'])
+    expect(simWords(a.q, a.ms, 5, 'both', a.live)[0]).toBe('no similar model curve: your change could not be searched in this browser (no wasm here)')
+    // the other card's model curve is from the index: untouched
+    expect(b.live).toBeNull()
+    expect(b.ms.filter((m) => m.kind === 'model').length).toBeGreaterThan(0)
+    await searches.answer([card(1)], { k: 5, pool: 'both', change: 'x=one', ...CTX })
+    expect(searches.started).toBe(2)
+  })
+
+  it('a card’s rows come from one map per similarity data: the index is scanned once, not once per card', async () => {
+    const { data } = await snapshot()
+    let reads = 0
+    const ids = data.index.curves.entity_id
+    const counted = new Proxy(ids, { get: (t, p, r) => (typeof p === 'string' && /^\d+$/.test(p) && reads++, Reflect.get(t, p, r)) })
+    const fake = { n: data.n, pools: data.pools, index: { ...data.index, curves: { ...data.index.curves, entity_id: counted } } } as unknown as SimilarityData
+    const site = { entityId: S5, entityKind: 'ptm_site', changedStored: null }
+    const first = cardQuery(site, { data: fake, ...CTX })
+    expect(reads).toBeGreaterThanOrEqual(data.n)
+    reads = 0
+    expect(cardQuery(site, { data: fake, ...CTX })).toEqual(first)
+    // the entity's own rows only (each entity kind read from its id once)
+    expect(reads).toBe(Array.from(ids).filter((e) => e === S5).length)
+  })
+
+  it('replicates of another pool are left out, and the card says how many and why', async () => {
+    const { data } = await snapshot()
+    const r2 = rowOf(data, `measured|${STUDY}|${S5}|ptm_site||r2`)
+    // one replicate in each pool: the tie keeps the lower pool's (the measured one), and the other is said
+    const other = data.pools.find((p) => p.pool > data.poolOf(r2).pool)!
+    const said = `${other.value_type}, ${other.scaled ? 'noise known' : 'noise not known'}`
+    const pool = Array.from(data.index.curves.pool)
+    pool[r2] = other.pool
+    const fake = { n: data.n, pools: data.pools, index: { ...data.index, curves: { ...data.index.curves, pool } } } as unknown as SimilarityData
+    const q = cardQuery({ entityId: S5, entityKind: 'ptm_site', changedStored: null }, { data: fake, ...CTX })
+    expect(q.measured).toEqual({
+      rows: [rowOf(data, `measured|${STUDY}|${S5}|ptm_site||r1`)],
+      leftOut: { count: 1, why: `its pool (${said}) is not the compared replicate’s (log2_fc, noise not known), and curves of two pools are never compared together` },
+    })
+    expect(simWords(q, [], 5, 'measured')[0]).toBe(`similar measured curves: to the card’s measured values (1 replicate), from the index; 1 replicate left out: its pool (${said}) is not the compared replicate’s (log2_fc, noise not known), and curves of two pools are never compared together; your change does not change them; 0 of 5: no curve can be compared with it`)
+  })
+})
+
+describe('similar curves that cannot be seen apart', () => {
+  const fitted = [{ t: 0, y: 1 }, { t: 10, y: 2 }, { t: 20, y: 2 }]
+  const px = (v: number) => -100 * v
+  it('a curve under as fitted: every drawn point within 2 px of it (about its width), where it has a value', () => {
+    // on it (linear between its points), within 2 px, off it by more, past its end, under a gap of it, or nothing drawn
+    const on = [{ t: 0, y: 1 }, { t: 5, y: 1.5 }, { t: 20, y: 2 }]
+    const near = [{ t: 0, y: 1.019 }, { t: 15, y: 1.985 }, { t: 18, y: null }]
+    const off = [{ t: 0, y: 1 }, { t: 10, y: 2.03 }]
+    const past = [{ t: 5, y: 1.5 }, { t: 25, y: 2 }]
+    expect(hiddenUnder([on, near, off, past, [{ t: 3, y: null }]], fitted, px)).toEqual([true, true, false, false, false])
+    expect(hiddenUnder([on], [{ t: 0, y: 1 }, { t: 10, y: null }, { t: 20, y: 2 }], px)).toEqual([false])
+    expect(hiddenUnder([on], null, px)).toEqual([false])
+  })
+  it('curves that coincide are drawn as one line, and the card says so', () => {
+    const a = [{ t: 0, y: 3 }, { t: 20, y: 4 }]
+    const b = [{ t: 0, y: 3.01 }, { t: 20, y: 3.99 }]
+    const c = [{ t: 0, y: 5 }, { t: 20, y: 6 }]
+    expect(linesDrawn([{ kind: 'model', pts: a }, { kind: 'model', pts: b }, { kind: 'model', pts: c }], px)).toBe(2)
+    // never one line across kinds (they are drawn with different dashes)
+    expect(linesDrawn([{ kind: 'model', pts: a }, { kind: 'measured', pts: b }], px)).toBe(2)
+    const under = [{ t: 0, y: 1 }, { t: 20, y: 2 }]
+    expect(unseenWords([{ kind: 'model', pts: under }, { kind: 'model', pts: under }], fitted, px)).toEqual(['2 similar curves lie under as fitted'])
+    expect(unseenWords([{ kind: 'model', pts: a }, { kind: 'model', pts: b }], fitted, px)).toEqual(['2 similar curves are drawn as 1 line (they coincide)'])
+    expect(unseenWords([{ kind: 'model', pts: under }, { kind: 'model', pts: a }, { kind: 'model', pts: b }, { kind: 'model', pts: c }], fitted, px)).toEqual(['1 similar curve lies under as fitted', '3 similar curves are drawn as 2 lines (they coincide)'])
+    expect(unseenWords([{ kind: 'model', pts: a }, { kind: 'model', pts: c }], fitted, px)).toEqual([])
+  })
 })
 
 // Never part of Zen mode (the spec's "Similar: top k"): only the curves panel imports it, so a view that does not mount
 // the curves (Zen) loads none of it.
 describe('Similar: top k stays in the curves panel', () => {
-  it('only the curves panel imports topk.ts, SimilarTopK.svelte and SimilarLines.svelte', async () => {
+  it('only the curves panel imports topk.ts and its components', async () => {
     const { readdirSync } = await import('node:fs')
     const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.(ts|svelte)$/.test(f)).map((f) => `src/${f}`)
-    const importers = files.filter((f) => /from '[^']*\/(topk|SimilarTopK\.svelte|SimilarLines\.svelte)'/.test(readFileSync(f, 'utf8'))).sort()
-    expect(importers).toEqual(['src/lib/explore/CurveCard.svelte', 'src/lib/explore/Curves.svelte', 'src/lib/explore/SimilarLines.svelte', 'src/lib/explore/SimilarTopK.svelte'])
+    const importers = files.filter((f) => /from '[^']*\/(topk|SimilarTopK\.svelte|SimilarControls\.svelte|SimilarLines\.svelte)'/.test(readFileSync(f, 'utf8'))).sort()
+    expect(importers).toEqual(['src/lib/explore/CurveCard.svelte', 'src/lib/explore/Curves.svelte', 'src/lib/explore/SimilarControls.svelte', 'src/lib/explore/SimilarLines.svelte', 'src/lib/explore/SimilarTopK.svelte'])
   })
 })

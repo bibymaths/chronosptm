@@ -1,8 +1,9 @@
 <script lang="ts">
   // The Explorer's curves: the entity strip (name, kind, accession, the picker; the cards of the chosen entity, of
   // what your change moves, or of every node), a line of switches ("Show where the dynamics change": each curve's
-  // change points, changes.ts, with their legend under the line; Similar: top k, SimilarTopK.svelte, its matches drawn
-  // on the cards), and the cards (CurveCard.svelte). Folded, one bar.
+  // change points, changes.ts, with their legend under the line; Similar: top k, SimilarControls.svelte, its matches
+  // drawn on the cards), and the cards (CurveCard.svelte). Folded, one bar. The top-k search (SimilarTopK.svelte) stays
+  // mounted while the curves are folded: the band keeps its bright nodes.
   import type { Atlas } from '../data/atlas'
   import type { Entity } from '../data/types'
   import { ENGINE_LABEL } from '../engine/engine'
@@ -11,6 +12,7 @@
   import CurveCard from './CurveCard.svelte'
   import type { Distance } from './distance'
   import { PANEL } from './panels'
+  import SimilarControls from './SimilarControls.svelte'
   import SimilarTopK from './SimilarTopK.svelte'
   import type { SimFound } from './topk'
   import type { SimPool } from './url'
@@ -48,9 +50,10 @@
     delta?: boolean
     /** why no change point could be found here */
     cpWhy?: string | null
-    /** Similar: top k (SimilarTopK.svelte): the snapshot, the run, the link's sim and how to change it, the export's
-     *  entities (to name the matches), the band's nodes with their entity, a model's Explorer at an entity, and where the
-     *  band's bright nodes go; null: no control (nothing to search) */
+    /** Similar: top k (SimilarTopK.svelte, SimilarControls.svelte): the snapshot, the run, the link's sim and how to
+     *  change it, the export's entities (to name the matches), the band's nodes with their entity, a model's Explorer at
+     *  an entity, the change that may be searched live (SimilarTopK's `change`), and where the band's bright nodes go;
+     *  null: no control (nothing to search) */
     similar?: {
       atlas: Atlas
       run: { runId: string; studyKey: string }
@@ -59,6 +62,7 @@
       entities: Entity[]
       nodes: { key: string; entityId: string | null; entityKind: string | null }[]
       linkTo: (runId: string, entity: string) => string
+      change: string | null
       onbright: (nodes: ReadonlySet<string> | null) => void
     } | null
   } = $props()
@@ -112,6 +116,13 @@
 
 <svelte:window onpointerdown={outside} />
 
+{#if similar}
+  <SimilarTopK
+    atlas={similar.atlas} run={similar.run} sim={similar.sim} entities={similar.entities} nodes={similar.nodes} linkTo={similar.linkTo} change={similar.change}
+    onbright={similar.onbright} {cards} {timeUnit} {delta} onresult={(r) => (simFound = r)}
+  />
+{/if}
+
 <section class="curves" class:folded={!open} data-testid="curves" data-drawn={drawn} aria-label="Curves" id="explore-curves" style:--bar="{PANEL.bar}px">
   {#if !open}
     <div class="bar">
@@ -154,9 +165,7 @@
       <span class:change={phase === 'runs'}>{phase === 'runs' ? `your change: ${ENGINE_LABEL}` : phase === 'opening' ? 'opening the model…' : 'the model does not run here: the stored trajectories only'}</span>
       <label class="chip-toggle"><input type="checkbox" checked={ptm} onchange={(e) => onptm(e.currentTarget.checked)} data-testid="derived-toggle" /> derived (ptmcurve)</label>
       <span class="later">
-        {#if similar}
-          <SimilarTopK {...similar} {cards} {timeUnit} {delta} {drawn} onresult={(r) => (simFound = r)} />
-        {/if}
+        {#if similar}<SimilarControls sim={similar.sim} onsim={similar.onsim} />{/if}
         <label class="cp-toggle"><input type="checkbox" checked={cp} onchange={(e) => oncp(e.currentTarget.checked)} data-testid="cp-toggle" /> Show where the dynamics change</label>
       </span>
     </div>

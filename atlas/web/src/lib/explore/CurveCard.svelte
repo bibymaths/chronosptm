@@ -10,14 +10,15 @@
   // the time axis (outside the data: nothing it draws looks like a measured value); a hover names the curve. Not in the
   // Δ view (its note says so). With Similar: top k (topk.ts, SimilarTopK.svelte), each match a thin grey line over the
   // range it was compared on, under the card's own lines, named on hover and a link (SimilarLines.svelte); the y axis
-  // takes them in. Not in the Δ view either.
+  // takes them in, and the note says how many lie under as fitted or coincide (nothing more of them to see). Not in the
+  // Δ view.
   import { fmtNum } from '../plots/segments'
   import type { CardCurves, Pt } from './cards'
   import { finiteRuns, hoverWords, MIN_RUN, type Mark } from './changes'
   import { fmtDistance, type Distance } from './distance'
   import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels } from './dosefan'
   import SimilarLines from './SimilarLines.svelte'
-  import type { CardSimilar } from './topk'
+  import { unseenWords, type CardSimilar } from './topk'
 
   let { card, t, t0, t1, timeUnit, height, chip = null, marks = null, similar = null }: {
     card: CardCurves
@@ -276,11 +277,13 @@
     simTip = { x: px < r.width / 2 ? px + 12 : r.width - px + 12, right: px >= r.width / 2, top: above ? null : py + 16, bottom: above ? r.height - py + 10 : null, words }
   }
   const SIM_KIND: Record<string, string> = { model: 'model curves', measured: 'measured curves' }
+  /** what of the similar curves cannot be seen apart: those under as fitted, and those that coincide */
+  const simUnseen = $derived(domain && sims.length ? unseenWords(sims, card.fitted, y) : [])
   /** the line under the legend: in the Δ view what it leaves out first, then only the notes of the lines it draws */
   const notes = $derived(
     dview
       ? (card.deltaNotes ?? [])
-      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? [])].filter((n): n is string => !!n),
+      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? []), ...simUnseen].filter((n): n is string => !!n),
   )
   const simWords = $derived(sims.length ? `; similar (computed by the atlas, top k): ${(similar?.kinds ?? []).map((k) => `${sims.filter((l) => l.kind === k).length} ${SIM_KIND[k]}`).join(', ')}` : '')
   const plotLabel = $derived(

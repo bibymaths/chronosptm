@@ -2,7 +2,8 @@
 // its top-k, through atlas-core's kernels (the same code that wrote topk.i32/topk.f32; the browser's result must
 // equal them bit for bit). The query may also be a curve that is not in the index (compareQuery, liveKnots). The
 // distances are split over workers when there are several; each pair's distance does not depend on the split, so the
-// result is the same on every path.
+// result is the same on every path. A search can be cancelled (a newer one supersedes it): its jobs not yet sent to a
+// worker are never sent, and the answer of one already running is dropped unread.
 import type { SimilarityData, Neighbour, PoolInfo } from './data'
 import type { AtlasCore, CandidateSet, Query } from '../wasm/atlas-core'
 
@@ -16,8 +17,13 @@ export interface DistanceJob {
 }
 
 /** Something that computes distances: the page's own kernel instance, or a pool of workers. */
+/** The error a cancelled search ends with (an AbortError, as fetch's). */
+export const supersededError = () => new DOMException('a newer search superseded this one', 'AbortError')
+export const isAbortError = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
+
 export interface Distancer {
-  distances(job: DistanceJob): Promise<Float32Array>
+  /** `signal`: cancels the job (a job not yet started never starts; the answer of one running is dropped unread) */
+  distances(job: DistanceJob, signal?: AbortSignal): Promise<Float32Array>
   readonly parallel: number
   readonly label: string
 }
@@ -28,7 +34,8 @@ export class InlineDistancer implements Distancer {
   get label() {
     return `this page’s thread, atlas-core ${this.core.isa}`
   }
-  async distances(j: DistanceJob) {
+  async distances(j: DistanceJob, signal?: AbortSignal) {
+    if (signal?.aborted) throw supersededError()
     return this.core.distances(j.q, j.c, j.s, j.minOverlap, j.scaled, j.timeScale)
   }
 }
@@ -50,10 +57,12 @@ export async function compareAll(data: SimilarityData, core: AtlasCore, dist: Di
  * The same search for any query row: a row of the index (compareAll), or a curve that is not in it, resampled by the
  * index's rules (liveKnots, then atlas-core's resample: the Explorer's "your change", lib/explore/topk.ts). `skip` leaves
  * out the candidates of the query's own study and entity, as atlas-build does. The K of the index are found (index.json
- * `k`), nearest first, ties by the lower row.
+ * `k`), nearest first, ties by the lower row. `signal` cancels it (it then rejects with supersededError()).
  */
-export async function compareQuery(data: SimilarityData, core: AtlasCore, dist: Distancer, q: Query, skip: (row: number) => boolean, pools: PoolInfo[], opts: { timeScale?: number | null } = {}): Promise<SearchResult> {
+export async function compareQuery(data: SimilarityData, core: AtlasCore, dist: Distancer, q: Query, skip: (row: number) => boolean, pools: PoolInfo[], opts: { timeScale?: number | null; signal?: AbortSignal } = {}): Promise<SearchResult> {
   const t = performance.now()
+  const signal = opts.signal
+  if (signal?.aborted) throw supersededError()
   const parts: Float32Array[] = []
   const map: number[] = []
   const excluded: number[] = []
@@ -64,9 +73,11 @@ export async function compareQuery(data: SimilarityData, core: AtlasCore, dist: 
     const jobs: Promise<Float32Array>[] = []
     for (let s = 0; s < p.rows; s += size) {
       const count = Math.min(size, p.rows - s)
-      jobs.push(dist.distances({ q, c: data.candidates(p.start + s, count), s: data.index.grid, minOverlap: data.index.min_overlap, scaled: p.scaled, timeScale: opts.timeScale ?? null }))
+      jobs.push(dist.distances({ q, c: data.candidates(p.start + s, count), s: data.index.grid, minOverlap: data.index.min_overlap, scaled: p.scaled, timeScale: opts.timeScale ?? null }, signal))
     }
-    for (const d of await Promise.all(jobs)) parts.push(d)
+    const done = await Promise.all(jobs)
+    if (signal?.aborted) throw supersededError()
+    for (const d of done) parts.push(d)
     for (let r = 0; r < p.rows; r++) {
       if (skip(p.start + r)) excluded.push(map.length)
       map.push(p.start + r)
@@ -111,19 +122,6 @@ export function liveKnots(times: ArrayLike<number>, values: ArrayLike<number>): 
 /** The query row of knots that liveKnots kept: resampled by atlas-core onto the index's R points over its own range. */
 export function liveQuery(core: AtlasCore, k: { times: Float32Array; values: Float32Array }, r: number, noise: number | null): Query {
   return { row: core.resample(k.times, k.values, r), t0: k.times[0], t1: k.times[k.times.length - 1], noise: noise === null ? NaN : Math.fround(noise) }
-}
-
-/** The range two curves were compared on (the ends of their shared grid), or null when they are not comparable. */
-export function sharedRange(q: { t0: number; t1: number }, c: { t0: number; t1: number }, S: number, minOverlap: number): [number, number] | null {
-  const g = sharedGrid(q, c, S, minOverlap)
-  return g ? [g[0], g[g.length - 1]] : null
-}
-
-/** The S grid points of a range compared (FORMAT.md, "Shared grid": t_k = lo + (hi − lo) · (k / (S − 1))). */
-export function gridOf(range: readonly [number, number], S: number): number[] {
-  const f = Math.fround
-  const [lo, hi] = range
-  return Array.from({ length: S }, (_, k) => f(lo + f(f(hi - lo) * f(k / (S - 1)))))
 }
 
 /** A row's values at time t (FORMAT.md, "Row value"), in float32 arithmetic, for drawing the compared curves. */

@@ -1,8 +1,9 @@
 // chronosptm atlas: adapted from alignwave v0.1.0 (6efffdedec4e36e7e1b41f4ee7a652b83284ed32), web/src/lib/pool.ts;
 // MIT, © 2026 Abhinav Mishra. See COPIED.md.
 // Changed: one job type (the distances of a query to a slice of candidates), workers made by the caller, no tile
-// protocol; a worker that fails breaks the pool and the caller falls back to the page's own thread.
-import type { DistanceJob, Distancer } from './search'
+// protocol; a worker that fails breaks the pool and the caller falls back to the page's own thread; a job can be
+// cancelled (run's `signal`: a job still queued is never sent; one a worker runs finishes there, its answer unread).
+import { supersededError, type DistanceJob, type Distancer } from './search'
 
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void }
 interface Slot {
@@ -68,10 +69,20 @@ export class WorkerPool {
     }
   }
 
-  run<T = any>(msg: any, transfer: Transferable[] = []): Promise<T> {
+  /** `signal` cancels the job: one still queued leaves the queue unsent; one already posted cannot be stopped inside its
+   *  worker's wasm, so it runs to the end there and its answer is dropped unread. Either way the promise rejects at once
+   *  with supersededError(). */
+  run<T = any>(msg: any, transfer: Transferable[] = [], signal?: AbortSignal): Promise<T> {
     if (this.dead) return Promise.reject(new Error('pool terminated'))
+    if (signal?.aborted) return Promise.reject(supersededError())
     return new Promise<T>((resolve, reject) => {
-      this.queue.push({ msg, transfer, pending: { resolve, reject } })
+      const q: Queued = { msg, transfer, pending: { resolve, reject } }
+      this.queue.push(q)
+      signal?.addEventListener('abort', () => {
+        const i = this.queue.indexOf(q)
+        if (i >= 0) this.queue.splice(i, 1)
+        reject(supersededError())
+      }, { once: true })
       this.pump()
     })
   }
@@ -111,9 +122,10 @@ export class WorkerDistancer implements Distancer {
   get label() {
     return `${this.pool.size} workers, atlas-core ${this.isa}, ${this.shared ? 'one SharedArrayBuffer' : 'copies per worker'}`
   }
-  distances(j: DistanceJob): Promise<Float32Array> {
+  distances(j: DistanceJob, signal?: AbortSignal): Promise<Float32Array> {
+    if (signal?.aborted) return Promise.reject(supersededError())
     const copy = (a: Float32Array) => (this.shared && a.buffer instanceof SharedArrayBuffer ? a : a.slice())
     const job: DistanceJob = { ...j, q: { ...j.q, row: j.q.row.slice() }, c: { ...j.c, rows: copy(j.c.rows), t0: copy(j.c.t0), t1: copy(j.c.t1), noise: copy(j.c.noise) } }
-    return this.pool.run<Float32Array>({ type: 'distances', job })
+    return this.pool.run<Float32Array>({ type: 'distances', job }, [], signal)
   }
 }
