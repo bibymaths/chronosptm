@@ -171,24 +171,12 @@
      "to": "src/vendor/pkv/lib/model/commit.ts"
     },
     {
-     "from": "src/lib/model/provenance.ts",
-     "to": "src/vendor/pkv/lib/model/provenance.ts"
-    },
-    {
-     "from": "src/lib/model/study.ts",
-     "to": "src/vendor/pkv/lib/model/study.ts"
-    },
-    {
      "from": "src/lib/model/types.ts",
      "to": "src/vendor/pkv/lib/model/types.ts"
     },
     {
      "from": "src/lib/panels/Loading.svelte",
      "to": "src/vendor/pkv/lib/panels/Loading.svelte"
-    },
-    {
-     "from": "src/lib/panels/PanelCard.svelte",
-     "to": "src/vendor/pkv/lib/panels/PanelCard.svelte"
     },
     {
      "from": "src/lib/panels/availability.ts",
@@ -571,10 +559,6 @@
      "to": "src/vendor/pkv/lib/sources/types.ts"
     },
     {
-     "from": "src/lib/sources/zip.ts",
-     "to": "src/vendor/pkv/lib/sources/zip.ts"
-    },
-    {
      "from": "src/lib/tikz/emit.ts",
      "to": "src/vendor/pkv/lib/tikz/emit.ts"
     },
@@ -659,32 +643,12 @@
      "to": "src/vendor/pkv/lib/transforms/table.ts"
     },
     {
-     "from": "src/lib/ui/CommandPalette.svelte",
-     "to": "src/vendor/pkv/lib/ui/CommandPalette.svelte"
-    },
-    {
      "from": "src/lib/ui/Compare.svelte",
      "to": "src/vendor/pkv/lib/ui/Compare.svelte"
     },
     {
-     "from": "src/lib/ui/ContextBar.svelte",
-     "to": "src/vendor/pkv/lib/ui/ContextBar.svelte"
-    },
-    {
-     "from": "src/lib/ui/Overview.svelte",
-     "to": "src/vendor/pkv/lib/ui/Overview.svelte"
-    },
-    {
      "from": "src/lib/ui/RawRows.svelte",
      "to": "src/vendor/pkv/lib/ui/RawRows.svelte"
-    },
-    {
-     "from": "src/lib/ui/RunHeader.svelte",
-     "to": "src/vendor/pkv/lib/ui/RunHeader.svelte"
-    },
-    {
-     "from": "src/lib/ui/RunProvenance.svelte",
-     "to": "src/vendor/pkv/lib/ui/RunProvenance.svelte"
     },
     {
      "from": "src/lib/ui/palette.ts",

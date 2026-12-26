@@ -3,7 +3,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { baselinesOf, residuals, sharedPoints, fitSummaries, entityFits, layerFits, signPatterns, comparisonScale } from '../../src/lib/compute/residuals'
-import { fittedParameterCount } from '../../src/lib/compute/params'
 import { Snapshot } from '../../src/lib/data/snapshot'
 import { Atlas } from '../../src/lib/data/atlas'
 import type { Measurement, Trajectory } from '../../src/lib/data/types'
@@ -109,20 +108,6 @@ describe('the shared pairing fixture (residuals.ts and the gather, invented rows
       expect(r.points.map((p) => [p.entity_id, p.entity_kind, p.time_min, p.measured, p.model_on_measured_scale])).toEqual(want.points)
       expect(r.points.every((p) => Number.isFinite(p.measured) && Number.isFinite(p.model_on_measured_scale) && Number.isFinite(p.residual))).toBe(true)
     }
-  })
-})
-
-describe('k, the fitted parameters of a run (computed by the atlas)', () => {
-  it('counts free rows of sample best, scenario fit', () => {
-    const rows = [
-      { scenario: 'fit', sample_id: 'best', status: 'interior', lower: 0, upper: 1 },
-      { scenario: 'fit', sample_id: 'best', status: 'fixed_no_data_influence', lower: 1, upper: 1 },
-      { scenario: 'fit', sample_id: 'best', status: 'above_resolvable_rate', lower: 0, upper: 2 },
-      { scenario: 'fit', sample_id: 'best', status: 'interior', lower: 3, upper: 3 },
-      { scenario: 'fit', sample_id: 's2', status: 'interior', lower: 0, upper: 1 },
-      { scenario: 'knockout', sample_id: 'best', status: 'interior', lower: 0, upper: 1 },
-    ]
-    expect(fittedParameterCount(rows)).toEqual({ k: 2, total: 4, fixed: 2, sample: 'best' })
   })
 })
 

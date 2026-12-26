@@ -51,11 +51,8 @@ the footer of Home and of every study page.
 | src/vendor/pkv/lib/model/bundle.ts | phoskintime-vis:src/lib/model/bundle.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/model/check.ts | phoskintime-vis:src/lib/model/check.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/model/commit.ts | phoskintime-vis:src/lib/model/commit.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/model/provenance.ts | phoskintime-vis:src/lib/model/provenance.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/model/study.ts | phoskintime-vis:src/lib/model/study.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/model/types.ts | phoskintime-vis:src/lib/model/types.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/panels/Loading.svelte | phoskintime-vis:src/lib/panels/Loading.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/panels/PanelCard.svelte | phoskintime-vis:src/lib/panels/PanelCard.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes |
 | src/vendor/pkv/lib/panels/availability.ts | phoskintime-vis:src/lib/panels/availability.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/panels/common.ts | phoskintime-vis:src/lib/panels/common.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/panels/networkmodel/AllTrajectories.svelte | phoskintime-vis:src/lib/panels/networkmodel/AllTrajectories.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
@@ -151,7 +148,6 @@ the footer of Home and of every study page.
 | src/vendor/pkv/lib/plot/zoom/views.ts | phoskintime-vis:src/lib/plot/zoom/views.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/plot/zoom/zoom.svelte.ts | phoskintime-vis:src/lib/plot/zoom/zoom.svelte.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/sources/types.ts | phoskintime-vis:src/lib/sources/types.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/sources/zip.ts | phoskintime-vis:src/lib/sources/zip.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/tikz/emit.ts | phoskintime-vis:src/lib/tikz/emit.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/tikz/escape.ts | phoskintime-vis:src/lib/tikz/escape.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/tikz/metrics.ts | phoskintime-vis:src/lib/tikz/metrics.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
@@ -173,13 +169,8 @@ the footer of Home and of every study page.
 | src/vendor/pkv/lib/transforms/residuals.ts | phoskintime-vis:src/lib/transforms/residuals.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/transforms/stats.ts | phoskintime-vis:src/lib/transforms/stats.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/transforms/table.ts | phoskintime-vis:src/lib/transforms/table.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/CommandPalette.svelte | phoskintime-vis:src/lib/ui/CommandPalette.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/Compare.svelte | phoskintime-vis:src/lib/ui/Compare.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/ContextBar.svelte | phoskintime-vis:src/lib/ui/ContextBar.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/Overview.svelte | phoskintime-vis:src/lib/ui/Overview.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes |
 | src/vendor/pkv/lib/ui/RawRows.svelte | phoskintime-vis:src/lib/ui/RawRows.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/RunHeader.svelte | phoskintime-vis:src/lib/ui/RunHeader.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
-| src/vendor/pkv/lib/ui/RunProvenance.svelte | phoskintime-vis:src/lib/ui/RunProvenance.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/palette.ts | phoskintime-vis:src/lib/ui/palette.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/panelState.ts | phoskintime-vis:src/lib/ui/panelState.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
 | src/vendor/pkv/lib/ui/renderQueue.ts | phoskintime-vis:src/lib/ui/renderQueue.ts | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | no |
@@ -228,7 +219,6 @@ the footer of Home and of every study page.
 | src/lib/platform/caps.ts | alignwave:web/src/lib/isolation.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 | src/lib/platform/sw-register.ts | alignwave:web/public/coi-serviceworker.js (coi-serviceworker v0.1.7, MIT, © 2021 Guido Zuidhof and contributors, as vendored there) | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2021 Guido Zuidhof and contributors (notice kept in the file) | yes (adapted: the file header says how) |
 | src/lib/similarity/pool.ts | alignwave:web/src/lib/pool.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
-| src/lib/ui/AtlasPanel.svelte | phoskintime-vis:src/lib/panels/PanelCard.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
 | src/lib/ui/Palette.svelte | phoskintime-vis:src/lib/ui/CommandPalette.svelte | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
 | tests/e2e/fixtures.ts | alignwave:web/tests/fixtures.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 
