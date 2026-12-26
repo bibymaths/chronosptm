@@ -182,6 +182,15 @@ describe('a citation states only what CITATION.cff states', () => {
     expect(citation(c)).toBe('Madeup, B. C., Invented Consortium, & Doe (n.d.). An invented atlas.')
     expect(bibtex(c)).toBe('@misc{snapshot,\n  author = {Madeup, Bea Clara and Invented Consortium and Doe},\n  title = {{An invented atlas}}\n}\n')
   })
+  it('TeX’s special characters are escaped in its BibTeX, a backslash too, each once', () => {
+    // single quotes: the backslash is the title's own (YAML reads no escape there)
+    const c = parseCff(["title: 'C:\\atlas ~ x^2 {set} 50% & a_b #1 $5'", 'authors:', "  - name: 'Invented {Lab} \\ Co'"].join('\n'))
+    expect(c.title).toBe('C:\\atlas ~ x^2 {set} 50% & a_b #1 $5')
+    expect(bibtex(c)).toBe(
+      '@misc{snapshot,\n  author = {Invented \\{Lab\\} \\textbackslash{} Co},\n' +
+        '  title = {{C:\\textbackslash{}atlas \\textasciitilde{} x\\textasciicircum{}2 \\{set\\} 50\\% \\& a\\_b \\#1 \\$5}}\n}\n',
+    )
+  })
   it('a value that is a bare word or quoted with single quotes', () => {
     expect(parseCff("title: 'It''s invented'\nversion: atlas-2026-01-01\n")).toMatchObject({ title: "It's invented", version: 'atlas-2026-01-01' })
   })

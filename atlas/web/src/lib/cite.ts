@@ -85,7 +85,10 @@ export function citation(c: Cff): string {
   return parts.filter((p) => p && p !== '.').join(' ')
 }
 
-const tex = (s: string) => s.replace(/([&%$#_{}])/g, '\\$1')
+/** TeX's special characters escaped, in one pass over the text (so the braces an escape writes are never escaped
+ *  again): a backslash, ~ and ^ as their text commands, & % $ # _ { } with a backslash before them */
+const TEX_WORDS: Record<string, string> = { '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' }
+const tex = (s: string) => s.replace(/[\\~^&%$#_{}]/g, (ch) => TEX_WORDS[ch] ?? `\\${ch}`)
 
 /** The citation as a BibTeX @misc entry, keyed by the version (the snapshot's name). */
 export function bibtex(c: Cff): string {
