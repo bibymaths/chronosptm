@@ -160,7 +160,8 @@ Zen mode shows a model's network alone, in livegraph's orbital viewer, with the 
 view is **Orbit**: the groups drift, and sparks run along the links.
 
 - **Entering and leaving.** The **Zen mode** button, left of **Model card** in the Explorer's header, opens it, and so
-  does `zen=1` in the link. **Exit Zen** returns to the Explorer as it was, with the focus on the Zen mode button.
+  does `zen=1` in the link (`zen=flow` opens it in Flow). Switching between Orbit and Flow, on the viewer's own
+  switch, writes `zen=1` or `zen=flow` into the link. **Exit Zen** returns to the Explorer as it was, with the focus on the Zen mode button.
   Escape leaves Zen too, except where something else takes it first: the network's canvas (Escape brings its camera
   home), an open dialog (Escape closes it), an open node card (close it with its ×) or a text field.
 - **What goes.** The site's top bar, the Explorer's header, the network band, the curves and the transport are not
@@ -198,7 +199,10 @@ view is **Orbit**: the groups drift, and sparks run along the links.
   SD where a time has two or more replicates. A value at or below the solver's tolerance is never shown as a number:
   the card and the hover say "at the solver's floor (≤ atol …)" in its place, and a layer with no value says
   "no value".
-- **Flow**, the viewer's other view, shows σ: see [σ, the entropy production rate](#the-entropy-production-rate).
+- **Flow**, the viewer's other view, shows σ: dots around each node by its σ term, a heartbeat by total σ and σ(t)
+  with its readout in a corner. See [σ, the entropy production rate](#the-entropy-production-rate).
+- **The view.** The whole network is fitted, in any turn of the camera, inside the area the legend, the toolbar and
+  the time bar leave free, and refitted when the knobs panel folds or the window is resized.
 - **Not in Zen.** Similar curves, change points and the curve cards are not part of Zen mode.
 
 The viewer is livegraph 1.0.0, MIT, Copyright (c) 2026 Aditya Mishra. It is copied into
@@ -262,8 +266,11 @@ cell's nonequilibrium steady state. The models have no free energy of ATP hydrol
 estimate from the model's rates and not the true heat output.
 
 **Fluxes.** σ uses the engine's reaction rates from the "your change" simulation (equal to the model as fitted when
-nothing is changed), on the simulated grid. Where the browser cannot run the engine, Zen shows the stored σ of the
-model as fitted (`engine/sigma.json`, at the times of the parity simulation). The two are never mixed on one grid.
+nothing is changed), on the simulated grid. It is computed once per simulation, not per frame. Where the browser
+cannot run the engine, Zen shows the stored σ of the model as fitted (`engine/sigma.json`, at the times of the parity
+simulation), and the legend says so: "σ as fitted, from engine/sigma.json: the model does not run here". The two are
+never mixed on one grid. Where neither can be had (no `engine/sigma.json`, or a model with no pair), Flow says why
+in words and draws no σ.
 
 **Each pair, at each time**, with the absolute tolerance atol of the run's solver (the parity simulation's, in
 `fluxes.json`):
@@ -282,6 +289,24 @@ term is never counted as zero. Every term is at least 0, so the sum of the terms
 "σ ≥ … (n terms missing)", with how many pairs it sums ("over n of m pairs"). When every term at a time is missing, σ
 at that time is missing, never 0, and a model with no pair has no σ. Where the terms present add up to more than a
 float64 holds, σ at that time is missing too: "σ missing (too large to add up)".
+
+**How Flow draws it.** At the time shown, on σ's own grid (the nearest time it has):
+
+- **Dots.** Each node with a pair has a swarm of dots around it, as many as its term over the largest term of the
+  run (all of them at that term, none at 0). A node whose term is missing has no dots, never "0 dots" in its place,
+  and a node with no pair (a kinase, a TF activity) has none. The legend says "dots: each node's σ term, on the
+  largest of the run".
+- **Heartbeat.** livegraph's heartbeat beats faster with total σ: from 14 beats a minute at 0 (or where σ is
+  missing) to 74 at its largest.
+- **σ(t).** The box at the top right draws total σ over the whole run, with a point at the time shown (a line only
+  between two values, so a missing σ is a gap), the readout under it ("σ = … k_B/min", "σ ≥ …", "missing") and how
+  many pairs it sums ("over n of m pairs").
+- **Legend.** It adds the label "σ, opposite reactions paired (computed by the atlas)", "phospho-decay left out" and
+  where σ came from (your change simulated here, or engine/sigma.json as fitted).
+- **Node card.** A node with a pair has a row "σ term": "σ = … k_B/min", "σ ≥ … (one-way, lower bound)" or
+  "missing".
+
+Orbit draws none of these.
 
 The terms and their sums are computed by atlas-core's kernels (`sigma_terms`, `sigma_total`; `atlas/FORMAT.md`). The
 browser and the precompute that writes `engine/sigma.json` give the same bits for the same rates.

@@ -29,8 +29,11 @@ All notable changes to this project are documented here.
   drawn in three layers against its own as-fitted peak, "ring: as fitted · fill: your change · dashed: measured", the
   fill capped at 1.5×; livegraph's own time bar, node labels and node card; its layout is atlas-core's force-layout
   kernel, in a worker.
-- Flow and the entropy production rate σ, "σ, opposite reactions paired (computed by the atlas)": to be completed
-  when Flow lands.
+- Zen's Flow (livegraph's Orbit | Flow switch, `zen=flow`): the entropy production rate σ, "σ, opposite reactions
+  paired (computed by the atlas)", of your change (as fitted when nothing is changed), from the engine's reaction
+  rates by atlas-core's σ kernels, or as fitted from `engine/sigma.json` where the model does not run here. Dots
+  around each node follow its σ term (none where it is missing), the heartbeat total σ, and σ(t) with its readout
+  ("σ = …", "σ ≥ …" for a lower bound, "missing") sits at the top right; a node's card gives its σ term.
 - The atlas's Slate (light) and Midnight (dark) themes.
 - The atlas's Home and Study pages, rebuilt: Home's one search over studies, models and entities, the snapshot's
   studies and how to cite it; a study's design, its models with their distance to measured, and the entities it
