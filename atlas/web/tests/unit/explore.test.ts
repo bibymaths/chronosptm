@@ -9,7 +9,7 @@ import { DEFAULT_STATE, readState, shareState, withDelta, writeState, type Explo
 import { clampSizes, DEFAULT_SIZES, loadSizes, PANEL, saveSizes, shownPanels } from '../../src/lib/explore/panels'
 import { cardCurves, cardNodes, csvSources, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, nearestMeasured, nodeMeasured, resolveEntity, sampleWords, scaledCurves, solverAtol, storedResult, type CardContext, type CardCurves } from '../../src/lib/explore/cards'
 import { deltaDomain } from '../../src/lib/explore/dosefan'
-import { nodeCard } from '../../src/lib/explore/netFrame'
+import { nodeCard, type MeasuredNear } from '../../src/lib/explore/netFrame'
 import { opensWords } from '../../src/lib/explore/opens'
 import { openSafely, simulateHeld } from '../../src/lib/explore/model'
 import { IntegrityError } from '../../src/lib/data/snapshot'
@@ -644,9 +644,9 @@ describe('measured values of two conditions', () => {
     expect(nearestMeasured(log2, 20)).toEqual({ t: 30, label: 'measured', points: [{ value: 1.1, of: 'condition A, replicate r1' }, { value: 0.4, of: 'condition B, replicate r1' }, { value: 0.6, of: 'condition B, replicate r1' }] })
     expect(nearestMeasured(log2, 10)).toEqual({ t: 0, label: 'measured', points: [{ value: 0, of: 'condition A, replicate r1' }, { value: 0, of: 'condition B, replicate r1' }] })
     // half way: the earlier time
-    expect(nearestMeasured(log2, 15)!.t).toBe(0)
+    expect(nearestMeasured(log2, 15)).toMatchObject({ t: 0 })
     // on fold change: 2^value, under the card's label
-    const fc = nearestMeasured(nodeMeasured(site, { ...ctx, scale: 'fc' }), 30)!
+    const fc = nearestMeasured(nodeMeasured(site, { ...ctx, scale: 'fc' }), 30) as MeasuredNear
     expect(fc.label).toBe('measured, as fold change from its log2 values (computed by the atlas)')
     expect(fc.points.map((p) => p.value)).toEqual([2 ** 1.1, 2 ** 0.4, 2 ** 0.6])
     // a node with no measured value: none, never 0
