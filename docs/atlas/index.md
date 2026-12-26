@@ -154,7 +154,53 @@ listed in [Gaps](GAPS.md).
 
 ## Zen mode
 
-(described when Zen mode lands)
+Zen mode shows a model's network alone, in livegraph's orbital viewer, with the Explorer's knobs beside it. Its first
+view is **Orbit**: the groups drift, and sparks run along the links.
+
+- **Entering and leaving.** The **Zen mode** button, left of **Model card** in the Explorer's header, opens it, and so
+  does `zen=1` in the link. **Exit Zen** returns to the Explorer as it was, with the focus on the Zen mode button.
+  Escape leaves Zen too, except where something else takes it first: the network's canvas (Escape brings its camera
+  home), an open dialog (Escape closes it), an open node card (close it with its ×) or a text field.
+- **What goes.** The site's top bar, the Explorer's header, the network band, the curves and the transport are not
+  shown, and neither is the Scale switch: Zen is on fold change.
+- **What stays.** A slim header (the run's id and Exit Zen) with the Explorer's notes under it, and the knobs panel
+  (Experiments, Parameters, Changes). The panel simulates your change as it does in the Explorer, and it can be
+  hidden and resized the same way. Where the model cannot run in this browser, the network draws the run's stored
+  trajectories as fitted and there are no knobs.
+- **Always dark.** Zen is drawn in livegraph's midnight palette whatever the site's theme, Slate too. Its header and
+  knobs panel take livegraph's glass panels and type, and the viewer has no theme switch.
+- **The network.** The groups are Kinases, Sites, TF activity, mRNA and Protein, each drawn in its own shape. The
+  links are the model's edges (a kinase on a site, a TF on a gene) and each mRNA to its protein, signed
+  "+ activates" or "− inhibits". The network is shown once its layout has been computed, by atlas-core's force
+  layout in a worker. The viewer's toolbar finds a node, switches Orbit and Flow, zooms, rotates, resets the view,
+  shows the legend and goes full screen.
+- **Three layers per node**, as the legend says: "ring: as fitted · fill: your change · dashed: measured".
+  - thin solid ring: **as fitted**, simulated by the atlas, or the run's stored trajectories where the model cannot
+    run here;
+  - fill: **your change**, simulated by the atlas; it is the same as the ring when nothing is changed;
+  - dashed ring: **measured**, the mean of the replicates at each measured time (computed by the atlas), joined by a
+    straight line between samples and drawn only between the first and the last measurement.
+- **Scale.** Each node is drawn against its own as-fitted peak (its largest value as fitted): all three layers are
+  divided by it, so the ring never goes past the peak. A fill above the fit grows past its ring, up to 1.5× the
+  peak, and no further. The radius follows that ratio in a straight line, on livegraph's own node scale. It does not
+  start at zero, so compare a fill with its ring rather than reading it as an area. A missing value draws nothing,
+  never 0, and a node with no value at all is a faint dotted outline.
+- **Time.** livegraph's slim time bar sits inside the viewer: play and pause, a time slider, the time shown and the
+  speed (0.25× to 4×). It plays by itself, unless the browser asks for reduced motion. Space plays and pauses, except
+  when the focus is in a field, on a button or on a slider.
+- **Labels, hover and the node card.** Node labels show when you tap a node; the legend's **Node labels** row also
+  offers All and Off. Hovering a node names its values as fitted and with your change. Clicking it opens its card,
+  which gives the three layers at the time shown, what the measured values are and where as fitted and your change
+  come from. It also has a small plot of as fitted (solid), your change (dashed) and the measured means, with their
+  SD where a time has two or more replicates. A value at or below the solver's tolerance is never shown as a number:
+  the card and the hover say "at the solver's floor (≤ atol …)" in its place, and a layer with no value says
+  "no value".
+- **Flow**, the viewer's other view, shows σ: see [σ, the entropy production rate](#the-entropy-production-rate).
+- **Not in Zen.** Similar curves, change points and the curve cards are not part of Zen mode.
+
+The viewer is livegraph 1.0.0, MIT, Copyright (c) 2026 Aditya Mishra. It is copied into
+`atlas/web/src/vendor/livegraph/` with its licence, the atlas's patches to it are listed in its `CHANGES.md`, and it
+is loaded only when Zen opens.
 
 ## σ, the entropy production rate
 
