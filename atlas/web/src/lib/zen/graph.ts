@@ -113,12 +113,20 @@ export function zenGraph(g: Graph, fitted: SimResult, changed: SimResult | null,
   }
 }
 
+/** A condition in words: "condition A", or that none is stated. */
+const conditionWords = (c: string | null) => (c === null || c === '' ? 'with no condition stated' : `condition ${c}`)
+const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+
 /** The measured values of a node (cardCurves' `measured`, on Zen's scale) as the mean of the replicates at each time
  *  and their SD (null for fewer than two); `label`: the card's words for them. Nothing is imputed: a time has the
- *  values measured at it, and no other. */
-export function replicateMeans(points: { t: number; y: number; replicate?: string | null }[], label: string): MeasuredMean {
+ *  values measured at it, and no other. Two conditions are never mixed (as on the cards): Zen draws one dashed ring a
+ *  node, so it is of the first condition the card has, and the label names it and the others measured. */
+export function replicateMeans(points: { t: number; y: number; replicate?: string | null; condition?: string | null }[], label: string): MeasuredMean {
+  const conditions = [...new Set(points.map((p) => p.condition ?? null).map((c) => (c === '' ? null : c)))]
+  const drawn = conditions[0] ?? null
   const at = new Map<number, number[]>()
   for (const p of points) {
+    if ((p.condition === '' ? null : (p.condition ?? null)) !== drawn) continue
     if (!Number.isFinite(p.t) || !Number.isFinite(p.y)) continue
     const ys = at.get(p.t)
     if (ys) ys.push(p.y)
@@ -133,9 +141,13 @@ export function replicateMeans(points: { t: number; y: number; replicate?: strin
     out.n.push(ys.length)
     out.sd.push(ys.length > 1 ? Math.sqrt(ys.reduce((s, v) => s + (v - mean) ** 2, 0) / (ys.length - 1)) : null)
   }
-  if (out.n.some((k) => k > 1)) {
-    const BY = ' (computed by the atlas)'
-    out.label = label.endsWith(BY) ? `${label.slice(0, -BY.length)}, and the mean ± SD of the replicates at each time (both computed by the atlas)` : `${label}, mean ± SD of the replicates at each time${BY}`
-  }
+  const BY = ' (computed by the atlas)'
+  const byAtlas = label.endsWith(BY)
+  const base = byAtlas ? label.slice(0, -BY.length) : label
+  // one condition (or none stated) is not named; of several, the one drawn, and the others measured
+  const of = conditions.length > 1 ? `, ${conditionWords(drawn)} (Zen draws one condition a node: also measured, ${list(conditions.slice(1).map(conditionWords))})` : ''
+  const their = conditions.length > 1 ? 'its' : 'the'
+  if (out.n.some((k) => k > 1)) out.label = byAtlas ? `${base}${of}, and the mean ± SD of ${their} replicates at each time (both computed by the atlas)` : `${base}${of}, mean ± SD of ${their} replicates at each time${BY}`
+  else out.label = `${base}${of}${byAtlas ? BY : ''}`
   return out
 }
