@@ -5,6 +5,7 @@
   // Export (the cards' curves as CSV).
   import type { Atlas } from '../data/atlas'
   import type { RunEntry } from '../data/types'
+  import { headerProvenance } from '../data/words'
   import { href } from '../route.svelte'
   import { viewerButtons } from '../run/viewers'
   import ModelSwitcher from './ModelSwitcher.svelte'
@@ -35,15 +36,8 @@
 
   const buttons = $derived(viewerButtons(run, absolute))
   const why = 'Opens on the published site; sbml4humans and petab.de fetch the file from there'
-  const card = $derived(run.card ?? {})
-  const version = $derived((run.producer?.phoskintime_version ?? card.producer?.phoskintime_version ?? null) as string | null)
-  const converged = $derived(card.fit_status?.converged)
-  const registered = $derived(typeof card.registered_utc === 'string' ? card.registered_utc.slice(0, 10) : null)
-  const provenance = $derived([
-    `Fitted by PhosKinTime ${version ?? '(version not stated)'}`,
-    converged === true ? 'converged' : converged === false ? 'not converged' : 'convergence not stated',
-    registered ? `registered ${registered}` : 'registration date not stated',
-  ])
+  /** who fitted it, its fit in the words the switcher, the Model card and Study use (fitWords), when it was registered */
+  const provenance = $derived(headerProvenance(run))
 </script>
 
 <header class="head">
@@ -65,7 +59,7 @@
       <button type="button" class="tonal" data-testid="export" disabled={!canExport} onclick={onexport}>Export</button>
     </span>
   </div>
-  <p class="prov">
+  <p class="prov" data-testid="header-provenance">
     {provenance.join(' · ')} · data: <a href={href('study', run.study_key)}>{run.study_key}</a>
     {#if buttons.some((b) => !b.url)}<span class="sr-only" id="explore-viewers-why">{why}</span>{/if}
   </p>

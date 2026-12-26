@@ -1,8 +1,8 @@
-// Words that Home's Study page, the Explorer's model switcher and Model card say alike, so that one thing is never
-// worded two ways: a number of a distance, a run's distance to measured (runs/distances.json, computed by the atlas;
-// null is missing, never 0) and a fit's convergence as its run card states it. Pure, types only: it pulls nothing of
-// atlas-core into a chunk.
-import type { RunDistances } from './types'
+// Words that Home's Study page, the Explorer's header, model switcher and Model card say alike, so that one thing is
+// never worded two ways: a number of a distance, a run's distance to measured (runs/distances.json, computed by the
+// atlas; null is missing, never 0) and a fit's convergence as its run card states it. Pure, types only: it pulls nothing
+// of atlas-core into a chunk.
+import type { RunDistances, RunEntry } from './types'
 
 /** A distance, or one of its numbers: 3 significant digits (an exponent below 1e-3); "none compared" where there is
  *  none (null, never 0). */
@@ -29,4 +29,14 @@ export function fitWords(fit: { status?: unknown; converged?: unknown; unconverg
   if (fit?.converged === true) return 'converged'
   if (fit?.converged === false || fit?.unconverged === true) return 'not converged'
   return fit?.unconverged === false ? 'not flagged unconverged' : 'convergence not stated'
+}
+
+/** The Explorer header's provenance line of a run, its parts in order: who fitted it, its fit (fitWords, as the model
+ *  switcher, the Model card and Study say it), when it was registered. */
+export function headerProvenance(run: Pick<RunEntry, 'card' | 'producer'>): string[] {
+  const card = run.card ?? {}
+  const v = run.producer?.phoskintime_version ?? card.producer?.phoskintime_version
+  const version = typeof v === 'string' && v !== '' ? v : null
+  const registered = typeof card.registered_utc === 'string' && card.registered_utc !== '' ? card.registered_utc.slice(0, 10) : null
+  return [`Fitted by PhosKinTime ${version ?? '(version not stated)'}`, fitWords(card.fit_status), registered ? `registered ${registered}` : 'registration date not stated']
 }

@@ -1,8 +1,8 @@
 // The words Study, the model switcher and the Model card share (lib/data/words.ts): a number of a distance, a run's
 // distance to measured, and a fit's convergence as its run card states it.
 import { describe, expect, it } from 'vitest'
-import { fitWords, fmtDistance, runDistance } from '../../src/lib/data/words'
-import type { RunDistances } from '../../src/lib/data/types'
+import { fitWords, fmtDistance, headerProvenance, runDistance } from '../../src/lib/data/words'
+import type { RunDistances, RunEntry } from '../../src/lib/data/types'
 
 const file = { runs: [{ run_id: 'a', total: { rss: 3.14159, n: 12 } }, { run_id: 'b', total: { rss: null, n: 0 } }] } as unknown as RunDistances
 
@@ -27,5 +27,22 @@ describe('a fit in words', () => {
     expect(fitWords({ unconverged: false, status: null })).toBe('not flagged unconverged')
     expect(fitWords({ status: null })).toBe('convergence not stated')
     expect(fitWords(null)).toBe('convergence not stated')
+  })
+})
+
+describe('the Explorer header’s provenance', () => {
+  const run = (fit: Record<string, unknown> | undefined, extra: Record<string, unknown> = {}) => ({ run_id: 'r', study_key: 's', card: { fit_status: fit, ...extra } }) as unknown as RunEntry
+  it('words the fit as the switcher, the Model card and Study do (fitWords), never from converged alone', () => {
+    // a status stated: the status, whatever the flags
+    expect(headerProvenance(run({ status: 'success, invented' }))).toEqual(['Fitted by PhosKinTime (version not stated)', 'success, invented', 'registration date not stated'])
+    // unconverged false, no converged: not flagged, never "convergence not stated"
+    expect(headerProvenance(run({ unconverged: false }))[1]).toBe('not flagged unconverged')
+    expect(headerProvenance(run({ unconverged: false }))[1]).toBe(fitWords({ unconverged: false }))
+    expect(headerProvenance(run({ converged: true }))[1]).toBe('converged')
+    expect(headerProvenance(run(undefined))[1]).toBe('convergence not stated')
+  })
+  it('names the version and the registration date as the run card states them', () => {
+    const r = { ...run({ converged: false }, { registered_utc: '2026-01-01T10:00:00Z' }), producer: { phoskintime_version: '0.7.2' } } as RunEntry
+    expect(headerProvenance(r)).toEqual(['Fitted by PhosKinTime 0.7.2', 'not converged', 'registered 2026-01-01'])
   })
 })
