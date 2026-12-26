@@ -95,9 +95,14 @@
     simMs = performance.now() - start
   }
 
+  /** aborted when the page goes (another model, another page): its load and its fitted simulation stop there, and
+   *  write nothing; the model is no longer held */
+  const life = new AbortController()
   function open() {
+    const { signal } = life
     loadModel(atlas, id)
       .then(async (d) => {
+        if (signal.aborted) return
         data = d
         if (!d) return
         if (!isHandle(d.opened)) {
@@ -107,18 +112,26 @@
         held = { handle: d.opened }
         const start = performance.now()
         try {
-          const r = await simulateHeld(held, FIT)
+          const r = await simulateHeld(held, FIT, signal)
+          if (signal.aborted) return
           if (isResult(r)) {
             fittedSim = r
             time(r, start)
           } else unavailable = sentence(`The fitted model could not be simulated here: ${r.message}`)
         } catch (e) {
+          if (signal.aborted) return
           unavailable = engineDown(e, 'start').detail
         }
       })
-      .catch((e) => (loadError = (e as Error).message))
+      .catch((e) => {
+        if (!signal.aborted) loadError = (e as Error).message
+      })
   }
   open()
+  $effect(() => () => {
+    life.abort()
+    held = null
+  })
 
   const knobs = $derived(data?.knobs ?? null)
   const graph = $derived(knobs ? buildGraph(knobs) : null)

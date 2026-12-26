@@ -422,6 +422,37 @@ test.describe('a model that cannot run here', () => {
   })
 })
 
+// A page that goes (another model) stops its load and its fitted simulation, and writes nothing after it went.
+test.describe('a model left while it opens', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('switching away at once leaves only the model switched to', async ({ page }, info) => {
+    // the first model's compiled model arrives only once the page has gone to the second
+    let release!: () => void
+    const later = new Promise<void>((r) => (release = r))
+    let held = false
+    await page.route('**/data/runs/run-open-1/engine/model.wasm', async (route) => {
+      held = true
+      await later
+      await route.continue()
+    })
+    await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}`)
+    await expect.poll(() => held).toBe(true)
+    await page.evaluate(() => (location.hash = '#/model/run-open-2'))
+    await settled(page)
+    await expect(page.locator('main h1')).toHaveText('run-open-2')
+    await answered(page)
+    const drawn = await page.getByTestId('curves').getAttribute('data-drawn')
+    release()
+    // the first page's load ends with the page gone: nothing of it is drawn, and no error is said
+    await page.waitForResponse('**/data/runs/run-open-1/engine/model.wasm')
+    await frames(page)
+    await expect(page.locator('main h1')).toHaveText('run-open-2')
+    await expect(page.getByTestId('engine-status')).toHaveText(/simulated by the atlas/)
+    expect(await page.getByTestId('curves').getAttribute('data-drawn')).toBe(drawn)
+    await expect(page.getByTestId('unavailable')).toHaveCount(0)
+  })
+})
+
 // The knobs panel: Experiments, Parameters and Changes in one row layout; the reference fixture's kinase is K10001.
 test.describe('the knobs', () => {
   const link = (page: Page) => decodeURIComponent(new URL(page.url()).hash)
