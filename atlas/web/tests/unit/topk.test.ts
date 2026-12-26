@@ -183,7 +183,7 @@ describe.skipIf(!haveSnapshot || !have)('Similar: top k', () => {
     expect(simWords(q, [], 5, 'model')).toEqual(['similar model curves: to as fitted, from the index; 0 of 5: no curve can be compared with it'])
     expect(simWords(q, m.slice(0, 1), 5, 'model')).toEqual(['similar model curves: to as fitted, from the index; 1 of 5: only 1 curve can be compared with it'])
     // a live search waiting for the slider, or failed: said as such
-    expect(simWords(live, [], 5, 'model', { waiting: true })).toEqual(['similar model curves: your change is searched once it is let go and simulated'])
+    expect(simWords(live, [], 5, 'model', { waiting: true })).toEqual(['similar model curves: none yet for your change, which is searched after it is let go and simulated'])
     expect(simWords(live, [], 5, 'model', { failed: 'no wasm here' })).toEqual(['no similar model curve: your change could not be searched in this browser (no wasm here)'])
   })
 
@@ -289,6 +289,31 @@ describe.skipIf(!haveSnapshot || !have)('Similar: top k', () => {
     const [b] = await newer
     expect(b.ms).toEqual(await topK(cardQuery(card(2), { data, ...CTX }), 5, 'model', s))
     expect(searches.started).toBe(2)
+  })
+
+  it('a superseded answer that resumes after a newer one never files its search under the newer change', async () => {
+    const { data } = await snapshot()
+    const { s } = counting(data, await core('scalar'))
+    const searches = new TopKSearches(s)
+    const second = (step: number) => ({ ...card(step), key: 'site:S5 again' })
+    const of = { k: 5, pool: 'model' as const, ...CTX }
+    await searches.answer([card(1)], { ...of, change: 'x=one' })
+    // the older answer waits at its first card (already found) while the newer change arrives
+    const older = searches.answer([card(1), second(1)], { ...of, change: 'x=one' }).then(() => null, (e: unknown) => e)
+    const newer = searches.answer([card(2), second(2)], { ...of, change: 'x=two' })
+    expect(isAbortError(await older)).toBe(true)
+    const [, b] = await newer
+    expect(b.ms).toEqual(await topK(cardQuery(second(2), { data, ...CTX }), 5, 'model', s))
+  })
+
+  it('a slider taken up again stops the search of the change before', async () => {
+    const { data } = await snapshot()
+    const { s } = counting(data, await core('scalar'))
+    const searches = new TopKSearches(s)
+    const older = searches.answer([card(1)], { k: 5, pool: 'model', change: 'x=one', ...CTX }).then(() => null, (e: unknown) => e)
+    const [a] = await searches.answer([card(2)], { k: 5, pool: 'model', change: null, ...CTX })
+    expect(a.live).toEqual({ waiting: true })
+    expect(isAbortError(await older)).toBe(true)
   })
 
   it('a live search that fails is said on its card only; the index answers stay, and it is tried again', async () => {

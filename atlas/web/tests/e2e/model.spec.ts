@@ -725,6 +725,7 @@ test.describe('the knobs, with a slow solver', () => {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     const seen = await page.evaluate(() => (window as unknown as { seen: { phase: string; line: number; d: string }[] }).seen)
     expect(seen.some((x) => x.phase === 'opening the model…'), 'the model was seen opening').toBe(true)
+    expect(seen.some((x) => x.phase.startsWith('simulated by the atlas')), 'the model was seen running').toBe(true)
     expect(seen.some((x) => x.d !== ''), 'the fitted curve was seen').toBe(true)
     expect([...new Set(seen.map((x) => x.line))], 'one height of the header line, opening and running').toHaveLength(1)
     expect([...new Set(seen.map((x) => x.d).filter((d) => d !== ''))], 'one drawing of the fitted curve').toHaveLength(1)
@@ -854,6 +855,11 @@ test('export downloads the cards’ curves as CSV, each column named in words wi
   expect(lines[0]).toBe('# chronosptm atlas export: curves of GENEP1, model run-open-1')
   expect(lines[1]).toMatch(/^# INVENTED DATA: /)
   expect(text).toContain('# empty field = null (missing value, never zero)')
+  // the files the values are from, each with the sha256 atlas.json lists for it
+  const listed = new Map((JSON.parse(readFileSync('dist/data/atlas.json', 'utf8')) as { files: { path: string; sha256: string }[] }).files.map((f) => [f.path, f.sha256]))
+  const files = lines.flatMap((l) => l.match(/^# file (\S+) sha256 ([0-9a-f]{64})$/)?.slice(1, 3).join(' ') ?? [])
+  expect(files.length).toBeGreaterThan(0)
+  for (const f of files) expect(`${f.split(' ')[0]} ${listed.get(f.split(' ')[0])}`).toBe(f)
   const header = lines.find((l) => l.startsWith('time (min),'))!
   const log2 = 'log2 of fold change over t = 0, computed by the atlas'
   for (const name of ['GENEP1 S5 phospho · measured, replicate r1 · log2 fold change', `GENEP1 S5 phospho · as fitted, ${LABEL} · ${log2}`, `GENEP1 Protein · as fitted, ${LABEL} · ${log2}`])
@@ -1838,7 +1844,7 @@ test.describe('similar curves, top k', () => {
     }
     // held: your change is drawn, and its search waits for the slider
     await expect(card.locator('path.changed')).toHaveAttribute('d', /^M/)
-    await expect(card.getByTestId('card-note')).toContainText('similar model curves: your change is searched once it is let go and simulated')
+    await expect(card.getByTestId('card-note')).toContainText('similar model curves: none yet for your change, which is searched after it is let go and simulated')
     await expect(card.getByTestId('sim-line')).toHaveCount(0)
     await page.mouse.up()
     await expect(card.getByTestId('card-note')).toContainText('similar model curves: to your change, searched live with atlas-core’s kernels')

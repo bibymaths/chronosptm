@@ -169,7 +169,7 @@ export interface CardAnswer {
  * The searches of one curves panel. The index answers at once, every time. A live search (your change) starts only for
  * a change that may be searched (`change` its share-link text, '' for none; null while a slider is held or the change
  * let go is still being simulated: none starts then), and at most once per card for that change and k; a newer change
- * or k cancels the older's searches (compareQuery's signal: jobs not yet at a worker are never sent, an answer still
+ * or k, or a slider held again, cancels the older's searches (compareQuery's signal: jobs not yet at a worker are never sent, an answer still
  * running is dropped unread). A live search that fails is said on its card only, and tried again on the next answer;
  * the index answers stay.
  */
@@ -183,12 +183,16 @@ export class TopKSearches {
 
   async answer(cards: readonly (CardQueryInput & { key: string })[], o: { k: number; pool: SimPool; change: string | null; runId: string; studyKey: string; timeUnit: string | null }): Promise<CardAnswer[]> {
     const k = clampK(o.k), data = this.s.data
-    if (o.change !== null && `${o.change}\u0000${k}` !== this.at) {
+    // a newer change or k, or a slider held again: the searches still running are for a change no longer shown
+    const at = o.change === null ? null : `${o.change}\u0000${k}`
+    if (at !== this.at) {
       this.ac.abort()
       this.ac = new AbortController()
       this.live = new Map()
-      this.at = `${o.change}\u0000${k}`
+      this.at = at
     }
+    // this answer's own: a newer one replaces both while this one waits
+    const searched = this.live, signal = this.ac.signal
     const out: CardAnswer[] = []
     for (const c of cards) {
       const q = cardQuery(c, { data, runId: o.runId, studyKey: o.studyKey, timeUnit: o.timeUnit })
@@ -199,17 +203,17 @@ export class TopKSearches {
         if ('row' in part) model = indexMatches(part.row, k, data)
         else if (o.change === null) live = { waiting: true }
         else {
-          let p = this.live.get(c.key)
+          let p = searched.get(c.key)
           if (!p) {
             this.started++
-            p = liveMatches(part.live, k, this.s, this.ac.signal)
-            this.live.set(c.key, p)
+            p = liveMatches(part.live, k, this.s, signal)
+            searched.set(c.key, p)
           }
           try {
             model = await p
           } catch (e) {
             if (isAbortError(e)) throw e
-            if (this.live.get(c.key) === p) this.live.delete(c.key)
+            if (searched.get(c.key) === p) searched.delete(c.key)
             live = { failed: (e as Error).message }
           }
         }
@@ -331,7 +335,7 @@ export function simWords(query: QueryCurve, matches: Match[], k: number, pool: S
   if (pool !== 'measured') {
     const part = query.model
     if ('none' in part) out.push(`no similar model curve: ${part.none}`)
-    else if (live && 'waiting' in live) out.push('similar model curves: your change is searched once it is let go and simulated')
+    else if (live && 'waiting' in live) out.push('similar model curves: none yet for your change, which is searched after it is let go and simulated')
     else if (live) out.push(`no similar model curve: your change could not be searched in this browser (${live.failed})`)
     else {
       const found = matches.filter((m) => m.kind === 'model').length
