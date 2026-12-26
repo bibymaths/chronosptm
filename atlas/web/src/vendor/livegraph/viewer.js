@@ -322,6 +322,8 @@ function mount(el, graph, opts = {}) {
   }
   /** a node with no value in any layer: Zen draws it as a faint dotted outline, and no glow */
   const zenNone = (n) => !n.mover && !n.has && !(isNum(n.fv) && n.peak > 0) && !n.data;
+  /** the hover tip's values: as the card names them, in words where words() has them (atlas patch) */
+  function zenTip(n) { const [ring, fill] = zenRows(n); return `: as fitted ${esc(ring.value)}, your change ${esc(fill.value)}`; }
   const zenR = (n, lv, sc) => (n.r * (0.62 + 0.85 * lv) * 0.8 + 1.6) * Math.min(2.4, sc) * uiK();   // screenR's scale, for any level
   function zenNode(n, x, y, sc, f, col) {
     const shp = n.shape || n.g.shp, ring = isNum(n.fv) && n.peak > 0 ? n.fnv : null, fill = n.has && n.peak > 0 ? n.nv : null, obs = n.data ? zlevel(n, dataAt(n, tplay)) : null;
@@ -346,7 +348,7 @@ function mount(el, graph, opts = {}) {
     const D = n.data, ts = [...(T.length ? [T[0], T[T.length - 1]] : []), ...(D ? [D.t[0], D.t[D.t.length - 1]] : [])], t0 = Math.min(...ts), t1 = Math.max(...ts);
     let lo = Infinity, hi = -Infinity; const see = (v) => { if (isNum(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } };
     (n.fit || []).forEach(see); (n.series || []).forEach(see); if (D) D.y.forEach((v, i) => { const s = (D.sd && D.sd[i]) || 0; see(Math.max(0, v - s)); see(v + s); }); if (lo === Infinity) return;
-    if (lo > 0) lo = 0; if (hi === lo) hi = lo + 1;
+    lo = 0; if (hi === lo) hi = lo + 1;   // fold change: from 0, never the solver's value a hair below it
     x.font = "11px Inter, system-ui, sans-serif"; const l = 8 + Math.max(x.measureText(fmt(hi)).width, x.measureText(fmt(lo)).width), b = h - 18, X = (t) => l + (t - t0) / (t1 - t0 || 1) * (w - l - 6), Y = (v) => b - (v - lo) / (hi - lo) * (b - 8);
     x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(l, 8); x.lineTo(l, b); x.lineTo(w - 4, b); x.stroke();
     x.fillStyle = C.t2; x.textAlign = "right"; x.textBaseline = "middle"; x.fillText(fmt(hi), l - 4, 10); x.fillText(fmt(lo), l - 4, b - 2); x.textBaseline = "alphabetic"; x.textAlign = "left"; x.fillText(tfmt(t0), l, h - 4); x.textAlign = "right"; x.fillText(tfmt(t1), w - 4, h - 4);
@@ -902,7 +904,7 @@ function mount(el, graph, opts = {}) {
     if (ev.pointerType !== "mouse") return;
     hover = nearest(p[0], p[1], 12); if (!picked) setFocus();
     if (hover && hover !== picked) {
-      tip.innerHTML = `<b>${esc(hover.label)}</b><br>${esc(hover.g.label)}${zen() ? `: as fitted ${fmt(hover.fv)}, your change ${fmt(hover.v)}` : hover.has ? `: ${fmt(hover.v)} ${esc(unitOf(hover))}` : ""}`; tip.hidden = false;
+      tip.innerHTML = `<b>${esc(hover.label)}</b><br>${esc(hover.g.label)}${zen() ? zenTip(hover) : hover.has ? `: ${fmt(hover.v)} ${esc(unitOf(hover))}` : ""}`; tip.hidden = false;
       tip.style.left = Math.min(p[0] + 14, W - tip.offsetWidth - 8) + "px"; tip.style.top = Math.min(p[1] + 14, H - tip.offsetHeight - 8) + "px";
     } else tip.hidden = true;
   });

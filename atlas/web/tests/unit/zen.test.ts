@@ -183,40 +183,98 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
     view.destroy()
   })
 
-  it('a node with no value in any layer draws no glow, as it draws no fill', () => {
-    // the network's canvas counts the sprites it draws (a node's glow, a group title's); its frames run by hand, with
-    // reduced motion (no sparks along the links)
-    let frame: FrameRequestCallback | null = null
-    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => ((frame = f), 1))
+  type Listener = (ev: unknown) => void
+  interface OnCanvas {
+    /** runs one frame of the network at time t (ms) */
+    frame: (t: number) => void
+    /** each sprite drawn (a node's glow, a group title's): its x, y, width and height */
+    sprites: number[][]
+    /** the canvas's listeners, by event */
+    on: Record<string, Listener[]>
+    /** the hover tip */
+    tip: { innerHTML: string; hidden: boolean }
+    /** the words a node card's small plot writes (its ticks) */
+    plotText: string[]
+  }
+  /** The viewer on a canvas that records what it draws and its listeners, its frames run by hand, with reduced motion
+   *  (no sparks along the links): a node card's plot is 300 x 120 px. */
+  function onCanvas(body: (c: OnCanvas) => void) {
+    let step: FrameRequestCallback | null = null
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => ((step = f), 1))
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     vi.stubGlobal('Path2D', class { moveTo() {} quadraticCurveTo() {} })
-    let sprites = 0
-    const ctx = new Proxy(domStub(), { get: (t, k) => (k === 'drawImage' ? () => void sprites++ : t[k]) })
+    const c: OnCanvas = { frame: (t) => step!(t), sprites: [], on: {}, tip: { innerHTML: '', hidden: true }, plotText: [] }
+    const ctx = new Proxy(domStub(), { get: (t, k) => (k === 'drawImage' ? (_img: unknown, ...a: number[]) => void c.sprites.push(a) : t[k]) })
     const canvas = domStub()
     canvas.getContext = () => ctx
+    canvas.addEventListener = (type: string, fn: Listener) => void (c.on[type] ??= []).push(fn)
+    const plotCtx = new Proxy(domStub(), { get: (t, k) => (k === 'fillText' ? (text: string) => void c.plotText.push(text) : t[k]) })
+    const plot = Object.assign(domStub(), { clientWidth: 300, clientHeight: 120, width: 0, height: 0, getContext: () => plotCtx })
+    const card = domStub()
+    const val = domStub()
+    card.querySelector = (sel: string) => (sel === 'canvas' ? plot : sel === '.val' ? val : domStub())
+    const tip = Object.assign(c.tip, { style: {}, offsetWidth: 0, offsetHeight: 0 })
     const root = domStub()
-    root.querySelector = (sel: string) => (sel === '.lg-cv' ? canvas : domStub())
+    root.querySelector = (sel: string) => (sel === '.lg-cv' ? canvas : sel === '.lg-tip' ? tip : sel === '.lg-card' ? card : domStub())
     const doc = document as unknown as { createElement: unknown; hidden: unknown }
     const [make, hidden] = [doc.createElement, doc.hidden]
     doc.createElement = (tag: string) => (tag === 'div' ? root : domStub())
     doc.hidden = false
     try {
-      // as fitted for the kinase and its two sites; none for the TF, the mRNAs and the proteins
-      const d = zenGraph(graph, fitted, null, new Map(), OPTS)
-      expect(d.nodes.length).toBe(8)
-      const view = api.mount(domStub(), d, { theme: 'midnight', lockTheme: true, mode: 'orbit' })
-      for (const t of [16, 32, 48]) frame!(t)
-      sprites = 0
-      frame!(64)
-      // a glow for each group's title and for the three nodes with a value; none for the five without
-      expect(sprites).toBe(d.groups!.length + 3)
-      view.destroy()
+      body(c)
     } finally {
       doc.createElement = make
       doc.hidden = hidden
       vi.stubGlobal('requestAnimationFrame', () => 1)
       vi.stubGlobal('matchMedia', () => ({ matches: false }))
     }
+  }
+
+  it('a node with no value in any layer draws no glow, as it draws no fill', () => {
+    onCanvas(({ frame, sprites }) => {
+      // as fitted for the kinase and its two sites; none for the TF, the mRNAs and the proteins
+      const d = zenGraph(graph, fitted, null, new Map(), OPTS)
+      expect(d.nodes.length).toBe(8)
+      const view = api.mount(domStub(), d, { theme: 'midnight', lockTheme: true, mode: 'orbit' })
+      for (const t of [16, 32, 48]) frame(t)
+      sprites.length = 0
+      frame(64)
+      // a glow for each group's title and for the three nodes with a value; none for the five without
+      expect(sprites.length).toBe(d.groups!.length + 3)
+      view.destroy()
+    })
+  })
+
+  it('the hover tip and the card\'s plot never show the solver\'s floor as digits', () => {
+    const floor = "at the solver's floor (≤ atol 1e-8)"
+    const changed = result({ X_G1_S_1: [1, -1.64e-10, 8, 7], X_G2_Y_2: [1, 1, 1, 1], Kt_K1: [1, 1, 1, 1] })
+    const why: ZenOptions['why'] = (sbml, which, i) => (sbml === 'X_G1_S_1' && which === 'changed' && i === 1 ? floor : null)
+    onCanvas(({ frame, sprites, on, tip, plotText }) => {
+      const view = api.mount(domStub(), zenGraph(graph, fitted, changed, new Map(), { ...OPTS, why }), { theme: 'midnight', lockTheme: true, mode: 'orbit' })
+      view.pause()
+      view.seek(10)
+      for (const t of [16, 32, 48]) frame(t)
+      sprites.length = 0
+      frame(64)
+      // the pointer over each glow in turn (each centred on its node), until the tip names the site
+      const tips: string[] = []
+      for (const [x, y, w, h] of sprites) {
+        for (const move of on.pointermove ?? []) move({ clientX: x + w / 2, clientY: y + h / 2, pointerId: 1, pointerType: 'mouse' })
+        if (!tip.hidden) tips.push(tip.innerHTML)
+      }
+      const site = tips.find((t) => t.includes('S_1'))
+      expect(site, tips.join(' | ')).toBeDefined()
+      expect(site).toContain('your change at the solver&#39;s floor (≤ atol 1e-8)')
+      expect(site).toContain('as fitted 2')
+      expect(site).not.toMatch(/e-1\d/)
+      // the site's card: its plot's lower tick is 0, never the solver's value a hair below it
+      view.select(SITE)
+      frame(80)
+      expect(plotText.length).toBeGreaterThan(0)
+      expect(plotText).toContain('0')
+      expect(plotText.join(' ')).not.toMatch(/e-1\d/)
+      view.destroy()
+    })
   })
 
   it('keeps its layout when new values come (setValues): only the values change', async () => {
