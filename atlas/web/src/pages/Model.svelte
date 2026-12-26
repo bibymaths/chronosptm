@@ -37,7 +37,7 @@
   import Splitter from '../lib/explore/Splitter.svelte'
   import { engineStatus, firstPositive, measuredTimesOf } from '../lib/explore/transport'
   import Transport from '../lib/explore/Transport.svelte'
-  import { readState, withDelta, writeState, type ExploreState, type MatchSource } from '../lib/explore/url'
+  import { readState, shareState, withDelta, writeState, type ExploreState, type MatchSource } from '../lib/explore/url'
   import { atlasProvenanceLines } from '../vendor/pkv/lib/export/settings'
   import { app } from '../vendor/pkv/lib/ui/state.svelte'
 
@@ -244,8 +244,9 @@
   const evidence = $derived(graph && knobs ? evidenceLookup(atlas, graph, knobs) : async () => [])
   const entities = $derived(graph && knobs && data ? modelEntities(graph, knobs, data.entities) : [])
   const chosen = $derived(resolveEntity(entities, entityText))
-  let view = $state<CurveView>('chosen')
-  let derivedOn = $state(false)
+  /** whose cards (the link's view) and the derived (ptmcurve) chip: in the link, so a shared link shows them */
+  const view = $derived<CurveView>(s.view)
+  const derivedOn = $derived(s.derived)
   let ptm = $state.raw<{ rows: CurveRow[]; sources: DerivedSource[] } | null>(null)
   const nodes = $derived(graph && !zen ? cardNodes(view, chosen.entity, chosen.focus, graph, fitted, changed, tolerance) : [])
   // the derived (ptmcurve) rows of the cards' entities, read when the chip is on
@@ -466,8 +467,10 @@
 
   // ---------------------------------------------------------------- share and export
   const absolute = (path: string) => new URL(atlas.snap.url(path), document.baseURI).href
+  /** the link of this view, at the time shown (while playing, the playhead's; the link's t is the last let go) */
   function share() {
-    const link = location.href
+    const q = writeState(shareState(s, knobs || fitted ? t : null, knobs || fitted ? t1 : null))
+    const link = new URL(`#/model/${encodeURIComponent(id)}${q ? `?${q}` : ''}`, location.href).href
     if (!navigator.clipboard) {
       app.toast = `The link of this view: ${link}`
       return
@@ -556,7 +559,7 @@
       {/if}
       <Curves
         open={s.plots === 'open'} ontoggle={() => togglePanel('plots')} {entities} entity={chosen.entity} onentity={(entity) => setState({ entity })}
-        {view} onview={(v) => (view = v)} {cards} empty={phase === 'opening' ? waiting : emptyCards} {t} {t0} {t1} {timeUnit} ptm={derivedOn} onptm={(on) => (derivedOn = on)} {phase}
+        {view} onview={(v) => setState({ view: v })} {cards} empty={phase === 'opening' ? waiting : emptyCards} {t} {t0} {t1} {timeUnit} ptm={derivedOn} onptm={(on) => setState({ derived: on })} {phase}
         chips={chipOf} drawn={changed ? changedKey : ''} {cp} oncp={(on) => setState({ cp: on })} {marks} {delta} {cpWhy} {similar}
       />
     </div>

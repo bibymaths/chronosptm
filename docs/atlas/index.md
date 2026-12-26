@@ -45,6 +45,8 @@ offers no knobs.
 ### How to read it
 
 - **Curves.** The cards show the chosen entity (Chosen), the nodes your change moves (Changed) or every node (All).
+  **Entity ▾** finds an entity by name, id or accession; Enter opens the one marked and Escape closes the list,
+  both returning you to the button.
   Each card draws **measured** values (points, every replicate), the model **as fitted** and **your change**, with a
   playhead at the time shown. A **derived (ptmcurve)** curve is added by its tickbox. A card also states the distance
   to the measured data, as fitted and with your change, computed by the atlas.
@@ -82,7 +84,8 @@ dose response draws no change points and no similar curves.
 
 ### Share and export
 
-The link holds the view: the entity, the panels, the time, the scale and your changes. **Share** copies it.
+The link holds the view: the entity, the cards shown (Chosen, Changed or All), the derived (ptmcurve) tickbox, the
+panels, the time, the scale and your changes. **Share** copies it at the time shown, also while it plays.
 **Export** writes the curves of the cards as CSV, headed by the snapshot, the studies with their DOI and licence, and
 the sha256 of each file the values came from.
 

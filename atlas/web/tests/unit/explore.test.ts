@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import type { Entity, Measurement, Trajectory } from '../../src/lib/data/types'
 import type { Knobs, ModelHandle, Parity, SimResult } from '../../src/lib/engine/types'
 import { buildGraph } from '../../src/lib/explore/graph'
-import { DEFAULT_STATE, readState, withDelta, writeState, type ExploreState } from '../../src/lib/explore/url'
+import { DEFAULT_STATE, readState, shareState, withDelta, writeState, type ExploreState } from '../../src/lib/explore/url'
 import { clampSizes, DEFAULT_SIZES, loadSizes, PANEL, saveSizes, shownPanels } from '../../src/lib/explore/panels'
 import { cardCurves, cardNodes, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, type CardContext } from '../../src/lib/explore/cards'
 import { deltaDomain } from '../../src/lib/explore/dosefan'
@@ -23,11 +23,40 @@ describe('the page state in the URL', () => {
   })
 
   it('every field round-trips', () => {
-    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', sim: { k: 7, pool: 'measured' }, zen: true, x: '[["dose",["knockout","K10001"]]]' }
+    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', view: 'changed', derived: true, sim: { k: 7, pool: 'measured' }, zen: true, x: '[["dose",["knockout","K10001"]]]' }
     const q = writeState(s)
     expect(readState(Object.fromEntries(new URLSearchParams(q)))).toEqual(s)
     // a fixed order, so one view is one link
-    expect(q.split('&').map((kv) => kv.split('=')[0])).toEqual(['entity', 'style', 'net', 'plots', 'knobs', 't', 'cp', 'dd', 'scale', 'sim', 'zen', 'x'])
+    expect(q.split('&').map((kv) => kv.split('=')[0])).toEqual(['entity', 'view', 'derived', 'style', 'net', 'plots', 'knobs', 't', 'cp', 'dd', 'scale', 'sim', 'zen', 'x'])
+  })
+
+  it('the cards shown (view) and the derived chip round-trip; a link without them keeps the defaults', () => {
+    expect(DEFAULT_STATE.view).toBe('chosen')
+    expect(DEFAULT_STATE.derived).toBe(false)
+    for (const view of ['changed', 'all'] as const) {
+      const v: ExploreState = { ...DEFAULT_STATE, view }
+      expect(writeState(v)).toBe(`view=${view}`)
+      expect(readState({ view })).toEqual(v)
+    }
+    expect(writeState({ ...DEFAULT_STATE, derived: true })).toBe('derived=1')
+    expect(readState({ derived: '1' })).toEqual({ ...DEFAULT_STATE, derived: true })
+    // the defaults are never written; a link that names them reads as the defaults
+    expect(writeState({ ...DEFAULT_STATE, view: 'chosen', derived: false })).toBe('')
+    expect(readState({ view: 'chosen' })).toEqual(DEFAULT_STATE)
+    // a value the page does not have is left out and named
+    const dropped: string[] = []
+    expect(readState({ view: 'some', derived: 'yes' }, dropped)).toEqual(DEFAULT_STATE)
+    expect(dropped).toEqual(['view=some (not chosen, changed or all)', 'derived=yes (not 1)'])
+  })
+
+  it('the shared link holds the time shown: at the end it is left out, else 6 significant digits', () => {
+    const s: ExploreState = { ...DEFAULT_STATE, view: 'all', t: 30 }
+    // while playing, the link's t is behind the playhead: the share takes the playhead's
+    expect(shareState(s, 117.123456789, 240)).toEqual({ ...s, t: 117.123 })
+    expect(shareState(s, 240, 240)).toEqual({ ...s, t: null })
+    expect(shareState(s, 0, 240)).toEqual({ ...s, t: 0 })
+    // no time known (the model not read yet): the link's own
+    expect(shareState(s, null, null)).toEqual(s)
   })
 
   it('scale=log2 round-trips and fold change is left out of the link', () => {

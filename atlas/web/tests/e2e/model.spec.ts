@@ -1215,6 +1215,47 @@ test.describe('the transport', () => {
     await clean(page)
   })
 
+  test('Share copies the whole view: the cards shown, the derived chip and, while playing, the time shown', async ({ page, go }) => {
+    // the text Share copies, in every browser (no clipboard permission is asked)
+    await page.addInitScript(() => {
+      const w = window as unknown as { copied: string[] }
+      w.copied = []
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (s: string) => (w.copied.push(s), Promise.resolve()) } })
+    })
+    await go(`${MODEL}?scale=log2`)
+    await answered(page)
+    const strip = page.getByTestId('curves')
+    await strip.getByRole('button', { name: 'All', exact: true }).click()
+    await page.getByTestId('derived-toggle').check()
+    await expect.poll(() => link(page)).toContain('view=all')
+    expect(link(page)).toContain('derived=1')
+    // playing: the link's t is the last let go (none: the end); Share takes the playhead's
+    await play(page).click()
+    await expect.poll(async () => Number(await time(page).textContent())).toBeGreaterThan(0)
+    await expect.poll(async () => Number(await time(page).textContent())).toBeLessThan(200)
+    await page.getByTestId('share').click()
+    const copied = await page.evaluate(() => (window as unknown as { copied: string[] }).copied.at(-1)!)
+    await play(page).click()
+    const q = new URLSearchParams(new URL(copied).hash.split('?')[1])
+    expect(q.get('view')).toBe('all')
+    expect(q.get('derived')).toBe('1')
+    expect(q.get('scale')).toBe('log2')
+    const at = Number(q.get('t'))
+    expect(at).toBeGreaterThan(0)
+    expect(at).toBeLessThan(240)
+    // the link opens the same view
+    await page.goto(copied)
+    await settled(page)
+    await answered(page)
+    await expect(strip.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('derived-toggle')).toBeChecked()
+    await expect(time(page)).toHaveText(String(+at.toPrecision(4)))
+    // a link without them keeps the defaults
+    await go(MODEL)
+    await expect(strip.getByRole('button', { name: 'Chosen', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('derived-toggle')).not.toBeChecked()
+  })
+
   test('the engine status never reads a 0 ms that was not measured', async ({ page, go }) => {
     await go(MODEL)
     await answered(page)

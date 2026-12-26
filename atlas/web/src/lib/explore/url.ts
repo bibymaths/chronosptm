@@ -9,10 +9,14 @@
 //   dd      1                          the dose response as change from as fitted (Δ); only with a dose response on
 //   scale   log2                       the page's scale (scale.ts): log2 fold change; fold change is the default, left out
 //   entity  an entity id of the export, or a model id   the entity whose curves are chosen
+//   view    changed | all              the cards: of the nodes your change moved, or of every node (default chosen:
+//                                      the chosen entity's, left out)
+//   derived 1                          the derived (ptmcurve) curves drawn on the cards
 //   sim     k[:pool]                   similar curves, top k (F10); k clamped to 1–20, pool model | measured | both
 //                                      (default model, left out: `sim=5` is model, `sim=5:both` is written out)
 //   zen     1                          Zen mode (H2)
 //   x       scenario.ts encode()       the changes (decoded against the run's knobs.json by the page)
+import type { CurveView } from './cards'
 import type { NetStyle } from './netFrame'
 import { DEFAULT_SCALE, type ViewScale } from './scale'
 
@@ -40,6 +44,10 @@ export interface ExploreState {
   /** the scale of every curve the page draws (scale.ts) */
   scale: ViewScale
   entity: string | null
+  /** whose cards the curves show: the chosen entity's, the nodes your change moved, or every node */
+  view: CurveView
+  /** the derived (ptmcurve) chip */
+  derived: boolean
   /** null: similar curves off */
   sim: { k: number; pool: SimPool } | null
   zen: boolean
@@ -47,7 +55,7 @@ export interface ExploreState {
   x: string | null
 }
 
-export const DEFAULT_STATE: ExploreState = { style: 'cascade', net: 'closed', plots: 'open', knobs: 'open', t: null, cp: false, dd: false, scale: DEFAULT_SCALE, entity: null, sim: null, zen: false, x: null }
+export const DEFAULT_STATE: ExploreState = { style: 'cascade', net: 'closed', plots: 'open', knobs: 'open', t: null, cp: false, dd: false, scale: DEFAULT_SCALE, entity: null, view: 'chosen', derived: false, sim: null, zen: false, x: null }
 export const K_MIN = 1
 export const K_MAX = 20
 export const POOLS: readonly SimPool[] = ['model', 'measured', 'both']
@@ -88,6 +96,8 @@ export function readState(params: Record<string, string>, dropped: string[] = []
   s.dd = flag('dd')
   s.scale = choose('scale', ['fc', 'log2'] as const, 'fc or log2') ?? s.scale
   if (has('entity') && params.entity !== '') s.entity = params.entity
+  s.view = choose('view', ['chosen', 'changed', 'all'] as const, 'chosen, changed or all') ?? s.view
+  s.derived = flag('derived')
   if (has('sim')) s.sim = readSim(params.sim, dropped)
   s.zen = flag('zen')
   if (has('x') && params.x !== '') s.x = params.x
@@ -127,10 +137,20 @@ export function withDelta(s: ExploreState, dosed: boolean): ExploreState {
   return dosed || !s.dd ? s : { ...s, dd: false }
 }
 
+/** The view a shared link holds: the link's, at the time shown (while playing the link's t is the last one let go,
+ *  behind the playhead); the end of the run (the page's default) is left out. `t`, `end`: null before the run's times
+ *  are known (the link's own t then stands). */
+export function shareState(s: ExploreState, t: number | null, end: number | null): ExploreState {
+  if (t === null || end === null) return s
+  return { ...s, t: t === end ? null : +t.toPrecision(6) }
+}
+
 /** The query of a view (without "?"): only what differs from the defaults, always in the same order. */
 export function writeState(s: ExploreState): string {
   const q = new URLSearchParams()
   if (s.entity !== null) q.set('entity', s.entity)
+  if (s.view !== DEFAULT_STATE.view) q.set('view', s.view)
+  if (s.derived) q.set('derived', '1')
   if (s.style !== DEFAULT_STATE.style) q.set('style', s.style)
   if (s.net !== DEFAULT_STATE.net) q.set('net', s.net)
   if (s.plots !== DEFAULT_STATE.plots) q.set('plots', s.plots)
