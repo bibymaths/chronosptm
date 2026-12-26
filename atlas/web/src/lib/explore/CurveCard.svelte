@@ -15,7 +15,7 @@
   import { untrack } from 'svelte'
   import { DISTANCE_WORDS } from '../data/words'
   import { fmtNum } from '../plots/segments'
-  import type { CardCurves, Pt } from './cards'
+  import { sampleWords, type CardCurves, type Pt } from './cards'
   import { hoverWords, skippedWords, type Mark } from './changes'
   import { fmtDistance, type Distance } from './distance'
   import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels, tickWords } from './dosefan'
@@ -237,12 +237,12 @@
    *  (and the dose lines' words below it); spans that would come within 8 px of each other go on the next row */
   const spanMarks = $derived.by(() => {
     if (!cpOn || !domain || !card.measuredSeries.length) return []
-    const by = new Map<string, { t: number; after: number; until: number; reps: (string | null)[] }>()
+    const by = new Map<string, { t: number; after: number; until: number; of: { replicate: string | null; condition: string | null }[] }>()
     for (const m of marks!.measured.filter(inRun)) {
       const k = `${m.after}\u0000${m.until}`
       const one = by.get(k)
-      if (one) one.reps.push(m.replicate)
-      else by.set(k, { t: m.t, after: m.after, until: m.until, reps: [m.replicate] })
+      if (one) one.of.push(m)
+      else by.set(k, { t: m.t, after: m.after, until: m.until, of: [m] })
     }
     // rows from the times alone, on a time axis SPAN_AXIS px wide (as narrow as a card's gets): the plot's height
     // (its rows) never depends on the box it is drawn in, and two spans of a row are 8 px apart at any width
@@ -252,7 +252,7 @@
       let row = rows.findIndex((end) => end + 8 < at(m.after))
       if (row < 0) row = rows.push(at(m.until)) - 1
       else rows[row] = at(m.until)
-      return { id: i, t: m.t, after: m.after, until: m.until, row, words: hoverWords('measured', m, m.reps.length > 1 || m.reps[0] !== null ? m.reps : []) }
+      return { id: i, t: m.t, after: m.after, until: m.until, row, words: hoverWords('measured', m, m.of) }
     })
   })
   const spanRows = $derived(spanMarks.length ? Math.max(...spanMarks.map((m) => m.row)) + 1 : 0)
@@ -390,7 +390,7 @@
         {/if}
         {#if !dview}
           <path class="changed" d={path(card.changed)} />
-          {#each card.measured as p, i (i)}<circle class="meas" cx={x(p.t)} cy={y(p.y)} r="3"><title>{card.labels.measured}{p.replicate ? `, replicate ${p.replicate}` : ''}: {fmtNum(p.y)} at {fmtNum(p.t)}{timeUnit ? ` ${timeUnit}` : ''}</title></circle>{/each}
+          {#each card.measured as p, i (i)}<circle class="meas" cx={x(p.t)} cy={y(p.y)} r="3"><title>{card.labels.measured}{sampleWords(p) ? `, ${sampleWords(p)}` : ''}: {fmtNum(p.y)} at {fmtNum(p.t)}{timeUnit ? ` ${timeUnit}` : ''}</title></circle>{/each}
         {/if}
         <!-- the marks' words are in the plot's label; the pointer gets them as a tip (the plot is one image to a reader) -->
         {#each ruleMarks as m (m.id)}

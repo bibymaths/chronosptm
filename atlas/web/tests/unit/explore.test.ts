@@ -7,7 +7,7 @@ import type { Knobs, ModelHandle, Parity, SimResult } from '../../src/lib/engine
 import { buildGraph } from '../../src/lib/explore/graph'
 import { DEFAULT_STATE, readState, shareState, withDelta, writeState, type ExploreState } from '../../src/lib/explore/url'
 import { clampSizes, DEFAULT_SIZES, loadSizes, PANEL, saveSizes, shownPanels } from '../../src/lib/explore/panels'
-import { cardCurves, cardNodes, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, type CardContext } from '../../src/lib/explore/cards'
+import { cardCurves, cardNodes, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, resolveEntity, sampleWords, scaledCurves, solverAtol, storedResult, type CardContext } from '../../src/lib/explore/cards'
 import { deltaDomain } from '../../src/lib/explore/dosefan'
 import { nodeCard } from '../../src/lib/explore/netFrame'
 import { opensWords } from '../../src/lib/explore/opens'
@@ -289,7 +289,7 @@ describe('the curve cards', () => {
     expect(c.title).toBe('S5 phospho')
     expect(c.long).toBe('GENEA S5 phospho')
     // replicates kept apart; the null and the value in hours are left out and counted; another study's is not this run's
-    expect(c.measured).toEqual([{ t: 0, y: 0, replicate: 'r1' }, { t: 30, y: 1.1, replicate: 'r1' }, { t: 30, y: 0.9, replicate: 'r2' }])
+    expect(c.measured).toEqual([{ t: 0, y: 0, replicate: 'r1', condition: null }, { t: 30, y: 1.1, replicate: 'r1', condition: null }, { t: 30, y: 0.9, replicate: 'r2', condition: null }])
     expect(c.measuredLeftOut).toEqual([{ reason: 'the measured value is null (missing)', count: 1 }, { reason: 'the measured time unit is hours, not minutes', count: 1 }])
     expect(c.scale).toBe('log2 fold change')
     expect(c.note).toBe('model lines: log2 of their fold change over t = 0 (computed by the atlas)')
@@ -577,6 +577,44 @@ describe('the curve cards', () => {
   })
 })
 
+describe('measured values of two conditions', () => {
+  // conditions A and B share replicate r1 and the time 30 (the spec says nothing of conditions: each is shown, named)
+  const two = [
+    { ...meas('P1-S-5-phospho', 'ptm_site', 0, 0), condition: 'A' }, { ...meas('P1-S-5-phospho', 'ptm_site', 30, 1.1), condition: 'A' },
+    { ...meas('P1-S-5-phospho', 'ptm_site', 0, 0), condition: 'B' }, { ...meas('P1-S-5-phospho', 'ptm_site', 30, 0.4), condition: 'B' },
+    // a second value of B's r1 at 30: its own column, never merged into the first
+    { ...meas('P1-S-5-phospho', 'ptm_site', 30, 0.6), condition: 'B' },
+  ]
+  const c = cardCurves(graph.nodes.find((n) => n.key === 'site:P1_S_5')!, {
+    knobs: KNOBS, parity: PARITY, graph, entities: ENTITIES, studyKey: 'S1', measured: two, scale: 'log2',
+    fitted: sim({ Kt_K1: [1, 1, 1], X_P1_S_5: [0.5, 1, 2], X_P1_T_9: [2, 2, 1], R_P1: [4, 6, 8], Ptotal_P1: [3, 3, 3] }),
+    fittedFrom: 'simulated', changed: null, units: { Ptotal_P1: 'invented unit' }, doseRow: 'K1 inhibited',
+  })
+  it('each point carries its condition; its words name the condition and the replicate', () => {
+    expect(c.measured).toEqual([
+      { t: 0, y: 0, replicate: 'r1', condition: 'A' }, { t: 30, y: 1.1, replicate: 'r1', condition: 'A' },
+      { t: 0, y: 0, replicate: 'r1', condition: 'B' }, { t: 30, y: 0.4, replicate: 'r1', condition: 'B' }, { t: 30, y: 0.6, replicate: 'r1', condition: 'B' },
+    ])
+    expect(sampleWords(c.measured[1])).toBe('condition A, replicate r1')
+    expect(sampleWords({ condition: null, replicate: 'r2' })).toBe('replicate r2')
+    expect(sampleWords({ condition: 'A', replicate: null })).toBe('condition A')
+    expect(sampleWords({ condition: null, replicate: null })).toBe('')
+    expect(c.measuredSeries.map((m) => [m.condition, m.replicate, m.times, m.values])).toEqual([['A', 'r1', [0, 30], [0, 1.1]], ['B', 'r1', [0, 30, 30], [0, 0.4, 0.6]]])
+  })
+  it('the CSV: a column per condition and replicate, a value at a time another of them has taken in a column of its own', () => {
+    const lines = curvesCsv([c], { timeUnit: 'min', header: [] }).trimEnd().split('\n')
+    const cols = lines[1].split(/,(?=")/).slice(0, 4)
+    expect(cols).toEqual([
+      'time (min)',
+      '"GENEA S5 phospho · measured, condition A, replicate r1 · log2 fold change"',
+      '"GENEA S5 phospho · measured, condition B, replicate r1 · log2 fold change"',
+      '"GENEA S5 phospho · measured, condition B, replicate r1, value 2 at the same time · log2 fold change"',
+    ])
+    // every measured value is in the file: 1.1 (A), 0.4 and 0.6 (B) at 30
+    expect(lines.slice(2).map((l) => l.split(',').slice(0, 4))).toEqual([['0', '0', '0', ''], ['30', '1.1', '0.4', '0.6'], ['60', '', '', '']])
+  })
+})
+
 describe('the curve cards on a scale', () => {
   const ctx = (o: Partial<CardContext> = {}): CardContext => ({
     knobs: KNOBS, parity: PARITY, graph, entities: ENTITIES, studyKey: 'S1', measured: MEASURED,
@@ -615,7 +653,7 @@ describe('the curve cards on a scale', () => {
 
   it('measured log2 values are drawn as 2^value on fold change and named so', () => {
     const c = cardCurves(node('site:P1_S_5'), ctx())
-    expect(c.measured).toEqual([{ t: 0, y: 1, replicate: 'r1' }, { t: 30, y: 2 ** 1.1, replicate: 'r1' }, { t: 30, y: 2 ** 0.9, replicate: 'r2' }])
+    expect(c.measured).toEqual([{ t: 0, y: 1, replicate: 'r1', condition: null }, { t: 30, y: 2 ** 1.1, replicate: 'r1', condition: null }, { t: 30, y: 2 ** 0.9, replicate: 'r2', condition: null }])
     expect(c.labels.measured).toBe('measured, as fold change from its log2 values (computed by the atlas)')
     // what cannot be placed is counted as before
     expect(c.measuredLeftOut).toEqual([{ reason: 'the measured value is null (missing)', count: 1 }, { reason: 'the measured time unit is hours, not minutes', count: 1 }])
@@ -655,7 +693,7 @@ describe('the curve cards on a scale', () => {
     // invented: a site measured as a fold change, which the model's fold change is compared with as stored
     const fcMeas = [[0, 1, 'r1'], [30, 0, 'r1'], [60, -0.5, 'r1'], [60, 2, 'r2']].map(([t, v, r]) => ({ ...meas('P1-T-9-phospho', 'ptm_site', t as number, v as number, r as string), value_type: 'fold change' }))
     const log2 = cardCurves(node('site:P1_T_9'), ctx({ scale: 'log2', measured: fcMeas }))
-    expect(log2.measured).toEqual([{ t: 0, y: 0, replicate: 'r1' }, { t: 60, y: 1, replicate: 'r2' }])
+    expect(log2.measured).toEqual([{ t: 0, y: 0, replicate: 'r1', condition: null }, { t: 60, y: 1, replicate: 'r2', condition: null }])
     expect(log2.measuredLeftOut).toEqual([{ reason: 'the measured value is ≤ 0, so it has no log2', count: 2 }])
     expect(log2.labels.measured).toBe('measured, as log2 of its fold change values (computed by the atlas)')
     expect(log2.computed).toEqual(['log2 of the model’s fold change', 'log2 of the measured fold change'])

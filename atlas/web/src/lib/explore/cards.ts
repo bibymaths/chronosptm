@@ -235,6 +235,20 @@ export interface MeasuredSeries {
   values: (number | null)[]
 }
 
+/** A measured point as a card draws it, with the condition and the replicate it is of. */
+export interface MeasuredPoint {
+  t: number
+  y: number
+  replicate: string | null
+  condition: string | null
+}
+
+/** The condition and the replicate of a measured value in words: "condition A, replicate r1"; a part not stated is
+ *  left out (the spec says nothing of conditions: each is shown, and named). */
+export function sampleWords(m: { condition: string | null; replicate: string | null }): string {
+  return [m.condition !== null && m.condition !== '' ? `condition ${m.condition}` : null, m.replicate !== null && m.replicate !== '' ? `replicate ${m.replicate}` : null].filter(Boolean).join(', ')
+}
+
 export interface CardCurves {
   /** the node's key */
   key: string
@@ -272,8 +286,10 @@ export interface CardCurves {
   noFold: { fitted: string | null; changed: string | null }
   /** those, in words, for the card */
   foldNotes: string[]
-  measured: { t: number; y: number; replicate: string | null }[]
-  /** the measured values as stored, by replicate, where the card draws them (on any scale); empty where it does not */
+  /** each point with the replicate and the condition it is of (sampleWords names them) */
+  measured: MeasuredPoint[]
+  /** the measured values as stored, by condition and replicate, where the card draws them (on any scale); empty where
+   *  it does not */
   measuredSeries: MeasuredSeries[]
   /** measured values of the node not drawn, by reason */
   measuredLeftOut: { reason: string; count: number }[]
@@ -527,7 +543,7 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
       else if (!isMinutes(m.time_unit)) out(`the measured time unit is ${m.time_unit ?? 'not stated'}, not minutes`)
       else if (!isMinutes(c.knobs.time_unit)) out(`the run's time unit is ${c.knobs.time_unit ?? 'not stated'}, not minutes`)
       else {
-        measured.push({ t: m.time, y: m.value, replicate: m.replicate })
+        measured.push({ t: m.time, y: m.value, replicate: m.replicate, condition: m.condition ?? null })
         valueType ??= m.value_type
       }
     }
@@ -728,8 +744,9 @@ export function lowWords(lows: Low[], unit: string): string {
 // ------------------------------------------------------------------ the CSV
 /**
  * The cards' curves as one CSV, on the page's scale as the cards draw them: a column of times in the run's unit, then
- * one column per curve, named "<card> · <curve as its legend names it> · <its scale>" (each measured replicate its own
- * column; a value the atlas put on the page's scale says "computed by the atlas", and a line that has no log2 from
+ * one column per curve, named "<card> · <curve as its legend names it> · <its scale>" (each measured condition and
+ * replicate its own column, and a second value of one at the same time a column of its own: nothing is merged; a value
+ * the atlas put on the page's scale says "computed by the atlas", and a line that has no log2 from
  * some time on says from when and why). A row per time any curve has; an empty cell is a value that is missing or that the curve has not at that time,
  * never a zero. `header` lines go first as "# " comments.
  */
@@ -755,8 +772,18 @@ export function curvesCsv(cards: CardCurves[], o: { timeUnit: string; header: st
       : lows.length ? ` · empty ${lowWords(lows, ` ${o.timeUnit}`)}: at or below the solver's tolerance (atol ${card.atol})`
         : kept.length ? ` · ${floorWords(card.atol)} ${lowWords(kept, ` ${o.timeUnit}`)}, kept as it is` : '')
   for (const card of cards) {
-    for (const r of [...new Set(card.measured.map((p) => p.replicate))])
-      add(`${card.long} · ${card.labels.measured}${r === null ? '' : `, replicate ${r}`} · ${card.scale}`, card.measured.filter((p) => p.replicate === r))
+    // by condition and replicate, in the order the card has them; the k-th value of one at a time in its k-th column
+    const groups = new Map<string, { words: string; layers: { t: number; y: number }[][] }>()
+    for (const p of card.measured) {
+      const k = `${p.condition ?? ''}\u0000${p.replicate ?? ''}`
+      let g = groups.get(k)
+      if (!g) groups.set(k, (g = { words: sampleWords(p), layers: [] }))
+      let i = 0
+      while (g.layers[i]?.some((q) => q.t === p.t)) i++
+      ;(g.layers[i] ??= []).push({ t: p.t, y: p.y })
+    }
+    for (const g of groups.values())
+      g.layers.forEach((pts, i) => add(`${card.long} · ${card.labels.measured}${g.words ? `, ${g.words}` : ''}${i ? `, value ${i + 1} at the same time` : ''} · ${card.scale}`, pts))
     if (card.fitted) add(`${card.long} · ${card.labels.fitted} · ${card.lineScale}${floor(card, card.below.fitted, card.noFold.fitted, card.atFloor.fitted, card.noLog.fitted)}`, card.fitted)
     if (card.changed) add(`${card.long} · ${card.labels.changed} · ${card.lineScale}${floor(card, card.below.changed, card.noFold.changed, card.atFloor.changed, card.noLog.changed)}`, card.changed)
     // the dose lines, named by their row (that row alone on the model as fitted); in the Δ view as change from as fitted

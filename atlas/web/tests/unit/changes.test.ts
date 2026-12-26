@@ -36,10 +36,14 @@ describe('change points of the curves', () => {
     expect(legendWords('changed')).toBe('your change — change point (computed by the atlas, cpdust)')
     expect(legendWords('measured')).toBe('measured — change point (computed by the atlas, cpdust)')
     expect(hoverWords('measured', { after: 30, until: 60 })).toBe('measured: changes between t = 30 and 60')
-    expect(hoverWords('measured', { after: 30, until: 60 }, ['r1', 'r2'])).toBe('measured: changes between t = 30 and 60 (replicates r1 and r2)')
-    expect(hoverWords('fitted', { after: 29.5, until: 30 }, [null])).toBe('as fitted: changes between t = 29.5 and 30')
-    // the same replicate in two conditions is named once
-    expect(hoverWords('measured', { after: 5, until: 15 }, ['r1', 'r1', 'r2', null])).toBe('measured: changes between t = 5 and 15 (replicates r1 and r2)')
+    const of = (replicate: string | null, condition: string | null = null) => ({ replicate, condition })
+    expect(hoverWords('measured', { after: 30, until: 60 }, [of('r1'), of('r2')])).toBe('measured: changes between t = 30 and 60 (replicates r1 and r2)')
+    expect(hoverWords('fitted', { after: 29.5, until: 30 }, [of(null)])).toBe('as fitted: changes between t = 29.5 and 30')
+    // a replicate named twice is named once
+    expect(hoverWords('measured', { after: 5, until: 15 }, [of('r1'), of('r1'), of('r2'), of(null)])).toBe('measured: changes between t = 5 and 15 (replicates r1 and r2)')
+    // the same replicate in two conditions: each condition named with its replicates, never mixed
+    expect(hoverWords('measured', { after: 5, until: 15 }, [of('r1', 'B'), of('r1', 'A'), of('r2', 'A')])).toBe('measured: changes between t = 5 and 15 (condition A, replicates r1 and r2; condition B, replicate r1)')
+    expect(hoverWords('measured', { after: 5, until: 15 }, [of(null, 'A')])).toBe('measured: changes between t = 5 and 15 (condition A)')
   })
 
   it('measured runs are split at nulls and short runs get no marks', async () => {
@@ -54,8 +58,8 @@ describe('change points of the curves', () => {
     expect(seen).toEqual([[1, 2, 3], [6, 7, 8, 9]])
     // each change mapped back to the series' own index and time; the time before it is in its own run
     expect(m.get('site:A:measured')).toEqual([
-      { at: 1, from: 1, to: 1, t: 1, after: 0, until: 1, replicate: 'r1' },
-      { at: 8, from: 8, to: 8, t: 8, after: 7, until: 8, replicate: 'r1' },
+      { at: 1, from: 1, to: 1, t: 1, after: 0, until: 1, replicate: 'r1', condition: null },
+      { at: 8, from: 8, to: 8, t: 8, after: 7, until: 8, replicate: 'r1', condition: null },
     ])
     expect(m.has('site:A:fitted')).toBe(false)
     // nothing to search: no call at all
@@ -74,10 +78,10 @@ describe('change points of the curves', () => {
     const { seen, detect } = recorder()
     const m = await changePoints([card('site:A', 'X_A'), card('mrna:A', 'R_A')], false, { fitted, changed, detect, nodes: [{ key: 'kinase:K', sbml_id: 'Kt_K' }, { key: 'site:A', sbml_id: 'X_A' }] })
     expect(seen).toEqual([[1, 1, 1, 5, 5, 5], [2, 2], [2, 3, 3], [1, 1, 2, 2, 2, 2], [1, 1, 1, 1, 1, 1]].filter((s) => s.length >= 3))
-    expect(m.get('site:A:fitted')).toEqual([{ at: 1, from: 1, to: 1, t: 10, after: 0, until: 10, replicate: null }])
-    expect(m.get('mrna:A:fitted')).toEqual([{ at: 4, from: 4, to: 4, t: 40, after: 30, until: 40, replicate: null }])
+    expect(m.get('site:A:fitted')).toEqual([{ at: 1, from: 1, to: 1, t: 10, after: 0, until: 10, replicate: null, condition: null }])
+    expect(m.get('mrna:A:fitted')).toEqual([{ at: 4, from: 4, to: 4, t: 40, after: 30, until: 40, replicate: null, condition: null }])
     expect(m.get('kinase:K:fitted')).toHaveLength(1)
-    expect(m.get('site:A:changed')).toEqual([{ at: 1, from: 1, to: 1, t: 10, after: 0, until: 10, replicate: null }])
+    expect(m.get('site:A:changed')).toEqual([{ at: 1, from: 1, to: 1, t: 10, after: 0, until: 10, replicate: null, condition: null }])
   })
 
   it('unavailable falls back to the snapshot’s change points', async () => {
@@ -95,8 +99,8 @@ describe('change points of the curves', () => {
     const { seen, detect } = recorder()
     const m = await changePoints([card('site:A', 'X_A', [meas]), card('mrna:A', 'R_A'), card('kinase:K', null)], true, { fitted: stored, changed: sim({ X_A: [9, 9, 9, 9, 9, 9] }, [0, 5, 15, 30, 60, 120]), stored: file, detect })
     // the model's marks are the snapshot's, on the stored times (the time before: the last stored value before it)
-    expect(m.get('site:A:fitted')).toEqual([{ at: 3, from: 3, to: 3, t: 30, after: 5, until: 30, replicate: null }])
-    expect(m.get('mrna:A:fitted')).toEqual([{ at: 2, from: 1, to: 3, t: 15, after: 0, until: 30, replicate: null }])
+    expect(m.get('site:A:fitted')).toEqual([{ at: 3, from: 3, to: 3, t: 30, after: 5, until: 30, replicate: null, condition: null }])
+    expect(m.get('mrna:A:fitted')).toEqual([{ at: 2, from: 1, to: 3, t: 15, after: 0, until: 30, replicate: null, condition: null }])
     // no simulation, so no your change; the model's curves are not searched here, the measured values still are
     expect(m.has('site:A:changed')).toBe(false)
     expect(seen).toEqual([[0, 0, 1, 1]])
@@ -136,7 +140,7 @@ const FITTED = sim({ Kt_K1: TIMES.map(() => 1), X_P1_S_5: TIMES.map((t) => (t < 
 const CHANGED = sim({ Kt_K1: TIMES.map(() => 1), X_P1_S_5: TIMES.map((t) => (t < 70 ? 0.5 : 0.25)) }, TIMES)
 
 describe('the scrubber’s marks', () => {
-  const mark = (t: number): Mark => ({ at: 0, from: 0, to: 0, t, after: t - 1, until: t, replicate: null })
+  const mark = (t: number): Mark => ({ at: 0, from: 0, to: 0, t, after: t - 1, until: t, replicate: null, condition: null })
   it('one per time and curve of the cards, within the run, in time order', () => {
     const marks = new Map<string, Mark[]>([
       ['A:fitted', [mark(30), mark(5)]], ['B:fitted', [mark(30)]], ['A:changed', [mark(30)]],

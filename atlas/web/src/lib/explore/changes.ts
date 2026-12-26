@@ -24,13 +24,14 @@ export const CURVE_WORDS: Record<CurveName, string> = { fitted: 'as fitted', cha
  * A change point of a curve: the detector's Change, its indices into the curve's own times (a result's times for as
  * fitted and your change, which the band's ticks read; the replicate's times for measured), and those times: `t` the
  * time of `at` (the first time after the change, where it is drawn), `after` the last time before it and `until` the
- * last time it spans. `replicate`: the measured replicate it is of.
+ * last time it spans. `replicate`, `condition`: the measured replicate it is of, in its condition.
  */
 export interface Mark extends Change {
   t: number
   after: number
   until: number
   replicate: string | null
+  condition: string | null
 }
 
 /** engine/changepoints.json (FORMAT.md): each change [at_time, from_time, to_time] of a stored trajectory. */
@@ -45,11 +46,21 @@ export const cpKey = (node: string, curve: CurveName) => `${node}:${curve}`
 /** The legend's words (constraints: exact). */
 export const legendWords = (curve: CurveName) => `${CURVE_WORDS[curve]} — change point (computed by the atlas, cpdust)`
 const at = (v: number) => fmtNum(+v.toPrecision(4))
-/** The hover's words: "measured: changes between t = 30 and 60", the replicates it is of after them. */
-export function hoverWords(curve: CurveName, m: { after: number; until: number }, replicates: (string | null)[] = []): string {
-  const reps = [...new Set(replicates.filter((r): r is string => r !== null))]
-  const of = reps.length ? ` (replicate${reps.length === 1 ? '' : 's'} ${reps.length === 1 ? reps[0] : `${reps.slice(0, -1).join(', ')} and ${reps.at(-1)}`})` : ''
-  return `${CURVE_WORDS[curve]}: changes between t = ${at(m.after)} and ${at(m.until)}${of}`
+const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+/** The hover's words: "measured: changes between t = 30 and 60", the replicates it is of after them, each condition
+ *  with its own ("condition A, replicates r1 and r2; condition B, replicate r1"): never mixed. */
+export function hoverWords(curve: CurveName, m: { after: number; until: number }, of: { replicate: string | null; condition?: string | null }[] = []): string {
+  const by = new Map<string, Set<string>>()
+  for (const s of of) {
+    const c = s.condition ?? ''
+    if (!by.has(c)) by.set(c, new Set())
+    if (s.replicate !== null && s.replicate !== '') by.get(c)!.add(s.replicate)
+  }
+  const parts = [...by.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([c, reps]) => [c ? `condition ${c}` : '', reps.size ? `replicate${reps.size === 1 ? '' : 's'} ${list([...reps])}` : ''].filter(Boolean).join(', '))
+    .filter(Boolean)
+  return `${CURVE_WORDS[curve]}: changes between t = ${at(m.after)} and ${at(m.until)}${parts.length ? ` (${parts.join('; ')})` : ''}`
 }
 
 /** The runs of finite values of a series: [first index, length] each, in order. */
@@ -79,6 +90,7 @@ interface Job {
   times: ArrayLike<number>
   values: ArrayLike<number | null>
   replicate: string | null
+  condition: string | null
 }
 
 /** Every job's runs searched in one batch; each change mapped back from its run to the series' own indices and times. */
@@ -98,7 +110,7 @@ async function search(jobs: Job[], detect: Detect, out: Map<string, Mark[]>) {
       const ix = { at: start + c.at, from: start + c.from, to: start + c.to }
       // a change point is never a run's first index, so the time before it is in the same run
       const before = Math.max(start, ix.from - 1)
-      push(out, job.key, { ...ix, t: job.times[ix.at], after: job.times[before], until: job.times[ix.to], replicate: job.replicate })
+      push(out, job.key, { ...ix, t: job.times[ix.at], after: job.times[before], until: job.times[ix.to], replicate: job.replicate, condition: job.condition })
     }
   })
 }
@@ -123,7 +135,7 @@ function fromSnapshot(nodes: { key: string; sbml: string | null }[], file: Store
       if (a === undefined || f === undefined || e === undefined) continue
       let b = f - 1
       while (b >= 0 && !Number.isFinite(v[b])) b--
-      push(out, cpKey(key, 'fitted'), { at: a, from: f, to: e, t: atT, after: b >= 0 ? fitted.times[b] : fromT, until: toT, replicate: null })
+      push(out, cpKey(key, 'fitted'), { at: a, from: f, to: e, t: atT, after: b >= 0 ? fitted.times[b] : fromT, until: toT, replicate: null, condition: null })
     }
   }
 }
@@ -158,7 +170,7 @@ export async function changePoints(cards: CardCurves[], unavailable: boolean, in
     if (!r) return
     for (const { key, sbml } of list) {
       const v = sbml === null ? undefined : r.series.get(sbml)
-      if (v) jobs.push({ key: cpKey(key, curve), times: r.times, values: v, replicate: null })
+      if (v) jobs.push({ key: cpKey(key, curve), times: r.times, values: v, replicate: null, condition: null })
     }
   }
   if (unavailable) {
@@ -167,8 +179,9 @@ export async function changePoints(cards: CardCurves[], unavailable: boolean, in
     model(input.fitted, 'fitted')
     model(input.changed, 'changed')
   }
-  // the measured values as stored, each replicate on its own; a series whose times do not strictly increase is not one
-  for (const c of cards) for (const m of c.measuredSeries) if (increasing(m)) jobs.push({ key: cpKey(c.key, 'measured'), times: m.times, values: m.values, replicate: m.replicate })
+  // the measured values as stored, each replicate of each condition on its own; a series whose times do not strictly
+  // increase is not one
+  for (const c of cards) for (const m of c.measuredSeries) if (increasing(m)) jobs.push({ key: cpKey(c.key, 'measured'), times: m.times, values: m.values, replicate: m.replicate, condition: m.condition })
   await search(jobs, detect, out)
   for (const marks of out.values()) marks.sort((a, b) => a.t - b.t)
   return out
