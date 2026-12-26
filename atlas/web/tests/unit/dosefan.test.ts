@@ -2,7 +2,7 @@
 // lines that end together share a label, and a line that would stretch the y axis more than 3× runs off the chart
 // with its value in words. Invented numbers, modelled on the S5 card of the demo run (100 % plunging toward −20).
 import { describe, expect, it } from 'vitest'
-import { deltaDomain, fanDomain, fitLabels, flatPad, labelText, leaderOf, offWords, placeLabels, shareLabels } from '../../src/lib/explore/dosefan'
+import { deltaDomain, fanDomain, fitLabels, flatPad, labelText, leaderOf, offWords, placeLabels, shareLabels, tickWords } from '../../src/lib/explore/dosefan'
 
 describe('the dose fan', () => {
   it('labels: spread apart by at least the gap, in their order, inside the plot; a moved label has a leader', () => {
@@ -133,5 +133,11 @@ describe('the dose fan', () => {
     expect(leaderOf({ x: 300, y: 50 }, 50.3, 300, false)).toBeNull()
     expect(leaderOf({ x: 300, y: 50 }, 62, 300, false)).toEqual({ x1: 302, y1: 50, x2: 303, y2: 62 })
     expect(leaderOf({ x: 300, y: 50 }, 50, 300, true)).toEqual({ x1: 302, y1: 50, x2: 303, y2: 50 })
+  })
+})
+
+describe('a y tick', () => {
+  it('is written with the minus sign the words beside the chart use, its exponent’s too', () => {
+    expect([tickWords(-2.5), tickWords(0), tickWords(-12000), tickWords(2e-4)]).toEqual(['−2.5', '0', '−1.2e+4', '2.0e−4'])
   })
 })

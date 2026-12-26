@@ -16,7 +16,7 @@
   import type { CardCurves, Pt } from './cards'
   import { hoverWords, skippedWords, type Mark } from './changes'
   import { fmtDistance, type Distance } from './distance'
-  import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels } from './dosefan'
+  import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels, tickWords } from './dosefan'
   import SimilarLines from './SimilarLines.svelte'
   import { unseenWords, type CardSimilar } from './topk'
 
@@ -184,8 +184,6 @@
     return out
   })
   const xTicks = $derived([t0, (t0 + t1) / 2, t1])
-  /** a y tick: round values, so an exponent needs two digits (it fits the axis) */
-  const tick = (v: number) => (v !== 0 && (Math.abs(v) >= 1e4 || Math.abs(v) < 1e-3) ? v.toExponential(1) : fmtNum(v)).replaceAll('-', '−')
   const rss = (d: Distance | null) => (d ? fmtDistance(d.rss) : '–')
   const chipTitle = $derived.by(() => {
     if (!chip?.fitted) return ''
@@ -337,7 +335,7 @@
       <svg {width} height={plotH} viewBox="0 0 {width} {plotH}" preserveAspectRatio="xMidYMid meet" role="img" aria-label={plotLabel}>
         {#each yTicks as v (v)}
           <line class="grid" x1={ML} x2={ML + iw} y1={y(v)} y2={y(v)} />
-          <text class="tick" x={ML - 6} y={y(v) + 3} text-anchor="end">{tick(v)}</text>
+          <text class="tick" x={ML - 6} y={y(v) + 3} text-anchor="end">{tickWords(v)}</text>
         {/each}
         {#each xTicks as v, i (i)}
           <text class="tick" data-testid="x-tick" x={x(v)} y={MTd + ih + TICK_Y} text-anchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'}>{fmtNum(v)}{i === 2 && timeUnit ? ` ${timeUnit}` : ''}</text>

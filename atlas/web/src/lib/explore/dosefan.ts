@@ -3,6 +3,8 @@
 // each other), and where the labels go (at their line ends, spread apart by at least a line of text, in order, inside
 // the plot, joined to their line ends by leaders where moved). CurveCard.svelte draws what these give.
 
+import { fmtNum } from '../plots/segments'
+
 /** A label at a line's end: y in px. */
 export interface LabelEnd {
   y: number
@@ -144,6 +146,8 @@ export function deltaDomain(doses: (number | null)[][], still: boolean, factor =
 
 const minus = (s: string) => s.replace(/^-/, '−')
 const num = (v: number) => minus(String(+v.toPrecision(3)))
+/** A y tick: round values, so an exponent needs two digits (it fits the axis); minus signs as the chart's words have. */
+export const tickWords = (v: number) => (v !== 0 && (Math.abs(v) >= 1e4 || Math.abs(v) < 1e-3) ? v.toExponential(1) : fmtNum(v)).replaceAll('-', '−')
 
 /**
  * Where a dose line that runs off the chart goes, in words ("100 % ↓ to −20.3 by 10 min": its farthest value beyond the
