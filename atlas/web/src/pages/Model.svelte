@@ -35,7 +35,7 @@
   import Splitter from '../lib/explore/Splitter.svelte'
   import { engineStatus, firstPositive, measuredTimesOf } from '../lib/explore/transport'
   import Transport from '../lib/explore/Transport.svelte'
-  import { readState, withDelta, writeState, type ExploreState } from '../lib/explore/url'
+  import { readState, withDelta, writeState, type ExploreState, type MatchSource } from '../lib/explore/url'
   import { atlasProvenanceLines } from '../vendor/pkv/lib/export/settings'
   import { app } from '../vendor/pkv/lib/ui/state.svelte'
 
@@ -409,6 +409,10 @@
   })
   /** the nodes Similar: top k keeps bright (the cards' and their matches' of this model); null: it is off */
   let simBright = $state.raw<ReadonlySet<string> | null>(null)
+  /** the sources of the similar curves drawn, for Data sources */
+  let simSources = $state.raw<MatchSource[]>([])
+  /** the page's own study and run first, then those of the similar curves, as matchSources orders them */
+  const listed = (scope: MatchSource['scope'], own: string) => [own, ...simSources.filter((x) => x.scope === scope && x.key !== own).map((x) => x.key)]
   const simDim = $derived(simBright && graph ? new Set(graph.nodes.map((n) => n.key).filter((k) => !simBright!.has(k))) : undefined)
   const simDimWords = $derived(s.sim && simBright ? `similar, top ${s.sim.k}: the cards’ nodes and this model’s nodes of their matches stay bright; the rest is dimmed` : null)
   /** the change a live top-k search may search (its share-link text; '' none): the one the cards draw, once no slider is
@@ -417,7 +421,7 @@
   const simChange = $derived(draft !== null ? null : !changed ? '' : changedKey === key || simFailure !== null ? changedKey : null)
   const similar = $derived(data && data.run ? {
     atlas, run: { runId: id, studyKey: data.run.study_key }, sim: s.sim, onsim: (sim: ExploreState['sim']) => setState({ sim }),
-    entities: data.entities, nodes: bandEntities, linkTo, change: simChange, onbright: (b: ReadonlySet<string> | null) => (simBright = b),
+    entities: data.entities, nodes: bandEntities, linkTo, change: simChange, onbright: (b: ReadonlySet<string> | null) => (simBright = b), onsources: (x: MatchSource[]) => (simSources = x),
   } : null)
   /** the entity the link keeps, in words as this page names it: a site's id is the site of its gene */
   const keptWords = $derived.by(() => {
@@ -569,7 +573,7 @@
     </div>
   </div>
   <ModelCard {atlas} run={data.run} parity={data.parity} {knobs} bind:open={() => drawer === 'card', (v) => (v ? (drawer = 'card') : shut('card'))} />
-  <DataSources {atlas} sub="model {id}" studies={[data.run.study_key]} runs={[id]} curveSources={derivedShown} bind:open={() => drawer === 'sources', (v) => (v ? (drawer = 'sources') : shut('sources'))} />
+  <DataSources {atlas} sub="model {id}" studies={listed('study', data.run.study_key)} runs={listed('run', id)} curveSources={derivedShown} similar={simSources} bind:open={() => drawer === 'sources', (v) => (v ? (drawer = 'sources') : shut('sources'))} />
 {/if}
 
 <style>

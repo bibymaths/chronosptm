@@ -11,7 +11,7 @@ import { Atlas } from '../../src/lib/data/atlas'
 import { SimilarityData } from '../../src/lib/similarity/data'
 import { InlineDistancer, rowValue, sharedGrid } from '../../src/lib/similarity/search'
 import { AtlasCore, ISA_CODE, type Isa } from '../../src/lib/wasm/atlas-core'
-import { brightNodes, cardQuery, clampK, hiddenUnder, hoverWords, linesDrawn, unseenWords, simLines, simWords, topK, TopKSearches, type LiveCurve, type Match, type QueryCurve, type Searcher } from '../../src/lib/explore/topk'
+import { brightNodes, cardQuery, clampK, hiddenUnder, hoverWords, linesDrawn, matchSources, unseenWords, simLines, simWords, topK, TopKSearches, type LiveCurve, type Match, type QueryCurve, type Searcher } from '../../src/lib/explore/topk'
 import { isAbortError } from '../../src/lib/similarity/search'
 import { SNAPSHOT, folderFetcher, haveSnapshot } from './helpers'
 
@@ -400,5 +400,20 @@ describe('Similar: top k stays in the curves panel', () => {
     const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.(ts|svelte)$/.test(f)).map((f) => `src/${f}`)
     const importers = files.filter((f) => /from '[^']*\/(topk|SimilarTopK\.svelte|SimilarControls\.svelte|SimilarLines\.svelte)'/.test(readFileSync(f, 'utf8'))).sort()
     expect(importers).toEqual(['src/lib/explore/CurveCard.svelte', 'src/lib/explore/Curves.svelte', 'src/lib/explore/SimilarControls.svelte', 'src/lib/explore/SimilarLines.svelte', 'src/lib/explore/SimilarTopK.svelte'])
+  })
+})
+
+describe('the sources of the curves drawn (for Data sources)', () => {
+  const data = { r: 64, index: { rows_per_file: 4, files: ['similarity/topk.i32', 'similarity/rows-0001.f32', 'similarity/rows-0000.f32'].map((path) => ({ path })) } } as unknown as SimilarityData
+  const m = (o: Partial<Match>) => ({ row: 0, kind: 'measured', study: 'S1', run_id: null, ...o }) as Match
+  it('a measured match is its study’s, a model one its run’s: each once, studies first, by key, with the files its rows are in', () => {
+    const got = matchSources([m({ study: 'S2', row: 5 }), m({ kind: 'model', study: 'S1', run_id: 'run-b', row: 1 }), m({ study: 'S1', row: 0 }), m({ study: 'S2', row: 2 }), m({ kind: 'model', run_id: 'run-a', row: 0 })], data)
+    expect(got).toEqual([
+      { scope: 'study', key: 'S1', files: ['similarity/index.json', 'similarity/rows-0000.f32'] },
+      { scope: 'study', key: 'S2', files: ['similarity/index.json', 'similarity/rows-0000.f32', 'similarity/rows-0001.f32'] },
+      { scope: 'run', key: 'run-a', files: ['similarity/index.json', 'similarity/rows-0000.f32'] },
+      { scope: 'run', key: 'run-b', files: ['similarity/index.json', 'similarity/rows-0000.f32'] },
+    ])
+    expect(matchSources([], data)).toEqual([])
   })
 })

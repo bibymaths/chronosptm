@@ -154,8 +154,10 @@ export async function distance(measured: Measurement[], model: ModelRow[], run: 
   for (const r of model) {
     const kind = r.layer ? LAYER_KIND[r.layer] : undefined
     if (!r.entity_id || !kind) continue
-    if (r.why !== undefined) none.set(pointKey(r.entity_id, kind, r.condition, r.time_min), r.why)
-    if (r.low !== undefined) low.set(pointKey(r.entity_id, kind, r.condition, r.time_min), r.low)
+    // observed series only, as residuals() compares: no other says anything about a point
+    const observed = !r.role || r.role === 'observed'
+    if (observed && r.why !== undefined) none.set(pointKey(r.entity_id, kind, r.condition, r.time_min), r.why)
+    if (observed && r.low !== undefined) low.set(pointKey(r.entity_id, kind, r.condition, r.time_min), r.low)
     const k = entityKey(r.entity_id, kind)
     const rows = modelOf.get(k)
     if (rows) rows.push(r)

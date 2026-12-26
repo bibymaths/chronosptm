@@ -1,7 +1,7 @@
 <script lang="ts">
   // Data sources: one drawer per page (the Explorer's, Home's, a study's), from the snapshot's own records. What the
   // page shows comes from (the licence records of its studies, runs and networks, as atlas.json states them, with their
-  // DOIs); where the snapshot comes from (atlas.json sources); how to cite it and the site's licences (what a page
+  // DOIs, and for a similar curve's source the files it was read from); where the snapshot comes from (atlas.json sources); how to cite it and the site's licences (what a page
   // footer carries, and the Explorer has none); and the files this visit read, each with its sha256 and how it was read.
   // A page's own records (Home's "left out, and why", a study's provenance) come after, as `children`.
   import type { Snippet } from 'svelte'
@@ -12,7 +12,7 @@
   import { site } from '../state.svelte'
   import Drawer from './Drawer.svelte'
 
-  let { atlas, open = $bindable(false), sub = null, studies = [], runs = [], networks = true, curveSources = [], children }: {
+  let { atlas, open = $bindable(false), sub = null, studies = [], runs = [], networks = true, curveSources = [], similar = [], children }: {
     atlas: Atlas
     open?: boolean
     /** what the drawer is of, beside its title ("model run-1") */
@@ -24,6 +24,9 @@
     networks?: boolean
     /** the derived (ptmcurve) sources whose curves the page draws (derived/sources.json) */
     curveSources?: DerivedSource[]
+    /** the sources of the similar curves drawn, each with the snapshot's files their curves are in (also in `studies`
+     *  or `runs`) */
+    similar?: { scope: string; key: string; files: string[] }[]
     children?: Snippet
   } = $props()
 
@@ -34,16 +37,14 @@
     ...(networks ? a.licences.filter((l) => l.scope === 'network').map((l) => ({ scope: 'network', key: l.key })) : []),
   ].map(({ scope, key }) => {
     const record = atlas.licence(scope, key) ?? null
-    return { scope, key, words: licenceWords(record), doi: record?.doi ?? null }
+    return { scope, key, words: licenceWords(record), doi: record?.doi ?? null, similar: similar.find((x) => x.scope === scope && x.key === key)?.files ?? [] }
   }))
-  /** each derived source drawn, under its licence record: the gallery's own, or its study's (a bundle's curves are
-   *  under their study's licence) */
+  /** each derived source drawn, under its study's licence record (the cards draw a study's bundles only) */
   const derivedRecords = $derived(
     curveSources.map((d) => {
-      const scope = d.origin === 'gallery' ? 'ptmcurve gallery' : 'study'
-      const key = d.origin === 'gallery' ? d.key : (d.study_key ?? d.key)
-      const record = atlas.licence(scope, key) ?? null
-      return { key: d.key, from: `${scope} ${key}`, words: licenceWords(record), doi: record?.doi ?? null, files: d.files ?? [] }
+      const key = d.study_key ?? d.key
+      const record = atlas.licence('study', key) ?? null
+      return { key: d.key, from: `study ${key}`, words: licenceWords(record), doi: record?.doi ?? null, files: d.files ?? [] }
     }),
   )
   /** the studies' citations as the export gives them (read when the drawer opens): an Error where the file could not
@@ -67,6 +68,7 @@
         <li data-testid="licence-record">
           <b>{r.scope} {r.key}</b>: {r.words ?? 'atlas.json holds no licence record of it'}{#if r.doi}{SEP}<a href="https://doi.org/{r.doi}" rel="noopener noreferrer" target="_blank">doi:{r.doi}</a>{/if}
           {#if r.scope === 'study' && citationWords(cited, r.key)}<br /><span class="cite">{citationWords(cited, r.key)}</span>{/if}
+          {#each r.similar as path (path)}<br /><span class="what">similar curve from {path}{SEP}sha256</span> <span class="sha">{atlas.snap.entry(path)?.sha256 ?? 'not listed in atlas.json'}</span>{/each}
         </li>
       {/each}
       {#each derivedRecords as r (r.key)}

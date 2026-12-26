@@ -79,6 +79,13 @@ describe.skipIf(!haveCore)('the distance to the measured data (invented rows)', 
     expect(empty).toEqual({ total: { rss: null, n: 0, left_out: 0, reasons: [] }, entities: [] })
   })
 
+  it('an unobserved series beside an observed one says nothing about the observed one’s point', async () => {
+    // (residuals() compares observed series only, so only those can say why a point has no simulated value)
+    const rows = [T({ time_min: 0, value_pred: 2 }), { ...T({ time_min: 0, value_pred: null, role: 'unobserved' }), why: 'of the unobserved series' }]
+    const d = await distance([M({ time: 0, value: 1 })], rows, RUN)
+    expect([d.total.n, d.total.left_out]).toEqual([1, 0])
+  })
+
   it('a measured log2 fold change against a model fold change is compared on the log2 scale', async () => {
     // (the page's scale is no input of distance(): the Explorer's e2e checks that the chip reads the same on both)
     const traj = [T({ time_min: 0, value_pred: 1 }), T({ time_min: 30, value_pred: 2 }), T({ time_min: 60, value_pred: 0.5 })]

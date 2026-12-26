@@ -15,6 +15,7 @@
   import SimilarControls from './SimilarControls.svelte'
   import SimilarTopK from './SimilarTopK.svelte'
   import type { SimFound } from './topk'
+  import type { MatchSource } from './url'
   import type { SimPool } from './url'
 
   let { open, ontoggle, entities, entity, onentity, view, onview, cards, empty, t, t0, t1, timeUnit, ptm, onptm, phase, chips = null, drawn = '', cp = false, oncp = () => {}, marks = null, delta = false, cpWhy = null, similar = null }: {
@@ -64,6 +65,7 @@
       linkTo: (runId: string, entity: string) => string
       change: string | null
       onbright: (nodes: ReadonlySet<string> | null) => void
+      onsources: (sources: MatchSource[]) => void
     } | null
   } = $props()
   /** the cards' similar curves, as SimilarTopK found them; null: off */
@@ -125,7 +127,7 @@
 {#if similar}
   <SimilarTopK
     atlas={similar.atlas} run={similar.run} sim={similar.sim} entities={similar.entities} nodes={similar.nodes} linkTo={similar.linkTo} change={similar.change}
-    onbright={similar.onbright} {cards} {timeUnit} {delta} onresult={(r) => (simFound = r)}
+    onbright={similar.onbright} onsources={similar.onsources} {cards} {timeUnit} {delta} onresult={(r) => (simFound = r)}
   />
 {/if}
 

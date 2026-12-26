@@ -17,6 +17,14 @@ import type { NetStyle } from './netFrame'
 import { DEFAULT_SCALE, type ViewScale } from './scale'
 
 export type Shown = 'open' | 'closed'
+/** A source of the similar curves a page draws (topk.ts matchSources): its study's or its run's licence record, and
+ *  the similarity files their curves are in. Here, so that the page needs nothing of topk.ts. */
+export interface MatchSource {
+  scope: 'study' | 'run'
+  key: string
+  files: string[]
+}
+
 export type SimPool = 'model' | 'measured' | 'both'
 
 export interface ExploreState {

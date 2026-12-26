@@ -384,6 +384,37 @@ test('the derived (ptmcurve) curves a page draws have their licence record in it
   await clean(page)
 })
 
+// Similar: top k draws curves of other studies and runs: the drawer lists their licence records and the files they were
+// read from, while their lines are drawn
+test('the similar curves a page draws have their sources’ licence records in its Data sources', async ({ page, go }) => {
+  const SECOND = 'Synthetic2026_atlas_second'
+  const licence = atlas.licences.find((l) => l.scope === 'study' && l.key === SECOND)!
+  const listed = json('atlas.json').files as { path: string; sha256: string }[]
+  await go(`${MODEL}?sim=20:measured`)
+  await answered(page)
+  const card = page.getByTestId('card').first()
+  await expect(card.getByTestId('sim-line').first()).toBeVisible()
+  const open = page.getByTestId('data-sources-open')
+  const drawer = page.getByTestId('data-sources')
+  const records = drawer.getByTestId('licence-record')
+  await open.click()
+  const second = records.filter({ hasText: `study ${SECOND}:` })
+  await expect(second).toHaveCount(1)
+  await expect(second).toContainText(`licence ${licence.license}`)
+  for (const path of ['similarity/index.json', 'similarity/rows-0000.f32']) await expect(second).toContainText(`${path} · sha256 ${listed.find((f) => f.path === path)!.sha256}`)
+  // the page's own study first, each study once
+  await expect(records.first()).toContainText(`study ${STUDY}:`)
+  await expect(records.filter({ hasText: `study ${STUDY}:` })).toHaveCount(1)
+  await clean(page)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('sim').getByRole('button', { name: 'off', exact: true }).click()
+  await expect(page.getByTestId('sim-line')).toHaveCount(0)
+  await open.click()
+  await expect(records.first()).toBeVisible()
+  await expect(records.filter({ hasText: SECOND })).toHaveCount(0)
+  await expect(drawer).not.toContainText('similar curve')
+})
+
 test.describe('the words of the drawers', () => {
   test('a source’s API version is “API <v>”, never its version; one space each side of every “·”', async ({ page, go }) => {
     await go(MODEL)

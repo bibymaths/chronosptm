@@ -14,10 +14,11 @@
   import { similarityOf } from '../similarity/shared'
   import { site } from '../state.svelte'
   import type { CardCurves } from './cards'
-  import { brightNodes, entityNamer, hoverWords, simLines, simWords, TopKSearches, type CardAnswer, type SimFound, type SimLine } from './topk'
+  import { brightNodes, entityNamer, hoverWords, matchSources, simLines, simWords, TopKSearches, type CardAnswer, type SimFound, type SimLine } from './topk'
+  import type { MatchSource } from './url'
   import { K_DEFAULT, DEFAULT_POOL, type SimPool } from './url'
 
-  let { atlas, run, cards, sim, timeUnit, delta, entities, nodes, linkTo, change, onresult, onbright }: {
+  let { atlas, run, cards, sim, timeUnit, delta, entities, nodes, linkTo, change, onresult, onbright, onsources }: {
     atlas: Atlas
     run: { runId: string; studyKey: string }
     cards: CardCurves[]
@@ -36,6 +37,8 @@
      *  held, or while the change let go is still being simulated: no live search starts then */
     change: string | null
     onresult: (r: SimFound | null) => void
+    /** the sources of the matches drawn, for Data sources */
+    onsources: (s: MatchSource[]) => void
     onbright: (nodes: ReadonlySet<string> | null) => void
   } = $props()
 
@@ -54,7 +57,7 @@
   let searches: TopKSearches | null = null
   /** what was found, by card: its answer and its lines on the card's scale; or why nothing is drawn. Kept until the next
    *  answer is in, so the lines do not blink while it runs */
-  let found = $state.raw<{ cards: (CardAnswer & { lines: SimLine[] })[]; why: string | null; k: number; pool: SimPool } | null>(null)
+  let found = $state.raw<{ cards: (CardAnswer & { lines: SimLine[] })[]; why: string | null; k: number; pool: SimPool; sources?: MatchSource[] } | null>(null)
 
   $effect(() => {
     const isOn = on, kk = k, pp = pool, cs = cards, d = delta, unit = timeUnit, ch = change, rid = runId, sk = studyKey
@@ -73,7 +76,9 @@
       const answers = await searches.answer(cs, { k: kk, pool: pp, change: ch, runId: rid, studyKey: sk, timeUnit: unit })
       if (gone) return
       const view = new Map(cs.map((c) => [c.key, c.view]))
-      found = { cards: answers.map((a) => ({ ...a, lines: simLines(a.ms, data, view.get(a.key) ?? 'fc') })), why: null, k: kk, pool: pp }
+      const done = answers.map((a) => ({ ...a, lines: simLines(a.ms, data, view.get(a.key) ?? 'fc') }))
+      const drawn = done.flatMap((a) => a.lines.filter((l) => l.pts.some((p) => p.y !== null)).map((l) => l.match))
+      found = { cards: done, why: null, k: kk, pool: pp, sources: matchSources(drawn, data) }
     })().catch((e) => {
       // a newer change superseded this search: the newer one answers
       if (gone || isAbortError(e)) return
@@ -104,11 +109,16 @@
     untrack(() => onresult(r))
   })
   $effect(() => {
+    const s = found?.sources ?? []
+    untrack(() => onsources(s))
+  })
+  $effect(() => {
     const b = bright
     untrack(() => onbright(b))
   })
   onDestroy(() => {
     onresult(null)
     onbright(null)
+    onsources([])
   })
 </script>

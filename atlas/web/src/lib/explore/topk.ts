@@ -22,7 +22,7 @@ import { compareQuery, isAbortError, liveKnots, liveQuery, rowValue, sharedGrid,
 import type { AtlasCore } from '../wasm/atlas-core'
 import type { CardCurves, Pt } from './cards'
 import { kindOf, toView, type ViewScale } from './scale'
-import { K_DEFAULT, K_MAX, K_MIN, type SimPool } from './url'
+import { K_DEFAULT, K_MAX, K_MIN, type SimPool, type MatchSource } from './url'
 
 /** k as the page uses it: a whole number from 1 to 20 (a value that is not a number: the default, 5). */
 export function clampK(k: number): number {
@@ -465,6 +465,24 @@ export function brightNodes(cardKeys: readonly string[], matches: readonly Match
   for (const n of nodes)
     if (n.entityId !== null && mine.some((m) => m.entity === n.entityId && (m.entityKind === null || m.entityKind === n.entityKind))) out.add(n.key)
   return out
+}
+
+// ------------------------------------------------------------------ whose curves are drawn
+/** The sources of the matches, each once: a measured curve's study, a model curve's run; studies first, by key. */
+export function matchSources(matches: readonly Match[], data: SimilarityData): MatchSource[] {
+  const rows = data.index.files.map((f) => f.path).filter((p) => /rows-\d+\.f32$/.test(p)).sort()
+  const of = new Map<string, { scope: MatchSource['scope']; key: string; files: Set<string> }>()
+  for (const m of matches) {
+    const scope = m.kind === 'model' ? 'run' : 'study', key = m.kind === 'model' ? m.run_id : m.study
+    if (key === null) continue
+    const id = `${scope} ${key}`
+    if (!of.has(id)) of.set(id, { scope, key, files: new Set() })
+    of.get(id)!.files.add(rows[Math.floor(m.row / data.index.rows_per_file)])
+  }
+  const by = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+  return [...of.values()]
+    .sort((a, b) => by(b.scope, a.scope) || by(a.key, b.key))
+    .map((s) => ({ scope: s.scope, key: s.key, files: ['similarity/index.json', ...[...s.files].sort()] }))
 }
 
 // ------------------------------------------------------------------ what the curves panel draws
