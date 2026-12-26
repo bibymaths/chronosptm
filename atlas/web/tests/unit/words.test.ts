@@ -56,4 +56,10 @@ describe('the distance to measured, one phrase everywhere', () => {
     expect(distanceLine(file, 'b')).toBe('distance to measured: none (nothing was compared)')
     expect(distanceLine({ runs: [{ run_id: 'a', total: { rss: 2, n: 1 } }] } as unknown as RunDistances, 'a')).toBe('distance to measured: 2 (1 point)')
   })
+  it('three significant digits; a distance of 0 that was computed is 0', () => {
+    const d = { runs: [{ run_id: 'a', total: { rss: 97.99483576052181, n: 76 } }, { run_id: 'c', total: { rss: 0.000123456, n: 1 } }, { run_id: 'd', total: { rss: 0, n: 4 } }] } as unknown as RunDistances
+    expect(distanceLine(d, 'a')).toBe('distance to measured: 98 (76 points)')
+    expect(distanceLine(d, 'c')).toBe('distance to measured: 1.23e-4 (1 point)')
+    expect(distanceLine(d, 'd')).toBe('distance to measured: 0 (4 points)')
+  })
 })

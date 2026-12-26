@@ -1,11 +1,9 @@
 // What the Study page (#/study/<key>) reads from the snapshot, as plain data: the entities the study measured (its
-// rows of export/measurements.parquet, measured values only: never a derived or a model curve), each model's distance
-// to measured in words (runs/distances.json, computed by the atlas; null is "no distance", never 0), the files of the
+// rows of export/measurements.parquet, measured values only: never a derived or a model curve), the files of the
 // study as atlas.json lists them, the ChronosForge releases the gather configuration linked to it (atlas/FORMAT.md
 // "forge/releases.json") and the model an entity of it opens (its best model that fits it, lib/search.ts's rule over
 // this study's models only). Nothing here computes a value.
-import { runDistance } from './data/words'
-import type { DerivedSource, Entity, FileEntry, ForgeRelease, Measurement, RunDistances } from './data/types'
+import type { DerivedSource, Entity, FileEntry, ForgeRelease, Measurement } from './data/types'
 import { bestModels, type ModelIndex } from './search'
 
 /** An entity's kind in words (the export's entity_kind) */
@@ -51,13 +49,6 @@ export function measuredEntities(meas: Measurement[], ents: Entity[]): MeasuredE
   }
   const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
   return [...by.values()].sort((a, b) => cmp(a.label, b.label) || cmp(a.entity_id, b.entity_id) || cmp(a.entity_kind, b.entity_kind))
-}
-
-/** A model's distance to measured in words: Σ (measured − model)² as runs/distances.json gives it, with the points
- *  compared; or "no distance" and why, in the words the Explorer's model switcher uses: never 0. */
-export function distanceWords(d: RunDistances | null | undefined | Error, runId: string): string {
-  const x = runDistance(d, runId)
-  return 'why' in x ? `no distance (${x.why})` : `${x.value} (${x.n} point${x.n === 1 ? '' : 's'})`
 }
 
 /** The replicates the measured values name, in words; "none" where the study has no measured value. */

@@ -1,10 +1,9 @@
 // The Study page's reading of a snapshot (src/lib/study.ts): its measured entities (measured values only, a null
-// counted as missing, never as a value of 0), each model's distance to measured in words (null is "no distance", never
-// 0), the files of the study, the ChronosForge releases linked to it and the model an entity of it opens.
+// counted as missing, never as a value of 0), the files of the study, the ChronosForge releases linked to it and the model an entity of it opens.
 import { describe, expect, it } from 'vitest'
-import type { Entity, FileEntry, ForgeRelease, Measurement, RunDistances } from '../../src/lib/data/types'
+import type { Entity, FileEntry, ForgeRelease, Measurement } from '../../src/lib/data/types'
 import type { ModelIndex } from '../../src/lib/search'
-import { distanceWords, entityLabel, entityModels, linkedReleases, measuredEntities, replicateWords, studyFiles, unitsApart } from '../../src/lib/study'
+import { entityLabel, entityModels, linkedReleases, measuredEntities, replicateWords, studyFiles, unitsApart } from '../../src/lib/study'
 
 const ent = (entity_id: string, entity_kind: string, more: Partial<Entity> = {}): Entity => ({
   entity_id, entity_kind, canonical: true, protein: null, gene: null, residue: null, position: null, ptm: null, uniprot_id: null, modification_type: null, id_status: 'ok', id_reason: null, ptmweave_version: null, ...more,
@@ -40,30 +39,6 @@ describe('the entities a study measured', () => {
     expect(entityLabel('X00002-T-12-phospho', 'ptm_site', ENTS[3])).toBe('X00002 T12 phospho')
     expect(entityLabel('X00009', 'protein', undefined)).toBe('X00009 protein')
     expect(entityLabel('X9-odd', 'ptm_site', undefined)).toBe('X9-odd')
-  })
-})
-
-describe('a model’s distance to measured, in words', () => {
-  const D: RunDistances = {
-    format: 'chronosptm-atlas-distances/1',
-    runs: [
-      { run_id: 'inv-run-a', study_key: 'INV-S1', total: { rss: 97.99483576052181, n: 76 } },
-      { run_id: 'inv-run-b', study_key: 'INV-S1', total: { rss: null, n: 0 } },
-      { run_id: 'inv-run-c', study_key: 'INV-S1', total: { rss: 0.000123456, n: 1 } },
-      { run_id: 'inv-run-d', study_key: 'INV-S1', total: { rss: 0, n: 4 } },
-    ],
-  }
-  it('three significant digits, with the points compared', () => {
-    expect(distanceWords(D, 'inv-run-a')).toBe('98 (76 points)')
-    expect(distanceWords(D, 'inv-run-c')).toBe('1.23e-4 (1 point)')
-    // a distance of 0 that was computed is 0
-    expect(distanceWords(D, 'inv-run-d')).toBe('0 (4 points)')
-  })
-  it('null, not listed, no distances file, or one refused: no distance and why, never 0', () => {
-    expect(distanceWords(D, 'inv-run-b')).toBe('no distance (nothing was compared)')
-    expect(distanceWords(D, 'inv-run-x')).toBe('no distance (runs/distances.json does not list it)')
-    expect(distanceWords(null, 'inv-run-a')).toBe('no distance (the snapshot has no runs/distances.json)')
-    expect(distanceWords(new Error('refused'), 'inv-run-a')).toBe('no distance (runs/distances.json could not be read)')
   })
 })
 
