@@ -216,6 +216,7 @@ the footer of Home and of every study page.
 |---|---|---|---|---|
 | public/sw.js | alignwave:web/public/coi-serviceworker.js (coi-serviceworker v0.1.7, MIT, © 2021 Guido Zuidhof and contributors, as vendored there) | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2021 Guido Zuidhof and contributors (notice kept in the file) | yes (adapted: the file header says how) |
 | scripts/build-validators.mjs | phoskintime-vis:scripts/build-validators.mjs | v0.6.0, e6263a3b8163899a9e857c7a75c7bf3b79773404 | BSD-3-Clause, © 2026 BioVisForge | yes (adapted: the file header says how) |
+| src/lib/data/opfs.ts | alignwave:web/src/lib/opfs.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 | src/lib/platform/caps.ts | alignwave:web/src/lib/isolation.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |
 | src/lib/platform/sw-register.ts | alignwave:web/public/coi-serviceworker.js (coi-serviceworker v0.1.7, MIT, © 2021 Guido Zuidhof and contributors, as vendored there) | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2021 Guido Zuidhof and contributors (notice kept in the file) | yes (adapted: the file header says how) |
 | src/lib/similarity/pool.ts | alignwave:web/src/lib/pool.ts | v0.1.0, 6efffdedec4e36e7e1b41f4ee7a652b83284ed32 | MIT, © 2026 Abhinav Mishra | yes (adapted: the file header says how) |

@@ -63,10 +63,13 @@ for (const [file, sha] of Object.entries(LIVEGRAPH.files)) {
   rows.push({ here: to, origin: `livegraph:livegraph/viewer/${file}`, tag: LIVEGRAPH.origin, licence: LIVEGRAPH.licence, changed: same ? 'no' : 'yes (see src/vendor/livegraph/CHANGES.md)' })
 }
 
-// adapted files: parse their header (the first lines up to the first blank or code line)
+// adapted files: parse their header (the first lines up to the first blank or code line). Skipped: what the build
+// writes or installs (node_modules, dist, the contract validators, test results) and the site's snapshot and wasm
+// folders, public/data and public/wasm; a source folder named data or wasm (src/lib/data, src/lib/wasm) is read.
+const SKIP = new Set(['public/data', 'public/wasm'])
 const walk = (d) => readdirSync(d).flatMap((f) => {
   const p = join(d, f)
-  if (['node_modules', 'dist', 'generated', 'data', 'wasm', 'test-results'].includes(f)) return []
+  if (['node_modules', 'dist', 'generated', 'test-results'].includes(f) || SKIP.has(relative(here, p).split('\\').join('/'))) return []
   return statSync(p).isDirectory() ? walk(p) : [p]
 })
 const files = ['src', 'scripts', 'tests', 'public'].flatMap((d) => (existsSync(join(here, d)) ? walk(join(here, d)) : [])).filter((p) => /\.(ts|js|mjs|svelte|css)$/.test(p))
