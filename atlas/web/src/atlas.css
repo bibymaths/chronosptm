@@ -31,6 +31,9 @@
 button, a.button { border-color: transparent; background: var(--atlas-accent-soft); color: var(--atlas-accent); font-weight: 700; border-radius: 10px; }
 button:hover, a.button:hover { background: var(--atlas-accent-soft); box-shadow: inset 0 0 0 1px var(--atlas-accent); }
 button.primary { background: var(--atlas-accent); color: var(--atlas-accent-ink); }
+/* a filled button's hover and keyboard focus: a ring of its ink inside the fill (the soft fill of the tonal hover would
+   empty it), as Study's primary link has; the focus outline outside stays */
+button.primary:hover, button.primary:focus-visible, a.button.primary:focus-visible { background: var(--atlas-accent); box-shadow: inset 0 0 0 2px var(--atlas-accent-ink); }
 button.ghost { background: transparent; color: var(--atlas-ink-2); font-weight: 400; }
 button[aria-pressed='true'] { background: var(--atlas-accent); color: var(--atlas-accent-ink); }
 button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }

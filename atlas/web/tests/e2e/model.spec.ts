@@ -251,6 +251,35 @@ test.describe('the Explorer', () => {
       }
     }
   })
+  test('a filled button shows its hover and its keyboard focus in both themes', async ({ page, go }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await go(MODEL)
+    await answered(page)
+    const play = page.getByTestId('play')
+    for (const scheme of ['light', 'dark'] as const) {
+      if (scheme === 'dark') await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+      await page.mouse.move(0, 0)
+      await page.locator('main h1').click()
+      const fill = await play.evaluate((e) => getComputedStyle(e).backgroundColor)
+      const ink = await play.evaluate((e) => getComputedStyle(e).color)
+      await expect(play).toHaveCSS('box-shadow', 'none')
+      // hover: a ring of its ink inside the fill, the fill kept
+      await play.hover()
+      await expect(play).toHaveCSS('box-shadow', `${ink} 0px 0px 0px 2px inset`)
+      await expect(play).toHaveCSS('background-color', fill)
+      await page.mouse.move(0, 0)
+      await expect(play).toHaveCSS('box-shadow', 'none')
+      // keyboard focus (reached by Tab): the same ring, and the focus outline outside
+      await play.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await expect(play).toBeFocused()
+      await expect(play).toHaveCSS('box-shadow', `${ink} 0px 0px 0px 2px inset`)
+      await expect(play).toHaveCSS('outline-style', 'solid')
+      await page.locator('main h1').click()
+    }
+  })
 })
 
 test.describe('a model that cannot run here', () => {
