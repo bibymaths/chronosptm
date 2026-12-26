@@ -12,7 +12,6 @@
   // range it was compared on, under the card's own lines, named on hover and a link (SimilarLines.svelte); the y axis
   // takes them in, and the note says how many lie under as fitted or coincide (nothing more of them to see). Not in the
   // Δ view.
-  import { untrack } from 'svelte'
   import { DISTANCE_WORDS } from '../data/words'
   import { fmtNum } from '../plots/segments'
   import { sampleWords, type CardCurves, type Pt } from './cards'
@@ -45,9 +44,10 @@
    *  that changes no whole pixel changes nothing. The plot has no padding or border, so its content box is its box. The
    *  drawing takes its whole pixels, so it is never larger than the box it was measured in.
    *  Nothing outside the drawing follows this box in the rendering update that measured it: the drawing is out of the
-   *  flow (.plot > svg), the change points' rows come from their times (spanMarks), and the note's words on similar
-   *  curves follow at the next update (unseenSaid). So a new box redraws the drawing and lays out nothing else: no
-   *  observed plot is resized by its own measurement (no ResizeObserver loop) */
+   *  flow (.plot > svg), the room under the time axis for the change points' rows is kept from their times alone
+   *  (spanRoom), and the words on similar curves that cannot be seen apart are set in room kept for their longest
+   *  (unseenRoom), in the same update. So a new box redraws the drawing and lays out nothing else: no observed plot is
+   *  resized by its own measurement (no ResizeObserver loop) */
   let plotEl = $state<HTMLElement | undefined>()
   let box = $state({ w: 0, h: 0 })
   $effect(() => {
@@ -295,22 +295,20 @@
   /** what of the similar curves cannot be seen apart where they are drawn: those under as fitted, and those that
    *  coincide (in px of the drawing, so of the plot's box) */
   const simUnseen = $derived(domain && sims.length ? unseenWords(sims, card.fitted, y) : [])
-  /** those words as the note says them: set at the browser's next rendering update, never in the one that measured the
-   *  box they are judged on. The note takes its room from the plot, so words set there would resize the plot its
-   *  ResizeObserver has just reported (a ResizeObserver loop); the drawing itself is never late. Words that grow with a
-   *  smaller plot (more curves lie under or coincide) and shrink with a taller one settle at once, with no flicker */
-  let unseenSaid = $state.raw<string[]>([])
-  $effect(() => {
-    const next = simUnseen
-    if (next.join('\n') === untrack(() => unseenSaid).join('\n')) return
-    const frame = requestAnimationFrame(() => (unseenSaid = next))
-    return () => cancelAnimationFrame(frame)
+  /** the room those words are set in, while similar curves are drawn: their longest (both, every count as wide as the
+   *  number of curves can be, each word in its longer form), laid out unseen under them. The room comes from the
+   *  number of curves and the card's width alone, never from the plot's box, so the words follow the box in the same
+   *  rendering update without resizing the plot its ResizeObserver has just reported (no loop, nothing a frame late) */
+  const unseenRoom = $derived.by(() => {
+    if (!sims.length) return null
+    const n = 'W'.repeat(String(sims.length).length)
+    return `${n} similar curves lies under as fitted · ${n} similar curves are drawn as ${n} lines (they coincide)`
   })
   /** the line under the legend: in the Δ view what it leaves out first, then only the notes of the lines it draws */
   const notes = $derived(
     dview
       ? (card.deltaNotes ?? [])
-      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? []), ...unseenSaid].filter((n): n is string => !!n),
+      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? [])].filter((n): n is string => !!n),
   )
   const simWords = $derived(sims.length ? `; similar (computed by the atlas, top k): ${(similar?.kinds ?? []).map((k) => `${sims.filter((l) => l.kind === k).length} ${SIM_KIND[k]}`).join(', ')}` : '')
   const plotLabel = $derived(
@@ -353,6 +351,11 @@
   </ul>
   {#if notes.length}
     <p class="note" data-testid="card-note">{@render words(notes.join(' · '))}</p>
+  {/if}
+  {#if unseenRoom}
+    <div class="unseen" data-room={unseenRoom}>
+      {#if simUnseen.length}<p data-testid="card-unseen">{simUnseen.join(' · ')}</p>{/if}
+    </div>
   {/if}
   <div class="plot" bind:this={plotEl}>
     {#if !domain}
@@ -441,7 +444,12 @@
   .scale { display: inline-block; max-width: 100%; vertical-align: baseline; color: var(--atlas-ink-3); font-size: var(--pkv-text-xs); line-height: 1.25; overflow-wrap: normal; word-break: normal; }
   .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); }
   .legend li { display: inline-flex; align-items: center; gap: 4px; }
-  .note { margin: 2px 0 0; font-size: 0.7rem; line-height: 1.3; color: var(--atlas-ink-3); }
+  .note, .unseen { margin: 2px 0 0; font-size: 0.7rem; line-height: 1.3; color: var(--atlas-ink-3); }
+  /* the words on similar curves not seen apart, over their room: the longest they can be (data-room), laid out unseen
+     in the same cell, so the words never change the card's layout */
+  .unseen { display: grid; }
+  .unseen::before { content: attr(data-room); grid-area: 1 / 1; visibility: hidden; }
+  .unseen > p { grid-area: 1 / 1; margin: 0; }
   /* a basis of 0 (not 0 %): the drawing never sizes its own box; the box keeps the plot's minimum, the card grows */
   /* the drawing out of the flow: what the card asks of its row is the plot's least height, never the drawing's (which
      follows the plot, and would keep a stretched row from shrinking back) */

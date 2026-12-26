@@ -1966,11 +1966,15 @@ test.describe('similar curves, top k', () => {
     const notes = page.getByTestId('card').getByTestId('card-note')
     await expect(notes.nth(0)).toContainText('similar model curves: to as fitted, from the index; 4 of 5: only 4 curves can be compared with it')
     await expect(notes.nth(2)).toContainText('similar model curves: to as fitted, from the index; 2 of 5: only 2 curves can be compared with it')
-    // what cannot be seen apart is said: two runs' identical curves drawn as one line, mRNA's two under as fitted
-    await expect(notes.nth(0)).toContainText('4 similar curves are drawn as 2 lines (they coincide)')
-    await expect(notes.nth(2)).toContainText('2 similar curves lie under as fitted')
-    await expect(notes.nth(3)).toContainText('2 similar curves are drawn as 1 line (they coincide)')
-    await expect(notes.nth(3)).not.toContainText('under as fitted')
+    // what cannot be seen apart is said: two runs' identical curves drawn as one line, mRNA's two under as fitted; in
+    // room kept for the longest such words, so saying them never resizes a plot (no ResizeObserver loop, no late frame)
+    const unseen = (i: number) => page.getByTestId('card').nth(i).getByTestId('card-unseen')
+    await expect(unseen(0)).toHaveText('4 similar curves are drawn as 2 lines (they coincide)')
+    await expect(unseen(2)).toHaveText('2 similar curves lie under as fitted')
+    await expect(unseen(3)).toHaveText('2 similar curves are drawn as 1 line (they coincide)')
+    const fits = await page.getByTestId('card').locator('.unseen').evaluateAll((els) =>
+      els.map((el) => { const p = el.querySelector('p'); return !p || p.getBoundingClientRect().height <= el.getBoundingClientRect().height + 0.5 }))
+    expect(fits).toEqual([true, true, true, true])
     await expect(page.getByTestId('sim').getByRole('button', { name: 'model', exact: true })).toHaveAttribute('aria-pressed', 'true')
   })
 
