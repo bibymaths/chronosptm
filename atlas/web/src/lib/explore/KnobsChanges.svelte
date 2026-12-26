@@ -2,6 +2,7 @@
   // The Changes tab: every change of your scenario in words (knobrows.ts changeItems), each with its reset, Reset all
   // and Copy link; then the distance to the measured data (distance.ts), computed by the atlas: per entity and in total, as
   // fitted → your change, with the points compared and the measured values left out, by reason.
+  import { DISTANCE_WORDS } from '../data/words'
   import type { Knobs } from '../engine/types'
   import { fmtDistance, type Distance, type Distances } from './distance'
   import { changeItems } from './knobrows'
@@ -50,7 +51,7 @@
 
   <section class="dist" data-testid="distances" aria-label="Distance to the measured data">
     <h4>Distance to the measured data</h4>
-    <p class="how">Σ (measured − model)² at the measured times of the run’s study, on the measured scale, computed by the atlas: nothing is interpolated; a null or a value that is not finite is left out and counted.</p>
+    <p class="how" data-testid="distance-words">{DISTANCE_WORDS}, in this browser from the curves drawn: nothing is interpolated; a null or a value that is not finite is left out and counted.</p>
     {#if fitted}
       <table>
         <thead><tr><th scope="col">entity</th><th scope="col">as fitted</th><th scope="col">your change</th><th scope="col">n</th></tr></thead>

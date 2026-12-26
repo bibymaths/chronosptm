@@ -9,6 +9,7 @@ import type { Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { parquetReadObjects } from 'hyparquet'
 import { decompress } from 'fzstd'
+import { DISTANCE_WORDS } from '../../src/lib/data/words'
 import { test, expect, settled, settledWithoutExpect, clean } from './fixtures'
 
 const STUDY = 'Synthetic2026_atlas_open'
@@ -22,7 +23,7 @@ const releases = (json('forge/releases.json') as { releases: Record<string, any>
 const ours = runs.filter((r) => r.study_key === STUDY)
 const sha = (path: string) => atlas.files.find((f) => f.path === path)!.sha256
 const licenceOf = (scope: string, key: string) => atlas.licences.find((l) => l.scope === scope && l.key === key)!.license
-/** lib/study.ts distanceWords (3 significant digits, the points compared) */
+/** words.ts fmtDistance (3 significant digits) */
 const fmt = (rss: number) => (rss !== 0 && Math.abs(rss) < 1e-3 ? rss.toExponential(2) : String(+rss.toPrecision(3)))
 /** --atlas-accent as this page computes it */
 const accentOf = (page: Page) =>
@@ -67,7 +68,7 @@ test.describe('the models of a study', () => {
     const models = page.getByTestId('models')
     await expect(models.locator('h2')).toHaveText(`Models · ${ours.length} fitted to this study`)
     // the distance is the atlas's own, named in words
-    await expect(models).toContainText('distance to measured (model vs measured)')
+    await expect(models).toContainText(DISTANCE_WORDS)
     await expect(models).toContainText('computed by the atlas')
     const cards = page.getByTestId('model')
     await expect(cards).toHaveCount(ours.length)
@@ -75,7 +76,7 @@ test.describe('the models of a study', () => {
       const card = cards.nth(i)
       await expect(card.locator('h3')).toHaveText(r.run_id)
       const d = distances.runs.find((x) => x.run_id === r.run_id)!
-      await expect(card.getByTestId('model-distance')).toHaveText(`distance to measured (model vs measured): ${fmt(d.total.rss!)} (${d.total.n} points)`)
+      await expect(card.getByTestId('model-distance')).toHaveText(`distance to measured: ${fmt(d.total.rss!)} (${d.total.n} points)`)
       // counted by entity id (the table above counts an id measured as protein and as mRNA twice): the unit is named
       await expect(card).toContainText(`fits ${r.entities!.length} measured entity ids`)
       // the primary button: a link to the model's Explorer, filled with the accent (Slate)
@@ -109,12 +110,12 @@ test.describe('a model the atlas cannot run, a model without a distance', () => 
     await go(ROUTE)
     const cards = page.getByTestId('model')
     await expect(cards).toHaveCount(2)
-    await expect(cards.nth(0).getByTestId('model-distance')).toHaveText('distance to measured (model vs measured): no distance (nothing was compared)')
+    await expect(cards.nth(0).getByTestId('model-distance')).toHaveText('distance to measured: none (nothing was compared)')
     await expect(cards.nth(0).getByTestId('explore')).toHaveAttribute('href', `#/model/${ours[0].run_id}`)
     await expect(cards.nth(1).getByTestId('explore')).toHaveCount(0)
     await expect(cards.nth(1).getByTestId('stored-only')).toContainText('stored curves only')
     await expect(cards.nth(1).getByRole('link', { name: 'Its stored curves' })).toHaveAttribute('href', `#/model/${ours[1].run_id}`)
-    await expect(cards.nth(1).getByTestId('model-distance')).toHaveText(/^distance to measured \(model vs measured\): \d/)
+    await expect(cards.nth(1).getByTestId('model-distance')).toHaveText(/^distance to measured: \d/)
     await clean(page)
   })
 })

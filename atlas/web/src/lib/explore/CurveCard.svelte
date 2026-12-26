@@ -13,6 +13,7 @@
   // takes them in, and the note says how many lie under as fitted or coincide (nothing more of them to see). Not in the
   // Δ view.
   import { untrack } from 'svelte'
+  import { DISTANCE_WORDS } from '../data/words'
   import { fmtNum } from '../plots/segments'
   import type { CardCurves, Pt } from './cards'
   import { hoverWords, skippedWords, type Mark } from './changes'
@@ -204,7 +205,7 @@
   const chipTitle = $derived.by(() => {
     if (!chip?.fitted) return ''
     const part = (who: string, d: Distance | null) => (!d ? '' : `${who}: ${d.rss === null ? 'no point compared' : `${d.rss} over ${d.n} point${d.n === 1 ? '' : 's'}`}${d.left_out ? `, ${d.left_out} measured value${d.left_out === 1 ? '' : 's'} left out (${d.reasons.map((r) => `${r.count}: ${r.reason}`).join('; ')})` : ''}`)
-    return [`Σ (measured − model)² at the measured times, on the measured scale, computed by the atlas`, part('as fitted', chip.fitted), part('your change', chip.changed)].filter(Boolean).join('. ')
+    return [`${DISTANCE_WORDS}, in this browser from the curves drawn`, part('as fitted', chip.fitted), part('your change', chip.changed)].filter(Boolean).join('. ')
   })
   const head = $derived(Math.min(Math.max(t, t0), t1))
   /** "N %" kept on one line */

@@ -10,8 +10,8 @@
   import type { FileEntry, ForgeRelease, Row, RunEntry, Study } from '../lib/data/types'
   import { href } from '../lib/route.svelte'
   import { modelIndex } from '../lib/search'
-  import { distanceWords, entityModels, fmtSize, kindWords, linkedReleases, measuredEntities, replicateWords, studyFiles, unitsApart } from '../lib/study'
-  import { fitWords } from '../lib/data/words'
+  import { entityModels, fmtSize, kindWords, linkedReleases, measuredEntities, replicateWords, studyFiles, unitsApart } from '../lib/study'
+  import { DISTANCE_WORDS, distanceLine, fitWords } from '../lib/data/words'
   import DataSources from '../lib/ui/DataSources.svelte'
 
   let { atlas, key }: { atlas: Atlas; key: string } = $props()
@@ -220,7 +220,7 @@
         <h2 id="h-models">Models <span class="count">· {d.models.length} fitted to this study</span></h2>
         {#if d.models.length}
           <p class="how">
-            distance to measured (model vs measured): Σ (measured − model)² over the measured points where neither is missing (their number in brackets), computed by the atlas (runs/distances.json){d.distances instanceof Error ? `, which could not be read: ${d.distances.message}` : ''}; the smaller, the closer.
+            {DISTANCE_WORDS}, from the run’s stored trajectories (runs/distances.json{d.distances instanceof Error ? `, which could not be read: ${d.distances.message}` : ''}); the points compared in brackets; the smaller, the closer.
             A model opens in the Explorer when the atlas can run it (runs.json gives it an engine).
           </p>
           <div class="mcards">
@@ -229,7 +229,7 @@
                 <h3 id="model-{i}">{r.run_id}</h3>
                 <p class="line">{described(r)}</p>
                 <p class="line soft">{fitted(r)}</p>
-                <p class="line" data-testid="model-distance">distance to measured (model vs measured): {distanceWords(d.distances, r.run_id)}</p>
+                <p class="line" data-testid="model-distance">{distanceLine(d.distances, r.run_id)}</p>
                 {#if r.entities}<p class="line soft">fits {r.entities.length} measured entity {r.entities.length === 1 ? 'id' : 'ids'}</p>{/if}
                 <div class="act">
                   {#if r.engine}

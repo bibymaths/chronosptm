@@ -8,7 +8,7 @@
   import type { Atlas } from '../data/atlas'
   import type { RunDistances, RunEntry } from '../data/types'
   import { SEP } from '../data/sources'
-  import { fitWords, runDistance } from '../data/words'
+  import { DISTANCE_WORDS, distanceLine, fitWords } from '../data/words'
 
   let { atlas, run, siblings, opensAt, linkOf, onchoose }: {
     atlas: Atlas
@@ -48,11 +48,7 @@
         )
     return () => (gone = true)
   })
-  function distanceWords(runId: string): string {
-    if (file === undefined) return 'the distance is being read…'
-    const d = runDistance(file, runId)
-    return 'why' in d ? `no distance (${d.why})` : `distance to measured ${d.value} (${d.n} point${d.n === 1 ? '' : 's'})`
-  }
+  const distanceWords = (runId: string) => (file === undefined ? 'the distance is being read…' : distanceLine(file, runId))
   /** what tells the models apart, from runs.json */
   function about(r: RunEntry): string {
     const version = (r.producer?.phoskintime_version ?? r.card?.producer?.phoskintime_version ?? null) as string | null
@@ -86,7 +82,7 @@
   {#if open}
     <div class="menu" id="{id}-menu" data-testid="model-menu">
       <p class="mh" id="{id}-head">Models of {run.study_key}</p>
-      <p class="how">distance to measured: Σ (measured − model)² over the model’s points where neither is missing (their number in brackets), computed by the atlas (distance to measured), runs/distances.json</p>
+      <p class="how">{DISTANCE_WORDS}, from the run’s stored trajectories (runs/distances.json); the points compared in brackets</p>
       <ul aria-labelledby="{id}-head">
         {#each siblings as r (r.run_id)}
           {@const cur = r.run_id === run.run_id}

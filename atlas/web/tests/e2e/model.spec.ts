@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
+import { DISTANCE_WORDS } from '../../src/lib/data/words'
 import { PANEL } from '../../src/lib/explore/panels'
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, settled, settledWithoutExpect, clean } from './fixtures'
@@ -371,7 +372,8 @@ test.describe('the knobs', () => {
     await expect(page.locator('[data-testid=net-cascade] .net-halo[visibility=visible]').first()).toBeAttached()
     // the distance chip: as fitted → your change, computed by the atlas
     await expect(card.getByTestId('distance')).toHaveText(/^distance [0-9.]+ → [0-9.]+$/)
-    await expect(card.getByTestId('distance')).toHaveAttribute('title', /computed by the atlas/)
+    // one phrase for the distance to measured, on the card as in Changes, the model switcher and Study
+    expect(await card.getByTestId('distance').getAttribute('title')).toContain(DISTANCE_WORDS)
     // Changes lists it, with the distance per entity and in total
     await knobs.getByRole('tab', { name: /^Changes/ }).click()
     await expect(knobs.getByTestId('change-text')).toHaveText(['Inhibit K10001 · 80 %'])
@@ -383,7 +385,7 @@ test.describe('the knobs', () => {
       const left = ((await row.getAttribute('title')) ?? '').match(/^\d+/)?.[0]
       await expect(row.locator('td').nth(2)).toHaveText(left ? new RegExp(`^\\d+ · ${left} left out$`) : /^\d+$/)
     }
-    await expect(knobs.getByTestId('distances')).toContainText('computed by the atlas')
+    await expect(knobs.getByTestId('distance-words')).toContainText(DISTANCE_WORDS)
     await expect(knobs.getByRole('button', { name: 'Copy link' })).toBeEnabled()
     // the sliders say their value, and what each control opens is named
     const grp = knobs.locator('section.grp').first()

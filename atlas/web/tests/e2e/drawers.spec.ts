@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { DISTANCE_WORDS } from '../../src/lib/data/words'
 import { test, expect, settledWithoutExpect, clean } from './fixtures'
 import { MIDNIGHT, SLATE } from '../tokens'
 
@@ -62,14 +63,14 @@ test.describe('the model switcher', () => {
     await expect(menu).toBeVisible()
     await expect(menu).toContainText(`Models of ${STUDY}`)
     // the distance is the atlas's own, in words
-    await expect(menu).toContainText('computed by the atlas (distance to measured)')
+    await expect(menu).toContainText(DISTANCE_WORDS)
     const items = menu.getByTestId('model-item')
     const ours = distances.runs.filter((r) => r.study_key === STUDY)
     await expect(items).toHaveCount(ours.length)
     for (const [i, r] of ours.entries()) {
       const item = items.nth(i)
       await expect(item).toContainText(r.run_id)
-      await expect(item.getByTestId('model-distance')).toHaveText(`distance to measured ${fmtDistance(r.total.rss!)} (${r.total.n} points)`)
+      await expect(item.getByTestId('model-distance')).toHaveText(`distance to measured: ${fmtDistance(r.total.rss!)} (${r.total.n} points)`)
     }
     // this one is the current page; the other links to its model, at the entity shown here
     await expect(items.first()).toHaveAttribute('aria-current', 'page')
@@ -165,8 +166,8 @@ test.describe('the model switcher, a run without a distance', () => {
     await go(MODEL)
     await page.getByTestId('model-switcher').click()
     const items = page.getByTestId('model-menu').getByTestId('model-item')
-    await expect(items.nth(1).getByTestId('model-distance')).toHaveText('no distance (nothing was compared)')
-    await expect(items.nth(0).getByTestId('model-distance')).toHaveText(/^distance to measured \d/)
+    await expect(items.nth(1).getByTestId('model-distance')).toHaveText('distance to measured: none (nothing was compared)')
+    await expect(items.nth(0).getByTestId('model-distance')).toHaveText(/^distance to measured: \d/)
   })
 })
 
@@ -180,7 +181,7 @@ test.describe('the model switcher, without runs/distances.json as it should be',
   }
   test('a run it does not list', async ({ page, go }) => {
     await patchJson(page, 'runs/distances.json', (d) => (d.runs = d.runs.filter((r: { run_id: string }) => r.run_id !== 'run-open-2')))
-    await expect(await distancesOf(page, go)).toHaveText('no distance (runs/distances.json does not list it)')
+    await expect(await distancesOf(page, go)).toHaveText('distance to measured: none (runs/distances.json does not list it)')
   })
   test('a snapshot without it', async ({ page, go }) => {
     await page.route('**/data/atlas.json', async (route) => {
@@ -189,11 +190,11 @@ test.describe('the model switcher, without runs/distances.json as it should be',
       a.files = a.files.filter((f: { path: string }) => f.path !== 'runs/distances.json')
       await route.fulfill({ response: res, body: JSON.stringify(a) })
     })
-    await expect(await distancesOf(page, go)).toHaveText('no distance (the snapshot has no runs/distances.json)')
+    await expect(await distancesOf(page, go)).toHaveText('distance to measured: none (the snapshot has no runs/distances.json)')
   })
   test('a copy that does not match its sha256 is refused', async ({ page, go }) => {
     await page.route('**/data/runs/distances.json', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"runs": []}' }))
-    await expect(await distancesOf(page, go)).toHaveText('no distance (runs/distances.json could not be read)')
+    await expect(await distancesOf(page, go)).toHaveText('distance to measured: none (runs/distances.json could not be read)')
   })
 })
 
