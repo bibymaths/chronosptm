@@ -2,7 +2,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { thirdPartyLicences } from './scripts/licenses.ts'
@@ -66,6 +66,10 @@ function noDefaultWorker(): Plugin {
 const isolate = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' }
 
 const version = process.env.npm_package_version ?? JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+// the sha256 of the wasm/manifest.json the site ships (scripts/copy-assets.mjs writes it before vite runs): the page uses
+// a manifest only if it is this one, and waits out the service worker of the version before otherwise (src/lib/wasm/load.ts)
+const wasmManifest = new URL('./public/wasm/manifest.json', import.meta.url)
+const wasmManifestSha256 = existsSync(wasmManifest) ? createHash('sha256').update(readFileSync(wasmManifest)).digest('hex') : null
 // dist/THIRD_PARTY-LICENSES.txt: the licences of everything the site ships (scripts/licenses.ts); fails the build on a
 // bundled package without an allowed licence
 const licences = thirdPartyLicences(fileURLToPath(new URL('.', import.meta.url)), version)
@@ -76,6 +80,7 @@ export default defineConfig({
   define: {
     __BUILD_MODE__: JSON.stringify('pages'),
     __APP_VERSION__: JSON.stringify(version),
+    __WASM_MANIFEST_SHA256__: JSON.stringify(wasmManifestSha256),
   },
   worker: { format: 'es', plugins: () => [licences.worker()] },
   resolve: {

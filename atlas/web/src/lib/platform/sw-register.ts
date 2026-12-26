@@ -60,7 +60,10 @@ function ask<T>(msg: Record<string, unknown>, fallback: T): Promise<T> {
     const c = navigator.serviceWorker?.controller
     if (!c) return resolve(fallback)
     const ch = new MessageChannel()
-    ch.port1.onmessage = (ev) => resolve(ev.data as T)
+    ch.port1.onmessage = (ev) => {
+      ch.port1.close()
+      resolve(ev.data as T)
+    }
     c.postMessage(msg, [ch.port2])
   })
 }

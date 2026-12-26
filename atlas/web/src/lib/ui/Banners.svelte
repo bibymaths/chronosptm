@@ -1,11 +1,13 @@
 <script lang="ts">
   // What the visitor must know before reading anything: a file that was refused (its sha256 differs from atlas.json),
-  // or that the snapshot was updated since the page read it (a tab left open across a deploy), a file that could not
+  // or that the snapshot was updated since the page read it (a tab left open across a deploy), or the site's own files
+  // while the page loaded (wasm/load.ts), a file that could not
   // be read, limited mode (what this browser lacks and what is slower because of it), and, on
   // every page, that the snapshot's data are invented when atlas.json says so. And on Home after an old link landed
   // there, once, until dismissed: where its page went.
   import { router } from '../route.svelte'
   import { site } from '../state.svelte'
+  import { SITE_UPDATED } from '../wasm/load'
   let limitedOpen = $state(false)
 </script>
 
@@ -20,6 +22,9 @@
     <div class="warn" data-testid="invented" role="note">
       <b>Invented data.</b> Every study, value, accession, citation and licence record in snapshot {site.atlas.json.snapshot} is invented, to show the atlas working. None is a measurement, a study or a model run.
     </div>
+  {/if}
+  {#if site.siteUpdated}
+    <div class="warn" role="alert" data-testid="site-updated">{SITE_UPDATED}</div>
   {/if}
   {#if site.updated}
     <div class="warn" role="alert" data-testid="updated">This snapshot was updated. Reload the page to see the new one.</div>

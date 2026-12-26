@@ -6,6 +6,7 @@ import { fontFaceCss } from './vendor/pkv/lib/export/fonts'
 import { site } from './lib/state.svelte'
 import { capabilities, validatedVariants } from './lib/platform/caps'
 import { registerServiceWorker, keepAtlasJson, precacheShell, precacheVariants } from './lib/platform/sw-register'
+import { onSiteUpdated } from './lib/wasm/load'
 
 // bundled UI/export font, PKV Sans (OFL; src/vendor/pkv/THIRD_PARTY.md): no network
 const style = document.createElement('style')
@@ -15,6 +16,8 @@ document.head.appendChild(style)
 const app = mount(App, { target: document.getElementById('app')! })
 
 capabilities().then((c) => (site.caps = c))
+// the site's files did not match this page even after waiting for the new service worker: the banner says reload
+onSiteUpdated(() => (site.siteUpdated = true))
 const controlledAtStart = !!navigator.serviceWorker?.controller
 const loaded = site.load()
 if (import.meta.env.PROD)

@@ -5,7 +5,7 @@ import globals from 'globals'
 
 // After phoskintime-vis v0.6.0's eslint.config.js (same rules), with the atlas's own ignores.
 export default ts.config(
-  { ignores: ['src/vendor/pkv/lib/contracts/generated/', 'src/vendor/livegraph/viewer.js', 'dist/', 'node_modules/', 'public/', 'test-results/', 'playwright-report/', 'measurements/'] },
+  { ignores: ['src/vendor/pkv/lib/contracts/generated/', 'src/vendor/livegraph/viewer.js', 'dist/', 'node_modules/', 'public/', 'test-results/', 'playwright-report/', 'measurements/', 'tests/unit/fixtures/'] },
   js.configs.recommended,
   ...ts.configs.recommended,
   ...svelte.configs.recommended,

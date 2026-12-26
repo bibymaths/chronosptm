@@ -1,6 +1,6 @@
 // The site's state: the snapshot (once atlas.json is read), capabilities, and every file event — refusals above all,
 // which are shown at once and never hidden; a refusal because the snapshot was replaced since the page read it is said
-// once, as that.
+// once, as that; so is a page whose site was updated while it loaded.
 import { Snapshot, type FileEvent } from './data/snapshot'
 import { Atlas } from './data/atlas'
 import type { Caps } from './platform/caps'
@@ -14,6 +14,8 @@ class SiteState {
   refused = $state<FileEvent[]>([])
   /** a file was refused because the snapshot was replaced since this page read atlas.json (snapshot.ts) */
   updated = $state(false)
+  /** the site's own files did not match this page, even after waiting for the new service worker (wasm/load.ts) */
+  siteUpdated = $state(false)
   failed = $state<FileEvent[]>([])
   events = $state.raw<FileEvent[]>([])
 

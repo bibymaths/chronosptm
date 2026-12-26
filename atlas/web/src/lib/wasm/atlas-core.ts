@@ -4,7 +4,7 @@
 // scalar), checked against wasm/manifest.json; relaxed SIMD and then simd128 are each kept only if their results equal
 // the scalar kernels' bit for bit on a self-check of every kernel (seeded INVENTED rows, series, a graph and fluxes).
 import { atlasCoreModule } from '../platform/caps'
-import { wasmBytes, WasmRefused } from './load'
+import { retryAfterDeploy, wasmBytes, WasmStale } from './load'
 
 export type Isa = 'relaxed' | 'simd128' | 'scalar'
 export const ISA_CODE: Record<Isa, number> = { scalar: 0, simd128: 3, relaxed: 4 }
@@ -116,7 +116,8 @@ export class AtlasCore {
   static fromModule(mod: WebAssembly.Module, isa: Isa): AtlasCore {
     if (!(mod instanceof WebAssembly.Module)) throw new Error('atlas-core: not a compiled WebAssembly module')
     const x = new WebAssembly.Instance(mod, {}).exports as unknown as Exports
-    if (x.atlas_abi_version() !== ABI) throw new WasmRefused(`The atlas-core module was refused: atlas-core ABI ${x.atlas_abi_version()}, expected ${ABI}.`)
+    // another ABI: an atlas-core of another build, as the service worker of the version before may answer (load.ts)
+    if (x.atlas_abi_version() !== ABI) throw new WasmStale(`The atlas-core module was refused: atlas-core ABI ${x.atlas_abi_version()}, expected ${ABI}.`)
     return new AtlasCore(x, isa, mod)
   }
 
@@ -464,8 +465,8 @@ export function chooseKernels(module: Isa, check: (code: number) => boolean): { 
 
 async function load(): Promise<Loaded> {
   const module = bestIsa()
-  const bytes = await wasmBytes(`atlas/atlas-core-${module}.wasm`)
-  const core = await AtlasCore.create(bytes, module)
+  // a module of another ABI after a deploy: tried once more once the new service worker holds the new version
+  const core = await retryAfterDeploy(async () => AtlasCore.create(await wasmBytes(`atlas/atlas-core-${module}.wasm`), module))
   const { isa, code, notes } = chooseKernels(module, (c) => selfCheck(core, c))
   core.setIsa(code)
   return { core, isa, isaCode: code, notes }

@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import vm from 'node:vm'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { Snapshot, IntegrityError } from '../../src/lib/data/snapshot'
 import { ShaCache } from '../../src/lib/data/opfs'
 import { Decoder } from '../../src/lib/data/parquet-decode'
@@ -15,6 +17,15 @@ import { shellManifest } from '../../scripts/shell'
 import { SNAPSHOT, folderFetcher, haveSnapshot } from './helpers'
 
 const web = resolve(__dirname, '../..')
+/** whether git here has the tag (a shallow CI checkout has none) */
+const tagged = (tag: string) => {
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], { cwd: web, stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
 const ORIGIN = 'http://127.0.0.1:4173'
 const SCOPE = `${ORIGIN}/atlas/`
 
@@ -112,7 +123,7 @@ class MemCaches {
 const shaKeys = (caches: MemCaches) => [...(caches.c.get('atlas-data')?.m.keys() ?? [])].filter((u) => u.includes('/__sha256/'))
 
 // ------------------------------------------------------------------ public/sw.js in a vm
-function serviceWorker(caches: MemCaches, network: (url: string) => Promise<Response>) {
+function serviceWorker(caches: MemCaches, network: (url: string) => Promise<Response>, file = 'public/sw.js') {
   const on: Record<string, ((e: any) => void)[]> = {}
   const g: any = {
     console, URL, URLSearchParams, Request, Response, Headers, TextDecoder, TextEncoder, Uint8Array, ArrayBuffer, Promise, JSON, Map, Set,
@@ -126,7 +137,7 @@ function serviceWorker(caches: MemCaches, network: (url: string) => Promise<Resp
     addEventListener: (t: string, f: (e: any) => void) => (on[t] ??= []).push(f),
   }
   g.self = g
-  vm.runInNewContext(readFileSync(join(web, 'public/sw.js'), 'utf8'), g, { filename: 'sw.js' })
+  vm.runInNewContext(readFileSync(join(web, file), 'utf8'), g, { filename: file })
   // every promise an event handed to waitUntil, so a test can wait until the worker has nothing left to do
   const pending: Promise<unknown>[] = []
   const waitUntil = (p: Promise<unknown>) => void pending.push(p.catch(() => {}))
@@ -426,6 +437,155 @@ describe('a deploy replaces the shell the service worker holds', () => {
     expect(shellCaches(caches)).toEqual(['atlas-shell-v2'])
     expect(held(caches, 'atlas-shell-v2').filter((f) => f.endsWith('.wasm'))).toEqual(['wasm/sbmlsim/engine.wasm', MINE].sort())
     for (const f of PAGE) expect(await text(await sw.fetch(SCOPE + f)), f).toBe(`${f} of v2`)
+  })
+})
+
+describe('the first load after a deploy, under the service worker 0.1.4 deployed', () => {
+  // The worker the site deployed at v0.1.4 (git show v0.1.4:atlas/web/public/sw.js, unchanged on main), byte for byte:
+  // one unversioned cache, filled at install and never refreshed; every request but a navigation answered from it
+  // first. A page of this build loaded under it gets its own index.html and scripts but 0.1.4's wasm/manifest.json, its
+  // engine and its atlas-core, until the new worker (sw.js changed: the browser installs it, it skips waiting and
+  // claims the page) takes over.
+  const OLD_SW = 'tests/unit/fixtures/sw-v0.1.4.js'
+  const WORDS = 'This site was updated while it loaded. Reload the page.'
+  /** an atlas-core of ABI version 1, as 0.1.4 shipped: it exports only atlas_abi_version, which returns 1 */
+  const OLD_CORE = Uint8Array.from([
+    0, 97, 115, 109, 1, 0, 0, 0, // magic, version
+    1, 5, 1, 0x60, 0, 1, 0x7f, // one type: () -> i32
+    3, 2, 1, 0, // one function of it
+    7, 21, 1, 17, ...Buffer.from('atlas_abi_version'), 0, 0, // exported
+    10, 6, 1, 4, 0, 0x41, 1, 0x0b, // i32.const 1
+  ])
+  const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
+  const enc = (s: string) => new TextEncoder().encode(s)
+  const built = JSON.parse(readFileSync(join(web, 'public/wasm/manifest.json'), 'utf8')) as { modules: Record<string, { path?: string; missing?: boolean }> }
+  /** v1, the site as 0.1.4 deployed it: shell.json listing every file (every wasm variant), a manifest of its own, its
+   *  engine, an atlas-core of ABI 1. By path, '' the scope itself. */
+  function v1() {
+    const f = new Map<string, Uint8Array>()
+    const engine = enc('engine.wasm of v1')
+    f.set('wasm/sbmlsim/engine.wasm', engine)
+    const modules: Record<string, object> = { 'sbmlsim/engine.wasm': { path: 'wasm/sbmlsim/engine.wasm', bytes: engine.length, sha256: sha(engine), name: 'sbmlsim-core' } }
+    for (const isa of ['scalar', 'simd128', 'relaxed']) {
+      const path = `wasm/atlas/atlas-core-${isa}.wasm`
+      f.set(path, OLD_CORE)
+      modules[`atlas/atlas-core-${isa}.wasm`] = { path, bytes: OLD_CORE.length, sha256: sha(OLD_CORE), name: 'atlas-core' }
+    }
+    f.set('wasm/manifest.json', enc(JSON.stringify({ format: 'chronosptm-atlas-wasm/1', modules })))
+    f.set('index.html', enc('index.html of v1'))
+    f.set('assets/index-v1.js', enc('assets/index-v1.js of v1'))
+    f.set('shell.json', enc(JSON.stringify({ files: ['./', ...f.keys()] })))
+    f.set('', f.get('index.html')!)
+    return f
+  }
+  /** v2, this build: public/wasm's manifest and every module it lists */
+  function v2() {
+    const f = new Map<string, Uint8Array>()
+    f.set('wasm/manifest.json', readFileSync(join(web, 'public/wasm/manifest.json')))
+    for (const e of Object.values(built.modules)) if (e.path && !e.missing) f.set(e.path, readFileSync(join(web, 'public', e.path)))
+    f.set('index.html', enc('index.html of v2'))
+    f.set('assets/index-v2.js', enc('assets/index-v2.js of v2'))
+    f.set('shell.json', enc(JSON.stringify(shellManifest([...f.keys()], 'v2'))))
+    f.set('', f.get('index.html')!)
+    return f
+  }
+  const site = { live: v1() }
+  const net = async (url: string) => {
+    const b = site.live.get(url.slice(SCOPE.length).split('?')[0])
+    return b ? new Response(b.slice()) : new Response('not found', { status: 404 })
+  }
+  type Sw = ReturnType<typeof serviceWorker>
+  /** The page of v2: navigator.serviceWorker, whose controller answers its fetches; `answered`, the sha256 of each. */
+  function page(controller: Sw) {
+    const as = (w: Sw) => ({ w, postMessage: (data: Record<string, unknown>, ports?: MessagePort[]) => void w.message(data).then((r) => ports?.[0]?.postMessage(r)) })
+    const container = Object.assign(new EventTarget(), { controller: as(controller) })
+    let heard!: () => void
+    const listening = new Promise<void>((r) => (heard = r))
+    const add = container.addEventListener.bind(container)
+    container.addEventListener = (t: string, f: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) => {
+      add(t, f, o)
+      if (t === 'controllerchange') heard()
+    }
+    const answered: [string, string][] = []
+    vi.stubGlobal('navigator', { serviceWorker: container })
+    vi.stubGlobal('fetch', async (u: string) => {
+      const url = new URL(String(u), SCOPE).href
+      const res = await container.controller.w.fetch(url)
+      answered.push([url.slice(SCOPE.length), sha(new Uint8Array(await res.clone().arrayBuffer()))])
+      return res
+    })
+    return {
+      listening,
+      answered: (path: string) => answered.filter(([p]) => p === path).map(([, s]) => s),
+      /** the new worker controls the page (clients.claim) */
+      takeOver(w: Sw) {
+        container.controller = as(w)
+        container.dispatchEvent(new Event('controllerchange'))
+      },
+    }
+  }
+  /** 0.1.4's worker installed over v1, its cache filled; then the deploy of v2, and a page of v2 loaded under it */
+  async function deployed() {
+    vi.resetModules()
+    site.live = v1()
+    const caches = new MemCaches()
+    const old = serviceWorker(caches, net, OLD_SW)
+    await old.install()
+    await old.activate()
+    await old.idle()
+    const kept = [...(caches.c.get('atlas-shell')?.m.keys() ?? [])].map((u) => u.slice(SCOPE.length))
+    expect(kept).toEqual(expect.arrayContaining(['wasm/manifest.json', 'wasm/sbmlsim/engine.wasm', 'wasm/atlas/atlas-core-relaxed.wasm', 'wasm/atlas/atlas-core-simd128.wasm', 'wasm/atlas/atlas-core-scalar.wasm']))
+    site.live = v2()
+    const p = page(old)
+    expect(new TextDecoder().decode(await (await old.navigate(SCOPE)).arrayBuffer())).toBe('index.html of v2')
+    const { atlasCore } = await import('../../src/lib/wasm/atlas-core')
+    const load = await import('../../src/lib/wasm/load')
+    return { caches, p, atlasCore, load }
+  }
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('the page waits for the new worker to take over and hold v2, then gets v2’s manifest, engine and atlas-core', async () => {
+    const { caches, p, atlasCore, load } = await deployed()
+    const core = atlasCore()
+    const engine = load.wasmBytes('sbmlsim/engine.wasm')
+    await Promise.race([p.listening, core.catch(() => {})])
+    // 0.1.4's worker answered from its cache: v1's manifest, which is not the one this page was built with
+    expect(p.answered('wasm/manifest.json')).toEqual([sha(v1().get('wasm/manifest.json')!)])
+    const now = serviceWorker(caches, net)
+    await now.install()
+    await now.activate()
+    p.takeOver(now)
+    expect((await core).core.x.atlas_abi_version()).toBe(5)
+    expect(sha(await engine)).toBe(sha(v2().get('wasm/sbmlsim/engine.wasm')!))
+    expect(p.answered('wasm/manifest.json').at(-1)).toBe(sha(v2().get('wasm/manifest.json')!))
+  })
+
+  it('says in words to reload, and reloads nothing, when the new worker has not taken over after 10 s', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { p, atlasCore, load } = await deployed()
+    const told = vi.fn()
+    load.onSiteUpdated(told)
+    let settled = false
+    const out = atlasCore().then(
+      () => null,
+      (e: Error) => e,
+    )
+    void out.finally(() => (settled = true))
+    await Promise.race([p.listening, out])
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    const e = await out
+    expect(e?.message).toBe(WORDS)
+    expect(e).toBeInstanceOf(load.WasmRefused)
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it.skipIf(!tagged('v0.1.4'))('the fixture is the worker of v0.1.4, byte for byte', () => {
+    expect(readFileSync(join(web, OLD_SW)).equals(execFileSync('git', ['show', 'v0.1.4:atlas/web/public/sw.js'], { cwd: web }))).toBe(true)
   })
 })
 
