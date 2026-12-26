@@ -5,7 +5,7 @@ import './atlas.css'
 import { fontFaceCss } from './vendor/pkv/lib/export/fonts'
 import { site } from './lib/state.svelte'
 import { capabilities, validatedVariants } from './lib/platform/caps'
-import { registerServiceWorker, keepAtlasJson, onVersionGone, precacheShell, precacheVariants } from './lib/platform/sw-register'
+import { registerServiceWorker, keeper, onVersionGone } from './lib/platform/sw-register'
 import { onSiteUpdated } from './lib/wasm/load'
 
 // bundled UI/export font, PKV Sans (OFL; src/vendor/pkv/THIRD_PARTY.md): no network
@@ -31,11 +31,7 @@ if (import.meta.env.PROD)
     // validated, and atlas.json as this page read it unless it already saw it on its way in (it controlled the page
     // from the start). The data files this page reads are kept by the page itself, by sha256 (lib/data/opfs.ts), as
     // they are verified.
-    const keep = () => {
-      void precacheShell()
-      void precacheVariants(validatedVariants())
-      if (!controlledAtStart) void loaded.then(() => site.atlas && keepAtlasJson(site.atlas.snap.atlasBytes))
-    }
+    const keep = keeper(validatedVariants, controlledAtStart ? null : () => loaded.then(() => site.atlas?.snap.atlasBytes ?? null))
     await navigator.serviceWorker.ready
     if (navigator.serviceWorker.controller) keep()
     // and again for each new worker that takes control: it learns this page's version (precache-shell names it)

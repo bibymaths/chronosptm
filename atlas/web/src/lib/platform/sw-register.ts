@@ -91,6 +91,21 @@ export function precacheShell(): Promise<{ held: number; total: number }> {
   return ask({ type: 'precache-shell', version: pageVersion() }, { held: 0, total: 0 })
 }
 
+/** What the page asks of the worker that controls it, on load and again on each controllerchange (main.ts): to check
+ *  shell.json, naming this page's version, and to keep the wasm variants it validated, each time; and atlas.json as
+ *  this page read it (`atlasJson`, null where a worker controlled the page from the start and so saw it on its way
+ *  in) once only: posted again on a later change, it would put an older snapshot's atlas.json back in the worker. */
+export function keeper(variants: () => string[], atlasJson: (() => Promise<Uint8Array | null>) | null): () => void {
+  let atlasKept = false
+  return () => {
+    void precacheShell()
+    void precacheVariants(variants())
+    if (!atlasJson || atlasKept) return
+    atlasKept = true
+    void atlasJson().then((b) => b && keepAtlasJson(b))
+  }
+}
+
 /** Calls `f` when the worker says this page's version of the site is no longer served (it got HTTP 410 for a file
  *  its version's cache lacks: public/sw.js). */
 export function onVersionGone(f: () => void): void {
