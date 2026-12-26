@@ -9,6 +9,8 @@
   import type { RunDistances, RunEntry } from '../data/types'
   import { SEP } from '../data/sources'
   import { DISTANCE_WORDS, distanceLine, fitWords } from '../data/words'
+  import type { Parity } from '../engine/types'
+  import { exploreChoice } from './runnable'
 
   let { atlas, run, siblings, opensAt, linkOf, onchoose }: {
     atlas: Atlas
@@ -47,6 +49,18 @@
           () => !gone && (opens = { ...opens, [r.run_id]: null }),
         )
     return () => (gone = true)
+  })
+  /** whether each model runs in the Explorer or only its stored curves are drawn, and why, by Study's rule (runnable.ts):
+   *  its engine's files listed, and its engine/parity.json read and reproducing; worked out once, when the list opens */
+  let runs = $state.raw<Record<string, { runs: true } | { runs: false; why: string }>>({})
+  $effect(() => {
+    if (!open) return
+    for (const r of siblings) {
+      if (r.run_id in runs) continue
+      const has = (p: string) => atlas.snap.has(p)
+      const parity: Promise<Parity | null | Error> = r.engine && has(`${r.engine}/parity.json`) ? atlas.snap.json<Parity>(`${r.engine}/parity.json`).catch((e) => (e instanceof Error ? e : new Error(String(e)))) : Promise.resolve(null)
+      parity.then((p) => (runs = { ...runs, [r.run_id]: exploreChoice(r, has, p) }))
+    }
   })
   const distanceWords = (runId: string) => (file === undefined ? 'the distance is being read…' : distanceLine(file, runId))
   /** what tells the models apart, from runs.json */
@@ -90,7 +104,7 @@
             <a class="mi" class:cur href={linkOf(r.run_id)} aria-current={cur ? 'page' : undefined} data-testid="model-item" onclick={(e) => choose(e, r.run_id)}>
               <span class="dot" aria-hidden="true">{cur ? '●' : ''}</span>
               <span class="name"><b>{r.run_id}</b>{#if cur}<span class="this">{SEP}this one</span>{/if}</span>
-              {#if !r.engine}<span class="badge">stored curves only</span>{/if}
+              {#if runs[r.run_id] && 'why' in runs[r.run_id]}<span class="badge" title={(runs[r.run_id] as { why: string }).why}>stored curves only</span>{/if}
               <small class="dist" data-testid="model-distance">{distanceWords(r.run_id)}</small>
               <small>{about(r)}</small>
               {#if !cur && opens[r.run_id]}<small data-testid="model-opens">{opens[r.run_id]}</small>{/if}

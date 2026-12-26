@@ -175,6 +175,16 @@ test.describe('the model switcher, a run without a distance', () => {
     await expect(items.nth(1).getByTestId('model-distance')).toHaveText('distance to measured: none (nothing was compared)')
     await expect(items.nth(0).getByTestId('model-distance')).toHaveText(/^distance to measured: \d/)
   })
+  test("a model whose parity failed is 'stored curves only' in the switcher too, by Study's rule, with the reason", async ({ page, go }) => {
+    await patchJson(page, 'runs/run-open-2/engine/parity.json', (p) => Object.assign(p, { reproduces: false, reason: 'invented for this test.' }))
+    await go(MODEL)
+    await page.getByTestId('model-switcher').click()
+    const items = page.getByTestId('model-menu').getByTestId('model-item')
+    const badge = items.nth(1).locator('.badge')
+    await expect(badge).toHaveText('stored curves only')
+    await expect(badge).toHaveAttribute('title', 'the atlas’s compiled model did not reproduce the run’s stored trajectories (engine/parity.json): invented for this test')
+    await expect(items.nth(0).locator('.badge')).toHaveCount(0)
+  })
 })
 
 // the switcher's other three reasons for no distance, each in words
