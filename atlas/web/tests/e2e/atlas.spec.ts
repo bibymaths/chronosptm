@@ -1,6 +1,7 @@
 // The built site over the demo snapshot (invented data): its three pages (Home, a study, a model), the old links that
 // still land, the link crawl, non-public names, a tampered file, offline use, accessibility, a narrow window, the
 // sbmlsim-core engine in the Explorer and exports. The Explorer's own tests are in model.spec.ts.
+import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -215,6 +216,20 @@ test('internal links all resolve (crawl)', async ({ page, go }) => {
   expect(seen.size).toBeGreaterThan(20)
   const runs = (JSON.parse(readFileSync('dist/data/runs/runs.json', 'utf8')) as { runs: { run_id: string }[] }).runs
   for (const r of runs) expect([...landed], r.run_id).toContain(`#/model/${r.run_id}`)
+})
+
+// Every file atlas.json lists is served as listed: HTTP 200, its size and its sha256 (what the Files page's links once
+// checked, for the whole snapshot)
+test('every file atlas.json lists downloads, as listed', async ({ request }) => {
+  const listed = (JSON.parse(readFileSync('dist/data/atlas.json', 'utf8')) as { files: { path: string; bytes: number; sha256: string }[] }).files
+  expect(listed.length).toBeGreaterThan(80)
+  for (const f of listed) {
+    const res = await request.get(`/data/${f.path.split('/').map(encodeURIComponent).join('/')}`)
+    expect(res.status(), f.path).toBe(200)
+    const body = await res.body()
+    expect(body.byteLength, f.path).toBe(f.bytes)
+    expect(createHash('sha256').update(body).digest('hex'), f.path).toBe(f.sha256)
+  }
 })
 
 test('every file link of a study downloads', async ({ page, go, request }) => {
