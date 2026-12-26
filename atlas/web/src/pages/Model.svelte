@@ -36,7 +36,7 @@
   import Splitter from '../lib/explore/Splitter.svelte'
   import { engineStatus, firstPositive, measuredTimesOf } from '../lib/explore/transport'
   import Transport from '../lib/explore/Transport.svelte'
-  import { readState, shareState, withDelta, writeState, type ExploreState, type MatchSource } from '../lib/explore/url'
+  import { leaveChange, readState, shareState, withDelta, writeState, type ExploreState, type MatchSource } from '../lib/explore/url'
   import { atlasProvenanceLines } from '../vendor/pkv/lib/export/settings'
   import { app } from '../vendor/pkv/lib/ui/state.svelte'
 
@@ -425,13 +425,13 @@
   const keepEntity = $derived(chosen.notice || entityText === null ? (chosen.entity?.key ?? null) : entityText)
   /** another model's link: this view, at this entity, without your change (it is made on this model's knobs) */
   function linkOf(runId: string): string {
-    const q = writeState({ ...s, entity: keepEntity, x: null, dd: false })
+    const q = writeState(leaveChange({ ...s, entity: keepEntity }))
     return `#/model/${encodeURIComponent(runId)}${q ? `?${q}` : ''}`
   }
   /** a similar curve's model (Similar: top k): its Explorer at its entity; this model's keeps your change, another's
    *  starts from as fitted (a change is made on one model's knobs) */
   function linkTo(runId: string, entity: string): string {
-    const q = writeState(runId === id ? { ...s, entity } : { ...s, entity, x: null, dd: false })
+    const q = writeState(runId === id ? { ...s, entity } : leaveChange({ ...s, entity }))
     return `#/model/${encodeURIComponent(runId)}${q ? `?${q}` : ''}`
   }
   // ---------------------------------------------------------------- Similar: top k (the curves' SimilarTopK.svelte)

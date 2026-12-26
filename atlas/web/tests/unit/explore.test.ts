@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import type { Entity, Measurement, Trajectory } from '../../src/lib/data/types'
 import type { Knobs, ModelHandle, Parity, SimResult } from '../../src/lib/engine/types'
 import { buildGraph } from '../../src/lib/explore/graph'
-import { DEFAULT_STATE, readState, shareState, withDelta, writeState, type ExploreState } from '../../src/lib/explore/url'
+import { DEFAULT_STATE, leaveChange, readState, shareState, withDelta, writeState, type ExploreState } from '../../src/lib/explore/url'
 import { clampSizes, DEFAULT_SIZES, loadSizes, PANEL, saveSizes, shownPanels } from '../../src/lib/explore/panels'
 import { cardCurves, cardNodes, csvSources, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, nearestMeasured, nodeMeasured, resolveEntity, sampleWords, scaledCurves, solverAtol, storedResult, type CardContext, type CardCurves } from '../../src/lib/explore/cards'
 import { deltaDomain } from '../../src/lib/explore/dosefan'
@@ -57,6 +57,14 @@ describe('the page state in the URL', () => {
     expect(shareState(s, 0, 240)).toEqual({ ...s, t: 0 })
     // no time known (the model not read yet): the link's own
     expect(shareState(s, null, null)).toEqual(s)
+  })
+
+  it('another model’s link leaves your change behind, and Changed with it (its cards would be of no change)', () => {
+    const s: ExploreState = { ...DEFAULT_STATE, x: 'inhibit:K1:1', dd: true, view: 'changed', cp: true, entity: 'P1' }
+    expect(leaveChange(s)).toEqual({ ...s, x: null, dd: false, view: 'chosen' })
+    // All stays: it is of every node, not of your change
+    expect(leaveChange({ ...s, view: 'all' })).toEqual({ ...s, x: null, dd: false, view: 'all' })
+    expect(writeState(leaveChange(s))).toBe('entity=P1&cp=1')
   })
 
   it('scale=log2 round-trips and fold change is left out of the link', () => {

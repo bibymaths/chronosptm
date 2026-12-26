@@ -114,6 +114,12 @@ test.describe('the model switcher', () => {
     await answered(page)
     await expect(page.getByTestId('switched')).toHaveCount(0)
     await expect(page.getByTestId('knobs').getByRole('tab', { name: /Changes/ })).toHaveText('Changes1')
+    // from Changed: the other model opens at Chosen (with your change left behind, Changed would have no card)
+    await page.getByRole('button', { name: 'Changed', exact: true }).click()
+    await expect.poll(() => hash(page)).toContain('view=changed')
+    await page.getByTestId('model-switcher').click()
+    await expect(page.getByTestId('model-menu').getByRole('link', { name: /run-open-2/ })).toHaveAttribute('href', '#/model/run-open-2?entity=P10002&net=open')
+    await page.keyboard.press('Escape')
     // with no change, a switch says nothing
     await go(MODEL)
     await page.getByTestId('model-switcher').click()

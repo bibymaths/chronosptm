@@ -137,6 +137,12 @@ export function withDelta(s: ExploreState, dosed: boolean): ExploreState {
   return dosed || !s.dd ? s : { ...s, dd: false }
 }
 
+/** The view in another model's link: without your change (it is made on one model's knobs) and so without the Δ
+ *  view, and Chosen in place of Changed (the cards of the nodes a change moves: with none, there would be none). */
+export function leaveChange(s: ExploreState): ExploreState {
+  return { ...s, x: null, dd: false, view: s.view === 'changed' ? 'chosen' : s.view }
+}
+
 /** The view a shared link holds: the link's, at the time shown (while playing the link's t is the last one let go,
  *  behind the playhead); the end of the run (the page's default) is left out. `t`, `end`: null before the run's times
  *  are known (the link's own t then stands). */
