@@ -12,6 +12,7 @@
   import { site } from '../state.svelte'
   import Drawer from './Drawer.svelte'
   import { httpsUrl } from './links'
+  import { badRead } from './readStyle'
 
   let { atlas, open = $bindable(false), sub = null, studies = [], runs = [], networks = true, curveSources = [], similar = [], children }: {
     atlas: Atlas
@@ -114,7 +115,7 @@
           <li data-testid="read-row">
             <span class="path">{r.path}</span>
             <span class="sha">{atlas.snap.entry(r.path)?.sha256 ?? 'not listed in atlas.json'}</span>
-            <span class="read" class:bad={r.kind === 'refused' || r.kind === 'failed'} data-testid="file-read">{r.words}</span>
+            <span class="read" class:bad={badRead(r.kind)} data-testid="file-read">{r.words}</span>
           </li>
         {/each}
       </ul>
