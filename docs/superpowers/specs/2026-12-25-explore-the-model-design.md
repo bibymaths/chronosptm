@@ -337,13 +337,13 @@ and nothing that phoskintime-vis, kinopt-vis or tfopt-vis already show.
   (equal to as fitted when nothing is changed), on the simulated grid.
 - **Per pair, at each time:**
   - both sides above the run's solver atol: the exact term;
-  - exactly one side at or below atol (counted as zero): the lower bound 2 (J⁺ − J⁻)² / (J⁺ + J⁻), which follows from
-    ln x ≥ 2(x − 1)/(x + 1); the term is marked "≥";
+  - exactly one side at or below atol: the lower bound 2 (J⁺ − J⁻)² / (J⁺ + J⁻), which follows from
+    ln x ≥ 2(x − 1)/(x + 1), with each side at its own value (a negative value counts as zero) — counting the small
+    side as zero could exceed the exact term; the term is marked "≥";
   - both sides at or below atol: 0.
 - **Total:** the sum of the terms; shown as "σ ≥ … k_B/min" when any term is a bound, "σ = … k_B/min" otherwise.
   A missing term is never counted as zero: every term is ≥ 0, so the sum of the terms present is a lower bound, shown
-  "σ ≥ … (n terms missing)"; when every term of a time is missing, σ at that time is missing (null), never 0. On the
-  side at or below atol, a negative flux counts as zero in the bound.
+  "σ ≥ … (n terms missing)"; when every term of a time is missing, σ at that time is missing (null), never 0.
 - **Unit:** k_B times the reactions' rate unit (`fluxes.json`): `k_B/min` when every paired reaction's rate is in
   1/min (the reference models: dimensionless amounts, time in min). When the rate units disagree or are not stated, the
   unit is not given and the readout says "in the model's units".
