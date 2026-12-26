@@ -29,6 +29,17 @@ export class IntegrityError extends Error {
   }
 }
 
+/** A refusal in a tab left open across a snapshot deploy: atlas.json, read again, is no longer the one this page read,
+ *  so the file's sha256 differs because the snapshot was replaced, not because the file was changed on its way. */
+export class SnapshotUpdatedError extends IntegrityError {
+  static readonly WORDS = 'This snapshot was updated. Reload the page to see the new one.'
+  constructor(path: string, expected: string, got: string) {
+    super(path, expected, got)
+    this.message = SnapshotUpdatedError.WORDS
+    this.name = 'SnapshotUpdatedError'
+  }
+}
+
 export class NotListedError extends Error {
   constructor(readonly path: string) {
     super(`${path} is not listed in atlas.json, so it cannot be checked and is not used`)
@@ -40,8 +51,9 @@ export interface FileEvent {
   path: string
   /** network: fetched and verified (hashed once); opfs, cache: read from the store (OPFS, or Cache Storage where OPFS
    *  cannot be written) by its sha256, verified when it was stored; refused: sha256 differs; stale: a stored copy was
-   *  not the size atlas.json lists and was dropped (the file is then fetched again) */
-  kind: 'network' | 'opfs' | 'cache' | 'refused' | 'failed' | 'stale'
+   *  not the size atlas.json lists and was dropped (the file is then fetched again); updated: sha256 differs because
+   *  the snapshot was replaced since this page read atlas.json (SnapshotUpdatedError) */
+  kind: 'network' | 'opfs' | 'cache' | 'refused' | 'failed' | 'stale' | 'updated'
   bytes: number
   message?: string
   ms: number
@@ -60,6 +72,8 @@ export interface SnapshotOptions {
 export class Snapshot {
   private memory = new Map<string, Promise<Uint8Array>>()
   private byPath: Map<string, FileEntry>
+  /** whether atlas.json was replaced on the server (in flight, or known to be) */
+  private replacedCheck: Promise<boolean> | null = null
   readonly stats = { networkBytes: 0, opfsBytes: 0, cacheBytes: 0, files: 0, refused: 0 }
 
   private constructor(
@@ -154,6 +168,11 @@ export class Snapshot {
     const got = await sha256Hex(bytes)
     if (got !== e.sha256) {
       this.stats.refused++
+      if (await this.replaced()) {
+        const err = new SnapshotUpdatedError(path, e.sha256, got)
+        this.onEvent({ path, kind: 'updated', bytes: bytes.byteLength, ms: performance.now() - t0, message: err.message })
+        throw err
+      }
       const err = new IntegrityError(path, e.sha256, got)
       this.onEvent({ path, kind: 'refused', bytes: bytes.byteLength, ms: performance.now() - t0, message: err.message })
       throw err
@@ -163,6 +182,30 @@ export class Snapshot {
     this.onEvent({ path, kind: 'network', bytes: bytes.byteLength, ms: performance.now() - t0 })
     if (cache) void cache.put(e.sha256, bytes, res.headers.get('Content-Type') ?? 'application/octet-stream')
     return bytes
+  }
+
+  /** On a refusal: whether the snapshot was replaced since this page read atlas.json (a tab left open across a
+   *  deploy). atlas.json is read again once and its bytes compared with the ones this page read; they are never used.
+   *  A replacement, once seen, is kept; an atlas.json that did not change (or cannot be read) is read again at the
+   *  next refusal. */
+  private replaced(): Promise<boolean> {
+    if (!this.replacedCheck) {
+      const check = (async () => {
+        try {
+          const res = await this.fetcher(this.base + 'atlas.json')
+          if (!res.ok) return false
+          const now = new Uint8Array(await res.arrayBuffer())
+          return now.length !== this.atlasBytes.length || now.some((b, i) => b !== this.atlasBytes[i])
+        } catch {
+          return false
+        }
+      })()
+      this.replacedCheck = check
+      void check.then((r) => {
+        if (!r && this.replacedCheck === check) this.replacedCheck = null
+      })
+    }
+    return this.replacedCheck
   }
 
   /** Reads every file of `paths` not read or stored yet (each checked once and stored): the whole snapshot offline.

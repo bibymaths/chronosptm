@@ -20,6 +20,8 @@ const words = (e: FileEvent): string => {
       return `could not be read${e.message ? `: ${e.message}` : ''}`
     case 'stale':
       return 'a stored copy of the wrong size was dropped; downloaded again'
+    case 'updated':
+      return 'not used: this snapshot was updated since this page read it'
   }
 }
 

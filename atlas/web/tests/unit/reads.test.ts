@@ -23,6 +23,7 @@ describe('how a file was read, in words', () => {
     expect(readWords(events, 'b')).toBe('refused: its sha256 is not the one atlas.json lists')
     expect(readWords(events, 'c')).toBe('could not be read: HTTP 404')
     expect(readWords([ev('a', 'stale')], 'a')).toBe('a stored copy of the wrong size was dropped; downloaded again')
+    expect(readWords([ev('a', 'updated')], 'a')).toBe('not used: this snapshot was updated since this page read it')
     expect(readWords(events, 'd')).toBe('not read in this visit')
   })
 
