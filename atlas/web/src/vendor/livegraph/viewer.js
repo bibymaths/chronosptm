@@ -170,7 +170,7 @@ function mount(el, graph, opts = {}) {
     (d.groups || []).forEach(makeGroup); (d.nodes || []).forEach(makeNode); (d.links || []).forEach(makeLink);
     for (const [id, s] of Object.entries(d.series || {})) { const n = byId.get(id); if (n) { n.series = s.slice(); s.forEach((v) => seen(n, v)); } }
     for (const [id, s] of Object.entries(d.linkSeries || {})) { const l = linkById.get(id); if (l) { l.series = s.slice(); s.forEach((v) => { if (isNum(v)) l.max = Math.max(l.max, Math.abs(v)); }); } }
-    for (const [id, s] of Object.entries(d.data || {})) { const n = byId.get(id); if (n) { n.data = s; s.y.forEach((v) => seen(n, v)); } }
+    for (const [id, s] of Object.entries(d.data || {})) { const n = byId.get(id); if (n) { n.data = s; s.y.forEach((v) => seen(n, v)); } } zenLoad(d);   // atlas patch: Zen's layers
     setParticles(d.particles);
     EV = (d.events || []).slice().sort((a, b) => a.t - b.t);
     core = {id: null, label: meta.core || meta.title || "", kind: "core", role: "core", g: G[0], r: 8, life: 0, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, S: [0, 0, 0, 1], ph: 1, amp: 4, w: 0.0004};
@@ -288,6 +288,75 @@ function mount(el, graph, opts = {}) {
   }
   const mean = (a, k) => a.reduce((s, n) => s + n[k], 0) / a.length;
 
+  /* chronosptm atlas patch (CHANGES.md): Zen mode's three layers. With meta.value.norm "fitted", a node's `series` is
+     your change and the document's `fitted` gives it a second series, as fitted; with its measured `data`, all three
+     are divided by the node's as-fitted peak (its largest value as fitted), the fill capped at meta.value.cap. A
+     missing value is no value: never 0, never a neighbour's (between two samples, a straight line only where both
+     have one). The document's words(id, layer, i) gives the words a card shows in place of a number. */
+  let words = null;
+  const zen = () => (meta.value && meta.value.norm) === "fitted";
+  const zcap = () => (meta.value && isNum(meta.value.cap) ? meta.value.cap : 1.5);
+  function zenLoad(d) {
+    words = typeof d.words === "function" ? d.words : null;
+    for (const n of N) { n.fit = null; n.peak = 0; }
+    for (const [id, s] of Object.entries(d.fitted || {})) { const n = byId.get(id); if (n) { n.fit = s.slice(); n.peak = s.reduce((m, v) => (isNum(v) && v > m ? v : m), 0); } }
+  }
+  function strict(s) { const a = s[idx]; if (!frac) return isNum(a) ? a : null; const b = s[idx + 1]; return isNum(a) && isNum(b) ? a + (b - a) * frac : null; }
+  const zlevel = (n, v) => (isNum(v) && n.peak > 0 ? clamp(v / n.peak, 0, zcap()) : null);
+  /** the layers at the playhead, not eased: what the node is drawn at once it has caught up */
+  function zenLevels() {
+    locate(tplay);
+    return Object.fromEntries(N.map((n) => [n.id, {ring: n.fit ? zlevel(n, strict(n.fit)) : null, fill: n.series ? zlevel(n, strict(n.series)) : null, dashed: n.data ? zlevel(n, dataAt(n, tplay)) : null}]));
+  }
+  /** a node's card: each layer's value at the playhead, in words where words() has them, "no value" where it has none */
+  function zenRows(n) {
+    locate(tplay);
+    const i = frac >= 0.5 ? idx + 1 : idx, w = (layer) => (words ? words(n.id, layer, i) : null);
+    const fv = n.fit ? strict(n.fit) : null, cv = n.series ? strict(n.series) : null, obs = n.data ? dataAt(n, tplay) : null, d = n.data;
+    return [
+      {layer: "ring", label: "ring · as fitted", value: w("fitted") ?? fmt(fv), level: zlevel(n, fv), note: ""},
+      {layer: "fill", label: "fill · your change", value: w("series") ?? fmt(cv), level: zlevel(n, cv), note: (meta.value && meta.value.same) || ""},
+      {layer: "dashed", label: "dashed · measured", value: !d ? "no value (not measured)" : obs === null ? "no value (outside the measured times)" : fmt(obs), level: zlevel(n, obs),
+        note: obs !== null ? `${d.label || "measured"}: a straight line between samples` : ""},
+    ];
+  }
+  /** a node with no value in any layer: Zen draws it as a faint dotted outline, and no glow */
+  const zenNone = (n) => !n.mover && !n.has && !(isNum(n.fv) && n.peak > 0) && !n.data;
+  const zenR = (n, lv, sc) => (n.r * (0.62 + 0.85 * lv) * 0.8 + 1.6) * Math.min(2.4, sc) * uiK();   // screenR's scale, for any level
+  function zenNode(n, x, y, sc, f, col) {
+    const shp = n.shape || n.g.shp, ring = isNum(n.fv) && n.peak > 0 ? n.fnv : null, fill = n.has && n.peak > 0 ? n.nv : null, obs = n.data ? zlevel(n, dataAt(n, tplay)) : null;
+    // the node's ground, your change over it, then as fitted and measured as outlines
+    if (ring !== null || fill !== null) { ctx.globalAlpha = f; ctx.fillStyle = C.fill; shapePath(ctx, shp, x, y, zenR(n, Math.max(ring ?? 0, fill ?? 0), sc)); ctx.fill(); }
+    if (fill !== null) { ctx.globalAlpha = f * 0.9; ctx.fillStyle = col; shapePath(ctx, shp, x, y, zenR(n, fill, sc)); ctx.fill(); }
+    if (ring !== null) { ctx.globalAlpha = f; ctx.strokeStyle = C.t1; ctx.lineWidth = 1.1; shapePath(ctx, shp, x, y, zenR(n, ring, sc)); ctx.stroke(); }
+    if (obs !== null) { ctx.globalAlpha = f * 0.95; ctx.strokeStyle = C.t1; ctx.lineWidth = 1.4; ctx.setLineDash([3, 2.5]); shapePath(ctx, shp, x, y, zenR(n, obs, sc)); ctx.stroke(); ctx.setLineDash([]); }
+    // no value at all: a faint dotted outline, never a value of 0
+    if (ring === null && fill === null && obs === null) { ctx.globalAlpha = f * 0.55; ctx.strokeStyle = n.g.col; ctx.lineWidth = 1; ctx.setLineDash([1.5, 2.5]); shapePath(ctx, shp, x, y, zenR(n, 0, sc)); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  function zenCard(n, val) {
+    const rows = zenRows(n), lvl = (v) => (v === null ? "none" : String(v));
+    const html = `<div class="mut">${esc((meta.value && meta.value.label) || "value")} · t = ${esc(tfmt(tplay))}</div>` +
+      rows.map((r) => `<div class="zrow" data-layer="${r.layer}" data-level="${lvl(r.level)}"><span class="mut">${esc(r.label)}</span> <b>${esc(r.value)}</b>${r.note ? ` <span class="mut">${esc(r.note)}</span>` : ""}</div>`).join("") +
+      (meta.value && meta.value.source ? `<div class="mut">${esc(meta.value.source)}</div>` : "");
+    if (val.innerHTML !== html) val.innerHTML = html;
+    const c = card.querySelector("canvas"); if (!c) return;
+    const w = c.clientWidth, h = c.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!w) return;
+    if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+    const x = c.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+    const D = n.data, ts = [...(T.length ? [T[0], T[T.length - 1]] : []), ...(D ? [D.t[0], D.t[D.t.length - 1]] : [])], t0 = Math.min(...ts), t1 = Math.max(...ts);
+    let lo = Infinity, hi = -Infinity; const see = (v) => { if (isNum(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } };
+    (n.fit || []).forEach(see); (n.series || []).forEach(see); if (D) D.y.forEach((v, i) => { const s = (D.sd && D.sd[i]) || 0; see(Math.max(0, v - s)); see(v + s); }); if (lo === Infinity) return;
+    if (lo > 0) lo = 0; if (hi === lo) hi = lo + 1;
+    x.font = "11px Inter, system-ui, sans-serif"; const l = 8 + Math.max(x.measureText(fmt(hi)).width, x.measureText(fmt(lo)).width), b = h - 18, X = (t) => l + (t - t0) / (t1 - t0 || 1) * (w - l - 6), Y = (v) => b - (v - lo) / (hi - lo) * (b - 8);
+    x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(l, 8); x.lineTo(l, b); x.lineTo(w - 4, b); x.stroke();
+    x.fillStyle = C.t2; x.textAlign = "right"; x.textBaseline = "middle"; x.fillText(fmt(hi), l - 4, 10); x.fillText(fmt(lo), l - 4, b - 2); x.textBaseline = "alphabetic"; x.textAlign = "left"; x.fillText(tfmt(t0), l, h - 4); x.textAlign = "right"; x.fillText(tfmt(t1), w - 4, h - 4);
+    // as fitted solid, your change dashed (as the Explorer's cards draw them), a line only between two values
+    const curve = (s, col, dash, lw) => { if (!s) return; x.strokeStyle = col; x.lineWidth = lw; x.setLineDash(dash); x.beginPath(); let pen = false; const st = Math.max(1, Math.floor(T.length / 600)); for (let i = 0; i < T.length; i += st) { const v = s[i]; if (!isNum(v)) { pen = false; continue; } pen ? x.lineTo(X(T[i]), Y(v)) : x.moveTo(X(T[i]), Y(v)); pen = true; } x.stroke(); x.setLineDash([]); };
+    curve(n.fit, C.t1, [], 1.4); curve(n.series, n.g.col, [4, 3], 1.8);
+    if (D) D.t.forEach((t, i) => { const s = D.sd && D.sd[i], px = X(t), py = Y(D.y[i]); x.strokeStyle = x.fillStyle = C.t1; x.lineWidth = 1; if (s) { x.beginPath(); x.moveTo(px, Math.min(b, Y(D.y[i] - s))); x.lineTo(px, Y(D.y[i] + s)); x.stroke(); } x.beginPath(); x.arc(px, py, 2.6, 0, TAU); x.fill(); });
+    if (T.length) { x.strokeStyle = C.t2; x.lineWidth = 1; x.beginPath(); x.moveTo(X(tplay), 6); x.lineTo(X(tplay), b); x.stroke(); }
+  }
+
   /* ---------------- values over time ---------------- */
   let idx = 0, frac = 0;
   function locate(t) {
@@ -304,6 +373,7 @@ function mount(el, graph, opts = {}) {
   const scaleMode = () => (meta.value && meta.value.scale) || "level";
   function norm(n, v) {
     if (!isNum(v)) return 0;
+    if (zen()) return zlevel(n, v) ?? 0;   // atlas patch: on the node's as-fitted peak, capped
     const how = (meta.value && meta.value.norm) || "node";
     if (how === "range") return n.max > 0 && n.min < Infinity ? clamp((v - n.min) / ((nmax(n) - n.min) || 1), 0, 1) : 0;
     const m = how === "global" ? globalMax : how === "group" ? n.g.max : n.max;
@@ -319,11 +389,12 @@ function mount(el, graph, opts = {}) {
   function sample(dt) {
     locate(tplay);
     let moved = 0, cnt = 0;
-    const ease = 1 - Math.exp(-dt / (live && follow ? 160 : 40));
+    const ease = 1 - Math.exp(-dt / (live && follow ? 160 : 40)), z = zen();
     for (const n of N) {
-      n.v = n.series ? at(n.series) : n.val; n.has = isNum(n.v);
+      n.v = n.series ? (z ? strict(n.series) : at(n.series)) : n.val; n.has = isNum(n.v);
       const want = norm(n, n.v), d = want - n.nv;
       n.nv += reduce || !dt ? d : d * ease;
+      if (z) { n.fv = n.fit ? strict(n.fit) : null; const fw = zlevel(n, n.fv) ?? 0; n.fnv = n.fnv === undefined || reduce || !dt ? fw : n.fnv + (fw - n.fnv) * ease; }   // atlas patch
       if (n.series) { moved += Math.abs(d * (dt ? ease : 0)); cnt++; }
     }
     for (const l of L) l.act = l.series ? (l.max ? Math.abs(at(l.series) || 0) / l.max : 0) : l.a.has ? Math.abs(l.a.nv) : 0.5;
@@ -424,13 +495,14 @@ function mount(el, graph, opts = {}) {
   const HOME = {yaw: -0.45, pitch: -0.3, zoom: 1, px: 0, py: 0};
   const cam = {...HOME, vyaw: 0, vpitch: 0, spin: !reduce};
   let W = 0, H = 0, DPR = 1, k0 = 1, userAt = -1e9, OX = 0, OY = 0, aside = 0, lift = 0;   // aside, lift: room made for an open card
+  const NARROW = isNum(opts.narrowBelow) ? opts.narrowBelow : 700;   // atlas patch: opts.narrowBelow
   function resize() {
     const r = root.getBoundingClientRect(); if (!r.width || !r.height) return;
-    root.classList.toggle("narrow", r.width < 700);
+    root.classList.toggle("narrow", r.width < NARROW);
     DPR = Math.min(3, devicePixelRatio || 1);
     if (r.width * r.height * DPR * DPR > 6e6) DPR = Math.sqrt(6e6 / (r.width * r.height));
     W = r.width; H = r.height; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-    const narrow = W < 700, lg = $(".lg-left"), iL = !narrow && lg.offsetParent ? lg.offsetWidth + 20 : 0, iT = narrow ? 56 : 30, iB = T.length ? 80 : 20;
+    const narrow = W < NARROW, lg = $(".lg-left"), iL = !narrow && lg.offsetParent ? lg.offsetWidth + 20 : 0, iT = narrow ? 56 : 30, iB = T.length ? 80 : 20;
     k0 = Math.min(Math.max(160, W - iL - 24), Math.max(160, H - iT - iB - 16)) / (RFIT * (narrow ? 2.1 : 1.62));
     OX = iL / 2; OY = (iT - iB) / 2;
   }
@@ -495,7 +567,7 @@ function mount(el, graph, opts = {}) {
     const pulse = flowOn ? (reduce ? 0.35 : lub(beat.phase)) * still : 0;
 
     aside += ((picked && W >= 1000 ? 130 : 0) - aside) * (1 - Math.exp(-dt / 300));
-    lift += ((picked && W < 700 ? H * 0.18 : 0) - lift) * (1 - Math.exp(-dt / 300));
+    lift += ((picked && W < NARROW ? H * 0.18 : 0) - lift) * (1 - Math.exp(-dt / 300));
     // positions: glide to the layout, then drift
     const glide = 1 - Math.exp(-dt / 420), heads = G.map((g) => g.head), all = [core, ...heads, ...N];
     let gone = false;
@@ -612,10 +684,10 @@ function mount(el, graph, opts = {}) {
     // nodes, far to near, with halos
     all.sort((a, b) => b.S[2] - a.S[2]);
     for (const n of all) {
-      const [x, y, z, s] = n.S, sc = s / K, title = n.role === "head" || n.role === "core", dm = title ? focus !== null && n.g !== focusG : dim(n), f = depthA(z) * (dm ? 0.15 : 1) * n.life, big = title || n.role === "hub", hot = n === hover || n === picked, col = colOf(n), lvl = n.has ? Math.abs(n.nv) : 1;
+      const [x, y, z, s] = n.S, sc = s / K, title = n.role === "head" || n.role === "core", dm = title ? focus !== null && n.g !== focusG : dim(n), f = depthA(z) * (dm ? 0.15 : 1) * n.life, big = title || n.role === "hub", hot = n === hover || n === picked, col = colOf(n), lvl = n.has ? Math.abs(n.nv) : zen() ? 0 : 1;
       if (n.role === "core" && meta.core === false) continue;
       const fl = n.flash ? Math.max(0, 1 - (now - n.flash) / 1600) : 0;
-      if (big || n.r >= 2.4 || hot) {
+      if ((big || n.r >= 2.4 || hot) && !(zen() && !title && !hot && zenNone(n))) {   // atlas patch: no value, no glow
         const br = (big || n.has) && !reduce ? 1 + 0.12 * Math.sin(now / 900 + n.ph) * (1 - still) + 0.12 * pulse : 1;
         const g = (radius(n, n.nv) * 5 + (big ? 14 : 4)) * sc * uiK() * br * (hot ? 1.5 : 1) * (1 + fl);
         ctx.globalCompositeOperation = add; ctx.globalAlpha = Math.min(1, f * C.glow * (n.mover ? 0.45 : title ? 0.5 : 0.15 + 0.85 * lvl) * (1 + fl));
@@ -627,6 +699,7 @@ function mount(el, graph, opts = {}) {
         }
       }
       ctx.globalCompositeOperation = "source-over";
+      if (zen() && !n.mover) { zenNode(n, x, y, sc, f, col); continue; }   // atlas patch
       const r = screenR(n, n.nv, sc); shapePath(ctx, n.shape || n.g.shp, x, y, r);
       if (n.mover) { ctx.globalAlpha = f * (n.has ? 0.35 + 0.65 * lvl : 1); ctx.fillStyle = col; ctx.fill(); }
       else {
@@ -649,13 +722,13 @@ function mount(el, graph, opts = {}) {
     for (const n of N) { if (dim(n)) continue; const e = edge.get(n.g) || [1e9, -1e9]; e[0] = Math.min(e[0], n.S[1]); e[1] = Math.max(e[1], n.S[1]); edge.set(n.g, e); }
     let list = labelMode === "off" ? (sel ? [sel] : []) : labelMode === "all" || focus ? N.filter((n) => n.tag && !dim(n) && (labelMode === "all" || !n.mover || n === sel)) : [];
     list = list.filter((n) => n !== sel).sort((a, b) => (b.role === "hub") - (a.role === "hub") || a.S[2] - b.S[2]);
-    const want = [...(sel ? [sel] : []), ...heads, ...list], max = W < 700 ? 22 : 90;
+    const want = [...(sel ? [sel] : []), ...heads, ...list], max = W < NARROW ? 22 : 90;
     for (const n of want) {
       if (placed.length >= max) break;
       const head = n.role === "head", isSel = n === sel, [sx, sy2, z] = n.S;
       if (head && focus && focusG !== n.g && ![...focus].some((m) => m.g === n.g)) continue;
       if (sx < -40 || sy2 < -20 || sx > W + 40 || sy2 > H + 20) continue;
-      const label = String(n.label).slice(0, W < 700 ? 24 : 34), h = fs + 7;
+      const label = String(n.label).slice(0, W < NARROW ? 24 : 34), h = fs + 7;
       ctx.font = head ? `600 ${fs + 1}px ${font}` : `500 ${fs}px ${font}`;
       const w = ctx.measureText(label).width + 12, e = edge.get(n.g), up = head && e ? e[0] - sy2 - 18 : -26, dn = head && e ? e[1] - sy2 + 18 : 26;
       const spots = head ? [[-w / 2, up], [-w / 2, dn], [-w / 2, -26], [14, up], [-w - 14, up], [-w / 2, up - 22], [-w / 2, dn + 22]] : [[10, -13], [10, 13], [-w - 10, -13], [-w - 10, 13]];
@@ -688,8 +761,9 @@ function mount(el, graph, opts = {}) {
     }
     const rows = [], icon = (shp) => { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = 78; c.height = 36; x.strokeStyle = C.t1; x.lineWidth = 3.5; shapePath(x, shp, 39, 18, 11); x.stroke(); return `<img alt="" width="26" height="12" src="${c.toDataURL()}">`; }, line = (d, end) => `<svg viewBox="0 0 26 12"><path d="M1 6H${end === "bar" ? 23 : 18}" stroke="currentColor" stroke-width="1.6" ${d ? 'stroke-dasharray="3 3"' : ""}/>${end === "bar" ? '<path d="M24 1v10" stroke="currentColor" stroke-width="2"/>' : '<path d="M17 1.500l8 4.500-8 4.500z" fill="currentColor"/>'}</svg>`;
     for (const [k, d] of Object.entries(kinds)) if (d.shape && SHAPES.includes(d.shape) && N.some((n) => n.kind === k)) rows.push([icon(d.shape), d.label || k]);
-    if (N.some((n) => n.series || n.val !== null)) rows.push([`<svg viewBox="0 0 26 12"><circle cx="5" cy="6" r="2.500" fill="none" stroke="currentColor"/><circle cx="18" cy="6" r="5.200" fill="currentColor"/></svg>`, scaleMode() === "diverging" ? "Size: change. Warm: up, blue: down" : (meta.value && meta.value.norm) === "global" || (meta.value && meta.value.norm) === "group" ? "Size and fill: value" : "Size and fill: value, relative to the node's own peak"]);
-    if (N.some((n) => n.data)) rows.push([`<svg viewBox="0 0 26 12"><circle cx="13" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.400" stroke-dasharray="3 2.200"/></svg>`, "Dashed outline: measured data"]);
+    if (meta.legend) rows.push([`<svg viewBox="0 0 26 12"><circle cx="13" cy="6" r="2.600" fill="currentColor"/><circle cx="13" cy="6" r="4" fill="none" stroke="currentColor"/><circle cx="13" cy="6" r="5.400" fill="none" stroke="currentColor" stroke-width=".900" stroke-dasharray="2 1.500"/></svg>`, meta.legend]);   // atlas patch
+    if (!meta.legend && N.some((n) => n.series || n.val !== null)) rows.push([`<svg viewBox="0 0 26 12"><circle cx="5" cy="6" r="2.500" fill="none" stroke="currentColor"/><circle cx="18" cy="6" r="5.200" fill="currentColor"/></svg>`, scaleMode() === "diverging" ? "Size: change. Warm: up, blue: down" : (meta.value && meta.value.norm) === "global" || (meta.value && meta.value.norm) === "group" ? "Size and fill: value" : "Size and fill: value, relative to the node's own peak"]);
+    if (!meta.legend && N.some((n) => n.data)) rows.push([`<svg viewBox="0 0 26 12"><circle cx="13" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.400" stroke-dasharray="3 2.200"/></svg>`, "Dashed outline: measured data"]);
     if (L.some((l) => l.sign > 0)) rows.push([line(false), (meta.links && meta.links.positive) || "Increases"]);
     if (L.some((l) => l.sign < 0)) rows.push([line(true, "bar"), (meta.links && meta.links.negative) || "Decreases"]);
     if (N.some((n) => n.swarm.length)) rows.push([`<svg viewBox="0 0 26 12"><g fill="currentColor"><rect x="3" y="3" width="2" height="2"/><rect x="10" y="7" width="2" height="2"/><rect x="16" y="2" width="2" height="2"/><rect x="21" y="8" width="2" height="2"/></g></svg>`, meta.particleLabel || "Particles"]);
@@ -705,13 +779,14 @@ function mount(el, graph, opts = {}) {
     const into = L.filter((l) => l.b === n && l.directed), out = L.filter((l) => l.a === n && l.directed), both = L.filter((l) => !l.directed && (l.a === n || l.b === n));
     const nb = (h, ls) => ls.length ? `<div class="nbh">${h}</div><div class="nb">${ls.slice(0, 24).map((l) => { const m = l.a === n ? l.b : l.a; return `<button type="button" data-id="${esc(m.id)}">${l.sign < 0 ? "⊣ " : l.sign > 0 ? "→ " : ""}${esc(m.label)}</button>`; }).join("")}${ls.length > 24 ? `<span class="mut">and ${ls.length - 24} more</span>` : ""}</div>` : "";
     card.innerHTML = `<h3>${esc(n.label)}</h3><div class="mut">${esc(what(n))}</div>` + (n.info ? `<p>${esc(n.info)}</p>` : "") +
-      (n.attrs ? `<p class="mut">${Object.entries(n.attrs).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join("<br>")}</p>` : "") + `<div class="val"></div>` + (n.series || n.data ? "<canvas></canvas>" : "") +
+      (n.attrs ? `<p class="mut">${Object.entries(n.attrs).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join("<br>")}</p>` : "") + `<div class="val"></div>` + (n.series || n.data ? "<canvas></canvas>" + (zen() ? '<div class="mut zkey">solid: as fitted · dashed: your change · dots: measured (± SD)</div>' : "") : "") +
       nb("Acted on by", into) + nb("Acts on", out) + nb("Linked to", both) + '<button type="button" class="x" aria-label="Close">×</button>';
     card.hidden = false; root.classList.add("carded"); card.querySelector(".x").onclick = () => pick(null);
     card.querySelectorAll("[data-id]").forEach((b) => { b.onclick = () => pick(byId.get(b.dataset.id)); });
   }
   function drawCard() {
     const n = picked, val = card.querySelector(".val"); if (!val) return;
+    if (zen()) return zenCard(n, val);   // atlas patch
     const obs = dataAt(n, tplay), u = unitOf(n), name = n.valueLabel || (meta.value && meta.value.label) || "Value";
     const html = n.has || n.data ? `<b>${fmt(n.v)}</b> ${esc(u)} <span class="mut">${esc(name)}</span>` + (obs !== null ? `<br><span class="mut">Measured ${fmt(obs)}, interpolated between samples</span>` : "") : "";
     if (val.innerHTML !== html) val.innerHTML = html;
@@ -777,7 +852,7 @@ function mount(el, graph, opts = {}) {
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem("livegraph-" + k); localStorage.setItem("livegraph-" + k, v); } catch (e) { /* storage may be off */ } return null; };
   const setters = {
     mode(m) { mode = m === "flow" ? "flow" : "orbit"; const has = N.some((n) => n.series) || live; pulseBox.hidden = mode !== "flow" || !has; pulseBox.querySelector("small").textContent = "Heartbeat follows how fast values change"; return mode; },
-    theme(t) { root.dataset.theme = THEMES.includes(t) ? t : "midnight"; theme(); panel(); return root.dataset.theme; },
+    theme(t) { if (opts.lockTheme) t = opts.theme || "midnight"; root.dataset.theme = THEMES.includes(t) ? t : "midnight"; theme(); panel(); return root.dataset.theme; },
     labels(l) { labelMode = ["off", "tap", "all"].includes(l) ? l : "tap"; return labelMode; },
   };
   function set(name, v, save) {
@@ -827,7 +902,7 @@ function mount(el, graph, opts = {}) {
     if (ev.pointerType !== "mouse") return;
     hover = nearest(p[0], p[1], 12); if (!picked) setFocus();
     if (hover && hover !== picked) {
-      tip.innerHTML = `<b>${esc(hover.label)}</b><br>${esc(hover.g.label)}${hover.has ? `: ${fmt(hover.v)} ${esc(unitOf(hover))}` : ""}`; tip.hidden = false;
+      tip.innerHTML = `<b>${esc(hover.label)}</b><br>${esc(hover.g.label)}${zen() ? `: as fitted ${fmt(hover.fv)}, your change ${fmt(hover.v)}` : hover.has ? `: ${fmt(hover.v)} ${esc(unitOf(hover))}` : ""}`; tip.hidden = false;
       tip.style.left = Math.min(p[0] + 14, W - tip.offsetWidth - 8) + "px"; tip.style.top = Math.min(p[1] + 14, H - tip.offsetHeight - 8) + "px";
     } else tip.hidden = true;
   });
@@ -850,6 +925,19 @@ function mount(el, graph, opts = {}) {
     ev.preventDefault(); userAt = performance.now();
   });
 
+  // chronosptm atlas patch (CHANGES.md): new values for the same nodes and links (Zen mode, each simulation of your
+  // change): series, fitted, data, words, time and meta; the layout, the camera, the playhead and the open card stay
+  function setValues(d) {
+    T = (d.time || []).slice(); globalMax = 0; G.forEach((g) => { g.max = 0; });
+    for (const n of N) { n.series = null; n.data = null; n.max = 0; n.min = Infinity; n.hi = undefined; }
+    for (const [id, s] of Object.entries(d.series || {})) { const n = byId.get(id); if (n) { n.series = s.slice(); s.forEach((v) => seen(n, v)); } }
+    for (const [id, s] of Object.entries(d.data || {})) { const n = byId.get(id); if (n) { n.data = s; s.y.forEach((v) => seen(n, v)); } }
+    zenLoad(d);
+    const m = d.meta || {}; if (JSON.stringify(m) !== JSON.stringify(meta)) { meta = m; panel(); }
+    if (T.length) tplay = clamp(tplay, T[0], T[T.length - 1]);
+    timebar(); wake();
+  }
+
   /* ---------------- live connection ---------------- */
   let source = null, retry = 0;
   function connect(url) {
@@ -864,10 +952,11 @@ function mount(el, graph, opts = {}) {
   const ro = new ResizeObserver(resize); ro.observe(root);
   const io = new IntersectionObserver((es) => { shown = es[es.length - 1].isIntersecting; wake(); }); io.observe(root);
   on(document, "visibilitychange", wake);
-  root.dataset.theme = opts.theme || store("theme") || "midnight";
+  root.dataset.theme = opts.theme || (opts.lockTheme ? "" : store("theme")) || "midnight";
   if (root.dataset.theme && !THEMES.includes(root.dataset.theme)) root.dataset.theme = "midnight";
+  if (opts.lockTheme) $("[data-seg=theme]").closest(".lg-row").remove();   // atlas patch: no Theme row
   live = !!opts.live; load(graph || {}, false);
-  if (el.clientWidth < 700) root.classList.add("nolegend");
+  if (el.clientWidth < NARROW) root.classList.add("nolegend");
   set("theme", root.dataset.theme); set("mode", opts.mode || store("mode") || "orbit"); set("labels", opts.labels || store("labels") || "tap");
   actBtn("spin").setAttribute("aria-pressed", String(cam.spin)); actBtn("legend").setAttribute("aria-pressed", String(!root.classList.contains("nolegend")));
   resize(); for (const e of EV) if (T.length && e.t === T[0]) fire(e, performance.now());
@@ -879,7 +968,9 @@ function mount(el, graph, opts = {}) {
     seek(t) { if (T.length) { follow = false; holdUntil = 0; tplay = clamp(t, T[0], T[T.length - 1]); timebar(); } },
     select: (id) => pick(id == null ? null : byId.get(String(id))), focusGroup: (id) => focusGroup(id == null ? null : gById.get(String(id)) || null),
     setTheme: (t) => set("theme", t), setMode: (m) => set("mode", m), setLabels: (l) => set("labels", l), resize,
-    state: () => ({t: tplay, playing, live, follow, mode, nodes: N.length, links: L.length, frames: T.length, picked: picked && picked.id, activity, values: Object.fromEntries(N.map((n) => [n.id, n.v]))}),
+    state: () => ({t: tplay, playing, live, follow, mode, nodes: N.length, links: L.length, frames: T.length, picked: picked && picked.id, activity, values: Object.fromEntries(N.map((n) => [n.id, n.v])),
+      levels: zen() ? zenLevels() : null, card: picked && zen() ? zenRows(picked).map((r) => ({label: r.label, value: r.value})) : null}),   // atlas patch: levels, card
+    setValues,
     destroy() { dead = true; cancelAnimationFrame(raf); disconnect(); off.abort(); ro.disconnect(); io.disconnect(); root.remove(); },
   };
 }

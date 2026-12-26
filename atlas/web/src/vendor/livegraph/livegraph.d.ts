@@ -1,7 +1,7 @@
 // chronosptm atlas: types for the vendored livegraph 1.0.0 viewer (viewer.js; MIT, Copyright (c) 2026 Aditya Mishra),
 // written from livegraph's docs/SCHEMA.md, the header of viewer.js and its exports (onPick's null is from its pick()
-// code; select and focusGroup take null as their code does, to clear). Only what those state is typed here, and the
-// layoutKernel option that the atlas's patch adds (CHANGES.md).
+// code; select and focusGroup take null as their code does, to clear). Only what those state is typed here, and what
+// the atlas's patches add (CHANGES.md): the layoutKernel option, and Zen mode's three layers (norm "fitted").
 
 export type Theme = 'midnight' | 'graphite' | 'daylight'
 export type Mode = 'orbit' | 'flow'
@@ -61,8 +61,18 @@ export interface Meta {
     label?: string
     unit?: string
     scale?: 'level' | 'diverging'
-    norm?: 'node' | 'range' | 'group' | 'global'
+    /** (atlas patch) 'fitted': every value of a node divided by its as-fitted peak (Graph.fitted), drawn as Zen's three
+     *  layers */
+    norm?: 'node' | 'range' | 'group' | 'global' | 'fitted'
+    /** (atlas patch, norm 'fitted') the most a fill is drawn at, in units of the as-fitted peak (1.5 when left out) */
+    cap?: number
+    /** (atlas patch, norm 'fitted') where the values come from, in words: under every card */
+    source?: string
+    /** (atlas patch, norm 'fitted') why your change is as fitted, when it is: beside the card's fill */
+    same?: string | null
   }
+  /** (atlas patch) one legend line in place of the value's and the measured data's rows */
+  legend?: string
   /** duration: seconds that one full playback takes */
   time?: { unit?: string; duration?: number }
   links?: { positive?: string; negative?: string }
@@ -74,7 +84,10 @@ export interface Meta {
 export interface Measured {
   t: number[]
   y: number[]
-  sd?: number[]
+  /** null: no SD at that time */
+  sd?: (number | null)[]
+  /** (atlas patch, norm 'fitted') the measured values in words, on the card */
+  label?: string
 }
 
 export interface Event {
@@ -99,6 +112,11 @@ export interface Graph {
   linkSeries?: Record<string, (number | null)[]>
   data?: Record<string, Measured>
   events?: Event[]
+  /** (atlas patch, norm 'fitted') as fitted: one value per entry of time, beside `series` (your change) */
+  fitted?: Record<string, (number | null)[]>
+  /** (atlas patch, norm 'fitted') the words a card shows in place of a node's number at index i of a layer; null: the
+   *  number. A function, so not part of livegraph/1's JSON: the atlas mounts the viewer in its own page. */
+  words?: (nodeId: string, layer: 'fitted' | 'series', i: number) => string | null
 }
 
 /** a live message; parts can be combined. Time must not go backwards. */
@@ -124,6 +142,10 @@ export interface Options {
    *  it resolves with the positions. Until it does, the nodes stay at the seeded positions; a result that comes after
    *  the graph changed again is dropped; when it rejects, the viewer warns once and lays out by itself from then on. */
   layoutKernel?: (input: LayoutInput) => Promise<LayoutPositions>
+  /** (atlas patch) the theme stays opts.theme (midnight when left out): no Theme row, and setTheme keeps it */
+  lockTheme?: boolean
+  /** (atlas patch) the width (px) below which the viewer takes its narrow layout; 700 when left out */
+  narrowBelow?: number
 }
 
 /** what the viewer hands opts.layoutKernel: n nodes in the viewer's order, with the positions it seeded (velocities
@@ -164,7 +186,12 @@ export interface View {
   setMode(mode: Mode): void
   setLabels(labels: Labels): void
   resize(): void
+  /** (atlas patch) with norm 'fitted', also `levels` (each node's ring, fill and dashed ring at the playhead, in units
+   *  of its as-fitted peak; null: not drawn) and `card` (the open card's rows: their label and value in words) */
   state(): Record<string, unknown>
+  /** (atlas patch) new values for the same nodes and links: series, fitted, data, words, time and meta; the layout,
+   *  the camera, the playhead and the open card stay */
+  setValues(graph: Graph): void
   destroy(): void
 }
 

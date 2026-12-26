@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { AtlasCore, KernelError, type Isa } from '../../src/lib/wasm/atlas-core'
 import { forceLayout, forceLayoutWith, type ForceInput, type Positions } from '../../src/lib/zen/force'
 import type { LayoutInput, Options } from '../../src/vendor/livegraph/livegraph'
-import { folderFetcher } from './helpers'
+import { domStub as stub, folderFetcher } from './helpers'
 
 const manifestPath = 'public/wasm/manifest.json'
 const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : { modules: {} }
@@ -186,27 +186,6 @@ describe.skipIf(!have)('the force layout of Zen mode in the browser (atlas-core 
     expect((await forceLayout(empty)).x.length).toBe(0)
   })
 })
-
-/** A DOM of stubs, enough for mount() to run without drawing: a stub's property is a stub (kept once read, or what was
- *  set), a call or `new` gives a new stub, and a stub reads as 0 or "" where a number or a string is wanted. */
-function stub(): any {
-  const kept: any = function () {}
-  return new Proxy(kept, {
-    get(t, k) {
-      if (k === Symbol.toPrimitive) return (hint: string) => (hint === 'number' ? 0 : '')
-      if (k === 'then') return undefined
-      if (k === Symbol.iterator) return function* () {}
-      if (!Object.prototype.hasOwnProperty.call(t, k)) t[k] = stub()
-      return t[k]
-    },
-    set(t, k, v) {
-      t[k] = v
-      return true
-    },
-    apply: () => stub(),
-    construct: () => stub(),
-  })
-}
 
 describe('the patched viewer lays out through opts.layoutKernel', () => {
   class Observer {

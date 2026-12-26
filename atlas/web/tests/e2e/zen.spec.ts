@@ -1,0 +1,355 @@
+// Zen mode (H2) in a real page, over the demo snapshot (invented data): the Explorer's button and zen=1 open livegraph's
+// orbital network in place of the band, the curves and the transport; the knobs panel stays, and the header and the
+// knobs take livegraph's own look in both site themes; each node draws as fitted (ring), your change (fill) and
+// measured (dashed ring) on one scale; a model that does not run here shows its stored values and no knobs; a network
+// of 200 species keeps its frames while a slider moves.
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
+import { PANEL } from '../../src/lib/explore/panels'
+import { test, expect, clean, settled } from './fixtures'
+
+const MODEL = '/model/run-open-1'
+const x = (...items: unknown[]) => encodeURIComponent(JSON.stringify(items))
+const hash = (page: Page) => decodeURIComponent(new URL(page.url()).hash)
+const box = async (page: Page, testid: string) => (await page.getByTestId(testid).boundingBox())!
+/** the first layout has landed: the network is shown (it is hidden until then, never seen snapping into place) */
+const laidOut = (page: Page) => expect(page.getByTestId('zen-net')).toHaveAttribute('data-laid', 'true')
+
+/** The page's run-open-1 with one of its JSON files changed (atlas.json then lists the new sha256, as a snapshot sealed
+ *  that way would), as in model.spec.ts. */
+async function patchJson(page: Page, path: string, change: (p: any) => void) {
+  const json = JSON.parse(readFileSync(`dist/data/${path}`, 'utf8'))
+  change(json)
+  const body = Buffer.from(JSON.stringify(json))
+  const sha256 = createHash('sha256').update(body).digest('hex')
+  await page.route('**/data/atlas.json', async (route) => {
+    const res = await route.fetch()
+    const atlas = await res.json()
+    Object.assign(atlas.files.find((f: { path: string }) => f.path === path), { sha256, bytes: body.byteLength })
+    await route.fulfill({ response: res, body: JSON.stringify(atlas) })
+  })
+  await page.route(`**/data/${path}`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body }))
+}
+
+/** a node's card, found by its name in livegraph's own search: each layer's value (NaN for words) and drawn level */
+async function card(page: Page, label: string) {
+  await page.getByRole('searchbox', { name: 'Find a node' }).fill(label)
+  const c = page.locator('.lg-card')
+  await expect(c.locator('h3')).toHaveText(label)
+  return c
+}
+const layer = async (c: ReturnType<Page['locator']>, which: 'ring' | 'fill' | 'dashed') => {
+  const row = c.locator(`[data-layer=${which}]`)
+  return { value: Number(await row.locator('b').textContent()), level: Number(await row.getAttribute('data-level')), words: (await row.textContent()) ?? '' }
+}
+/** livegraph's own time bar: paused at a part of the run (0 its start, 1000 its end; 250 is 60 of 240 min) */
+async function pauseAt(page: Page, at: number) {
+  const play = page.locator('.lg-time .play')
+  if ((await play.getAttribute('aria-label')) === 'Pause') await play.click()
+  await expect(play).toHaveAttribute('aria-label', 'Play')
+  await page.locator('.lg-track input').fill(String(at))
+}
+const FLOOR = /^fill · your change at the solver's floor \(≤ atol [0-9.e+-]+\)/
+
+test.describe('Zen mode', () => {
+  test('zen hides the band, the curves and the transport, keeps the knobs, and is dark in slate', async ({ page, go }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await go(`${MODEL}?net=open`)
+    await expect(page.getByTestId('engine-status')).toHaveText(/simulated by the atlas/)
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+    // the button, immediately left of Model card
+    const actions = page.locator('header .actions > *')
+    await expect(actions.nth(0)).toHaveText('Zen mode')
+    await expect(actions.nth(1)).toHaveText('Model card')
+    await page.getByTestId('zen-mode').click()
+    await expect.poll(() => hash(page)).toContain('zen=1')
+    await expect(page.getByTestId('zen')).toBeVisible()
+    await clean(page)
+    for (const id of ['net-band', 'curves', 'transport', 'open-palette']) await expect(page.getByTestId(id)).toHaveCount(0)
+    await expect(page.getByTestId('knobs').getByRole('tab')).toHaveText(['Experiments', 'Parameters', 'Changes'])
+    await expect(page.getByTestId('zen-head')).toContainText('run-open-1')
+    await expect(page.getByTestId('zen-head')).toContainText('Zen mode')
+    await laidOut(page)
+    // always dark, in Slate too: livegraph's midnight, light words on a dark ground
+    const look = await page.evaluate(() => {
+      const z = document.querySelector('[data-testid=zen]')!
+      const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+      const lum = (c: string) => rgb(c).reduce((s, v) => s + v, 0) / 3
+      return { theme: (document.querySelector('.lg') as HTMLElement).dataset.theme, scheme: getComputedStyle(z).colorScheme, ink: lum(getComputedStyle(z).color), card: lum(getComputedStyle(z).getPropertyValue('--card')) }
+    })
+    expect(look).toMatchObject({ theme: 'midnight', scheme: 'dark' })
+    expect(look.ink).toBeGreaterThan(200)
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid=zen]')!).getPropertyValue('--card').trim())).toBe('#0a0f15')
+    // the legend: the exact line, the groups and the link signs; only the Orbit view (Flow comes with σ)
+    const legend = page.locator('.lg-left')
+    await expect(legend.locator('.lg-key')).toContainText('ring: as fitted · fill: your change · dashed: measured')
+    await expect(legend.locator('.lg-key')).toContainText('+ activates')
+    await expect(legend.locator('.lg-groups button span')).toHaveText(['Kinases', 'Sites', 'TF activity', 'mRNA', 'Protein'])
+    await expect(page.getByRole('radio', { name: 'Flow' })).toBeHidden()
+    await expect(page.getByRole('radiogroup', { name: 'Theme' })).toHaveCount(0)
+    // Space pauses (the page's own Space: not in a field or a slider), and plays again
+    const clock = page.locator('.lg-clock')
+    await page.evaluate(() => (document.getElementById('main') as HTMLElement).focus())
+    const at = await clock.textContent()
+    await expect.poll(() => clock.textContent()).not.toBe(at)
+    await page.keyboard.press('Space')
+    await expect(page.locator('.lg-time .play')).toHaveAttribute('aria-label', 'Play')
+    const still = await clock.textContent()
+    await page.waitForTimeout(500)
+    await expect(clock).toHaveText(still!)
+    await page.keyboard.press('Space')
+    await expect(page.locator('.lg-time .play')).toHaveAttribute('aria-label', 'Pause')
+    // Exit Zen: the view as it was
+    await page.getByTestId('zen-exit').click()
+    await expect.poll(() => hash(page)).not.toContain('zen=1')
+    expect(hash(page)).toContain('net=open')
+    await expect(page.getByTestId('net-toggle')).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByTestId('transport')).toBeVisible()
+    await expect(page.getByTestId('open-palette')).toBeVisible()
+    await expect(page.getByTestId('zen')).toHaveCount(0)
+  })
+
+  test('zen\'s header and knobs take livegraph\'s palette, glass panels and font in both themes', async ({ page, go }) => {
+    for (const scheme of ['light', 'dark'] as const) {
+      // the atlas takes the system's scheme when the page opens (Slate: light, Midnight: dark): opened again for each
+      await page.emulateMedia({ colorScheme: scheme })
+      if (scheme === 'light') await go(`${MODEL}?zen=1`)
+      else {
+        await page.reload()
+        await settled(page)
+      }
+      await laidOut(page)
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(scheme)
+      const r = await page.evaluate(() => {
+        const lg = document.querySelector('.lg') as HTMLElement
+        const z = document.querySelector('[data-testid=zen]') as HTMLElement
+        const VARS = ['--card', '--card2', '--line', '--line2', '--t1', '--t2', '--t3', '--accent']
+        const vars = (el: Element) => VARS.map((n) => getComputedStyle(el).getPropertyValue(n).trim())
+        const glass = (el: Element) => {
+          const s = getComputedStyle(el)
+          return { bg: s.backgroundColor, blur: s.backdropFilter || (s as unknown as { webkitBackdropFilter: string }).webkitBackdropFilter, border: `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`, radius: s.borderTopLeftRadius, font: s.fontFamily }
+        }
+        /** a colour of livegraph's own, as the browser computes it */
+        const resolve = (v: string) => {
+          const p = document.createElement('i')
+          p.style.color = `var(${v})`
+          lg.append(p)
+          const c = getComputedStyle(p).color
+          p.remove()
+          return c
+        }
+        const knobs = document.querySelector('[data-testid=knobs]')!
+        const body = knobs.querySelector('.knobs-body')!
+        const on = knobs.querySelector('[role=tab][aria-selected=true]')!
+        return {
+          lg: vars(lg), zen: vars(z), glass: glass(document.querySelector('.lg-left')!), head: glass(document.querySelector('[data-testid=zen-head]')!), knobs: glass(knobs),
+          font: getComputedStyle(lg).fontFamily, zenFont: getComputedStyle(z).fontFamily, size: getComputedStyle(document.querySelector('.lg-left')!).fontSize, bodySize: getComputedStyle(body).fontSize,
+          ink: getComputedStyle(body).color, t1: resolve('--t1'), tabBg: getComputedStyle(on).backgroundColor, tabInk: getComputedStyle(on).color, card2: resolve('--card2'),
+        }
+      })
+      // livegraph's midnight variables under the Zen root, equal to the viewer's own
+      expect(r.zen).toEqual(r.lg)
+      // its glass panels: translucent card, 1 px line border, 12 px radius, its font; in Zen without their 10 px blur,
+      // the viewer's own as well (zen.css says why)
+      expect(r.glass.blur).toBe('none')
+      expect(r.glass.radius).toBe('12px')
+      expect(r.glass.border).toMatch(/^1px solid /)
+      expect(r.head).toEqual(r.glass)
+      expect(r.knobs).toEqual(r.glass)
+      expect(r.zenFont).toBe(r.font)
+      expect(r.bodySize).toBe(r.size)
+      // the reused knob components take its words' colour and its segmented control's chip
+      expect(r.ink).toBe(r.t1)
+      expect(r.tabInk).toBe(r.t1)
+      expect(r.tabBg).toBe(r.card2)
+    }
+  })
+
+  test('zen\'s knobs panel hides and resizes like the Explorer\'s', async ({ page, go }) => {
+    await go(`${MODEL}?zen=1`)
+    await laidOut(page)
+    const knobs = page.getByTestId('knobs')
+    expect(Math.round((await box(page, 'knobs')).width)).toBe(PANEL.knobsDefault)
+    // the splitter: a step with an arrow (the panel is right of it), the least and the most, a double click restores
+    const split = page.getByTestId('split-knobs')
+    await expect(split).toHaveAttribute('role', 'separator')
+    await split.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(async () => Math.round((await box(page, 'knobs')).width)).toBe(PANEL.knobsDefault + PANEL.step)
+    await page.keyboard.press('End')
+    await expect.poll(async () => Math.round((await box(page, 'knobs')).width)).toBe(PANEL.knobsMax)
+    await page.keyboard.press('Home')
+    await expect.poll(async () => Math.round((await box(page, 'knobs')).width)).toBe(PANEL.knobsMin)
+    // a size is kept in this browser, not in the link
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('atlas.panels') ?? '{}').knobsWidth)).toBe(PANEL.knobsMin)
+    expect(hash(page)).not.toContain('knobs')
+    await split.dblclick()
+    await expect.poll(async () => Math.round((await box(page, 'knobs')).width)).toBe(PANEL.knobsDefault)
+    // hidden to a rail, the network takes the room; shown again at its width
+    const net = (await box(page, 'zen-net')).width
+    await page.getByTestId('knobs-toggle').click()
+    await expect.poll(async () => Math.round((await box(page, 'knobs')).width)).toBe(PANEL.rail)
+    await expect(split).toHaveCount(0)
+    await expect.poll(async () => (await box(page, 'zen-net')).width).toBeGreaterThan(net + 200)
+    await expect(knobs.getByRole('tab')).toHaveCount(0)
+    await page.getByTestId('knobs-toggle').click()
+    await expect.poll(async () => Math.round((await box(page, 'knobs')).width)).toBe(PANEL.knobsDefault)
+    // Zen's fold is its own: hidden in Zen, the Explorer's knobs stay as they were
+    await page.getByTestId('knobs-toggle').click()
+    await page.getByTestId('zen-exit').click()
+    await expect(page.getByTestId('transport')).toBeVisible()
+    expect(Math.round((await box(page, 'knobs')).width)).toBe(PANEL.knobsDefault)
+  })
+
+  test('inhibiting the fixture\'s kinase (K10001) shrinks its sites\' fill inside their ring', async ({ page, go }) => {
+    await go(`${MODEL}?zen=1&x=${x(['inhibit', 'K10001', 1])}`)
+    await laidOut(page)
+    await expect(page.locator('.lg-left .lg-sub')).toHaveText('Inhibit K10001 · 100 %')
+    // at 60 min, which every site has measured values at (to 120 min)
+    await pauseAt(page, 250)
+    for (const site of ['P10001 S_5', 'P10001 T_9', 'P10002 Y_3']) {
+      const c = await card(page, site)
+      await expect(c).toContainText('fold change · t = 60 min')
+      await expect(c).toContainText('simulated by the atlas (sbmlsim-core 0.106.0)')
+      // your change is simulated, and drawn: its fill inside the ring, both on the node's own as-fitted peak
+      await expect.poll(async () => (await layer(c, 'fill')).level < (await layer(c, 'ring')).level).toBe(true)
+      const ring = await layer(c, 'ring'), fill = await layer(c, 'fill')
+      expect(ring.level).toBeGreaterThan(0)
+      expect(fill.level).toBeGreaterThanOrEqual(0)
+      // its number, or, at the solver's floor, words in place of it (never digits shown as if measured)
+      if (Number.isFinite(fill.value)) expect(fill.value).toBeLessThan(ring.value)
+      else expect(fill.words).toMatch(FLOOR)
+      // the measured value: a number, named in words, a straight line between samples
+      const dashed = await layer(c, 'dashed')
+      expect(Number.isFinite(dashed.value)).toBe(true)
+      expect(dashed.level).toBeGreaterThan(0)
+      expect(dashed.words).toContain('measured, as fold change from its log2 values, and the mean ± SD of the replicates at each time (both computed by the atlas): a straight line between samples')
+    }
+    // after the last measured time (120 min) the measured value is no value, never the last one held
+    await pauseAt(page, 1000)
+    const end = await card(page, 'P10001 S_5')
+    await expect(end.locator('[data-layer=dashed] b')).toHaveText('no value (outside the measured times)')
+    await expect(end.locator('[data-layer=dashed]')).toHaveAttribute('data-level', 'none')
+    // as fitted, the fill is the ring
+    await page.getByTestId('knobs').getByRole('tab', { name: /^Changes/ }).click()
+    await page.getByRole('button', { name: 'Reset all' }).click()
+    await expect(page.locator('.lg-left .lg-sub')).toHaveText('no change: the model as fitted')
+    const c = await card(page, 'P10001 S_5')
+    await expect.poll(async () => (await layer(c, 'fill')).level).toBe((await layer(c, 'ring')).level)
+  })
+
+  test('zen=1 on an unavailable model shows stored as-fitted values and no knobs', async ({ page, go }) => {
+    await patchJson(page, 'runs/run-open-1/engine/parity.json', (p) => Object.assign(p, { reproduces: false, n_failed: 3, reason: '3 of 69 stored points differ beyond the tolerance (invented for this test)' }))
+    await go(`${MODEL}?zen=1`)
+    await expect(page.getByTestId('unavailable')).toHaveText("The compiled model was not shown to reproduce this run's stored trajectories, so it is not run: 3 of 69 stored points differ beyond the tolerance (invented for this test).")
+    const knobs = page.getByTestId('knobs')
+    await expect(knobs).toContainText('No knobs')
+    await expect(knobs.getByRole('slider')).toHaveCount(0)
+    await expect(knobs.getByRole('tab')).toHaveCount(0)
+    await laidOut(page)
+    await expect(page.locator('.lg-left .lg-note')).toContainText('stored trajectories')
+    await expect(page.getByText('simulated by the atlas (sbmlsim-core 0.106.0)')).toHaveCount(0)
+    await pauseAt(page, 1000)
+    const c = await card(page, 'P10001 S_5')
+    const ring = await layer(c, 'ring'), fill = await layer(c, 'fill')
+    expect(Number.isFinite(ring.value)).toBe(true)
+    expect(fill.value).toBe(ring.value)
+    expect(fill.words).toContain('the model does not run here')
+    await expect(c).toContainText('stored trajectories')
+  })
+
+  test('a 200-species model animates while a slider moves', async ({ page, go }, info) => {
+    // the fixture's model with invented kinases, sites, TFs and genes in its knobs.json, up to 200 species: the engine
+    // simulates the model's own (the others have no value, and are drawn as such)
+    await patchJson(page, 'runs/run-open-1/engine/knobs.json', (k) => {
+      // every edge's weight is an input of the engine, which knows only the model's own: the invented edges carry the
+      // weight of an edge of its own, at its fitted value, so the model as fitted stays as it is. Their "Remove" rows
+      // share that key, so the filter below shows none of them
+      const kinaseEdge = k.edges.find((e: { kind: string }) => e.kind === 'kinase-site')
+      const tfEdge = k.edges.find((e: { kind: string }) => e.kind === 'tf-gene')
+      const n = (p: string, i: number) => `${p}${String(i).padStart(3, '0')}`
+      const kinases = Array.from({ length: 19 }, (_, i) => n('KX', i))
+      const genes = Array.from({ length: 42 }, (_, i) => n('GX', i))
+      const tfs = genes.slice(0, 9)
+      const sites = Array.from({ length: 77 }, (_, i) => ({ id: `${genes[(i * 5) % 42]}_S_${i}`, gene: genes[(i * 5) % 42], label: `S_${i}` }))
+      k.kinases.push(...kinases.map((id) => ({ id, label: null, ck: null, inh: null, ton: null, toff: null, pulse_toff: null, pulse_tau: null })))
+      k.genes.push(...genes.map((id) => ({ id, label: null, A: null })))
+      k.sites.push(...sites)
+      k.edges.push(...sites.flatMap((s, i) => [kinases[i % 19], kinases[(i * 3 + 1) % 19]].map((from) => ({ kind: 'kinase-site', from, to: s.id, param: kinaseEdge.param, value: kinaseEdge.value }))))
+      k.edges.push(...genes.map((g, i) => ({ kind: 'tf-gene', from: tfs[i % 9], to: g, param: tfEdge.param, value: tfEdge.value })))
+      k.species.push(
+        ...kinases.map((id) => ({ sbml_id: `Kt_${id}`, kind: 'kinase', entity_id: null })),
+        ...sites.map((s) => ({ sbml_id: `X_${s.id}`, kind: 'site', entity_id: null })),
+        ...tfs.map((id) => ({ sbml_id: `TFD_${id}`, kind: 'tf', entity_id: null })),
+        ...genes.map((id) => ({ sbml_id: `R_${id}`, kind: 'mrna', entity_id: null })),
+        ...genes.map((id) => ({ sbml_id: `Ptotal_${id}`, kind: 'protein', entity_id: null })),
+      )
+    })
+    const workers: string[] = []
+    page.on('worker', (w) => workers.push(w.url()))
+    await go(`${MODEL}?zen=1`)
+    await laidOut(page)
+    await expect(page.locator('.lg-cv')).toHaveAttribute('aria-label', /200 nodes in 5 groups/)
+    // the layout ran in its own worker
+    expect(workers.some((u) => /\/assets\/layout\.worker-[^/]+\.js$/.test(u)), `workers: ${workers.join(', ')}`).toBe(true)
+    const knobs = page.getByTestId('knobs')
+    await knobs.getByTestId('knob-filter').fill('Inhibit K10001')
+    await expect(knobs.locator('[data-group=remove]')).toHaveCount(0)
+    const slider = knobs.getByRole('slider', { name: 'Inhibit K10001' })
+    const b = (await slider.boundingBox())!
+    const y = b.y + b.height / 2
+    const clock = await page.locator('.lg-clock').textContent()
+    // every frame's time while the slider is dragged back and forth
+    await page.evaluate(() => {
+      const w = window as unknown as { frames: number[]; framing: boolean }
+      w.frames = []
+      w.framing = true
+      let last = performance.now()
+      const tick = (now: number) => {
+        w.frames.push(now - last)
+        last = now
+        if (w.framing) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await page.mouse.move(b.x + 7, y)
+    await page.mouse.down()
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.move(b.x + b.width - 7, y, { steps: 25 })
+      await page.mouse.move(b.x + 7, y, { steps: 25 })
+    }
+    await page.mouse.move(b.x + b.width * 0.6, y, { steps: 10 })
+    await page.mouse.up()
+    const frames = await page.evaluate(() => {
+      const w = window as unknown as { frames: number[]; framing: boolean }
+      w.framing = false
+      return w.frames.slice(1)
+    })
+    const sorted = [...frames].sort((a, b) => a - b)
+    const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
+    const words = `${frames.length} frames over ${Math.round(frames.reduce((s, v) => s + v, 0))} ms: median ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, max ${sorted.at(-1)!.toFixed(1)} ms`
+    info.annotations.push({ type: 'frame time while a slider moves', description: words })
+    console.log(`[${info.project.name}] frame time while a slider moves: ${words}`)
+    expect(frames.length).toBeGreaterThan(30)
+    expect(q(0.95)).toBeLessThan(50)
+    // it animated, and the slider set a change
+    await expect(page.locator('.lg-clock')).not.toHaveText(clock!)
+    await expect(knobs.locator('[data-row="inhibit:K10001"]').getByTestId('knob-status')).toHaveText(/%$/)
+  })
+
+  test('similar and change points are absent in zen', async ({ page, go }) => {
+    await go(`${MODEL}?zen=1&cp=1&sim=5`)
+    await laidOut(page)
+    await expect(page.getByTestId('sim')).toHaveCount(0)
+    await expect(page.getByTestId('cp-mark')).toHaveCount(0)
+    await expect(page.getByText('Show where the dynamics change')).toHaveCount(0)
+    await expect(page.getByText(/change point/)).toHaveCount(0)
+    await expect(page.getByText(/similar/i)).toHaveCount(0)
+    // they are the Explorer's: back there, as they were
+    await page.getByTestId('zen-exit').click()
+    expect(hash(page)).toContain('cp=1')
+    expect(hash(page)).toContain('sim=5')
+    await expect(page.getByTestId('sim')).toBeVisible()
+  })
+})

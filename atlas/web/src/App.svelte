@@ -95,7 +95,8 @@
 <div class="window">
   {#if width < DESKTOP}<p class="narrow" role="note" data-testid="narrow">Made for screens 1024 px and wider.</p>{/if}
   <div class="shell" data-testid="shell">
-    <TopBar />
+    <!-- Zen mode (the Explorer's zen=1) stands alone: no top bar -->
+    {#if !(r.page === 'model' && r.params.zen === '1')}<TopBar />{/if}
     <main id="main" tabindex="-1" bind:this={main} data-page={r.page}>
       <Banners />
       {#if site.loadError}

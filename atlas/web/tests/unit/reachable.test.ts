@@ -10,10 +10,10 @@ import { describe, expect, it } from 'vitest'
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../src')
 const rel = (f: string) => relative(SRC, f).split(sep).join('/')
 
-/** Built ahead of the page that imports them, and only until it does: Zen mode (plan task H2), and σ for its Flow
- *  view (H3a, drawn by H3b). A file listed here that main.ts reaches, or that is gone, fails the test: the list only
- *  ever shrinks. */
-const AWAITING = ['lib/zen/force.ts', 'lib/zen/load.ts', 'vendor/livegraph/viewer.js', 'lib/zen/sigma.ts']
+/** Built ahead of the page that imports them, and only until it does: σ for Zen's Flow view (H3a, drawn by H3b; Zen
+ *  mode, plan task H2, imports lib/zen/force.ts, lib/zen/load.ts and the viewer). A file listed here that main.ts
+ *  reaches, or that is gone, fails the test: the list only ever shrinks. */
+const AWAITING = ['lib/zen/sigma.ts']
 /** Reached otherwise than by an import: the empty module vite.config.ts puts in place of jsPDF's optional renderers. */
 const BY_ALIAS = ['vendor/pkv/lib/export/empty.ts']
 

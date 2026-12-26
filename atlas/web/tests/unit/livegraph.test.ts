@@ -62,14 +62,13 @@ describe('the vendored livegraph viewer', () => {
     expect(() => api.mount(null as unknown as HTMLElement, { nodes: [] })).toThrow(MARK)
   })
 
-  it('livegraph is not in the main chunk: a build with loadLiveGraph in use gives it its own, and ships its licence', { timeout: 300_000 }, async () => {
+  it('livegraph is not in the main chunk: the site\'s build (Zen mode loads it) gives it its own, and ships its licence', { timeout: 300_000 }, async () => {
     const { build } = await import('vite')
     const res = await build({
       root: web,
       configFile: join(web, 'vite.config.ts'),
       logLevel: 'silent',
-      // Zen mode is not in the app yet, so load.ts is built as a second entry next to the page
-      build: { write: false, rollupOptions: { input: [join(web, 'index.html'), join(web, 'src/lib/zen/load.ts')], preserveEntrySignatures: 'strict' } },
+      build: { write: false },
     })
     const files = ((Array.isArray(res) ? res : [res]) as { output: (Out & { source?: string | Uint8Array })[] }[]).flatMap((o) => o.output)
     const chunks = files.filter((f) => f.type === 'chunk')
@@ -83,7 +82,7 @@ describe('the vendored livegraph viewer', () => {
     expect(String(lic.source)).toContain('Copyright (c) 2026 Aditya Mishra\n\nPermission is hereby granted')
   })
 
-  it('scripts/check-chunks.mjs fails a dist whose main chunk holds livegraph', () => {
+  it('scripts/check-chunks.mjs fails a dist whose main chunk holds livegraph, or that has no chunk of it', () => {
     const script = join(web, 'scripts/check-chunks.mjs')
     expect(existsSync(script)).toBe(true)
     const dist = (files: Record<string, string>) => {
@@ -97,5 +96,8 @@ describe('the vendored livegraph viewer', () => {
     expect(() => run(dist({ 'index-a.js': 'import("./viewer-b.js")', 'viewer-b.js': `throw "${MARK}"` }))).not.toThrow()
     expect(() => run(dist({ 'index-a.js': `throw "${MARK}"` }))).toThrow(/livegraph/)
     expect(() => run(dist({ 'index-a.js': 'import{a}from"./v-b.js"', 'v-b.js': `throw "${MARK}"` }))).toThrow(/livegraph/)
+    // Zen mode loads the viewer: a dist without its chunk, or with two, fails
+    expect(() => run(dist({ 'index-a.js': 'import("./other-b.js")', 'other-b.js': 'export {}' }))).toThrow(/no chunk holds the livegraph viewer/)
+    expect(() => run(dist({ 'index-a.js': 'import("./viewer-b.js")', 'viewer-b.js': `throw "${MARK}"`, 'viewer-c.js': `throw "${MARK}"` }))).toThrow(/2 chunks hold the livegraph viewer/)
   })
 })

@@ -4,7 +4,9 @@
   // the transport at the foot. What is shown lives in the link (lib/explore/url.ts), panel sizes in this browser
   // (panels.ts). The model is simulated in the browser (lib/engine/engine.ts) when it runs here; otherwise the page
   // says why and draws the run's stored trajectories, with no knobs. While a slider is dragged, the scenario is kept
-  // here and simulated at each move; it is written to the link when the slider is let go.
+  // here and simulated at each move; it is written to the link when the slider is let go. Zen mode (zen=1, H2:
+  // lib/zen/Zen.svelte) shows livegraph's orbital network in place of the band, the curves and the transport, with the
+  // same knobs panel; leaving it restores the view as it was (the rest of the link is kept as it is).
   import { untrack } from 'svelte'
   import type { Atlas } from '../lib/data/atlas'
   import { P } from '../lib/data/atlas'
@@ -24,7 +26,7 @@
   import DataSources from '../lib/ui/DataSources.svelte'
   import { buildGraph } from '../lib/explore/graph'
   import { engineDown, isAbort, isHandle, isResult, loadModel, simulateHeld, type ModelData } from '../lib/explore/model'
-  import { doseOf, doseRowWords, doseRunKey, doseRuns } from '../lib/explore/knobrows'
+  import { changeItems, doseOf, doseRowWords, doseRunKey, doseRuns } from '../lib/explore/knobrows'
   import KnobsChanges from '../lib/explore/KnobsChanges.svelte'
   import KnobsExperiments from '../lib/explore/KnobsExperiments.svelte'
   import KnobsParameters from '../lib/explore/KnobsParameters.svelte'
@@ -53,6 +55,8 @@
   const tUrl = $derived(s.t)
   /** the scale of every curve drawn (scale.ts): fold change, or log2 fold change */
   const scale = $derived(s.scale)
+  /** Zen mode: no cards, band or change points are made while it is on (none is shown) */
+  const zen = $derived(s.zen)
 
   /** A new view in the link: the history entry is replaced (a toggle is not a page to go back to). `dosed`: whether
    *  the change written has a dose response (Δ is dropped without one); unknown until the run's knobs are read. */
@@ -230,7 +234,7 @@
   let view = $state<CurveView>('chosen')
   let derivedOn = $state(false)
   let ptm = $state.raw<{ rows: CurveRow[]; sources: DerivedSource[] } | null>(null)
-  const nodes = $derived(graph ? cardNodes(view, chosen.entity, chosen.focus, graph, fitted, changed, tolerance) : [])
+  const nodes = $derived(graph && !zen ? cardNodes(view, chosen.entity, chosen.focus, graph, fitted, changed, tolerance) : [])
   // the derived (ptmcurve) rows of the cards' entities, read when the chip is on
   $effect(() => {
     if (!derivedOn || !graph || !knobs || !atlas.snap.has(P.curves)) {
@@ -245,7 +249,7 @@
     return () => (gone = true)
   })
   const cards = $derived(
-    data && knobs && graph && phase !== 'opening'
+    data && knobs && graph && phase !== 'opening' && !zen
       ? nodes.map((n) =>
           cardCurves(n, {
             knobs, parity: data!.parity, graph, entities: data!.entities, studyKey: data!.run.study_key, measured: data!.measured,
@@ -255,7 +259,7 @@
       : [],
   )
   /** the band's curves on the page's scale: once per result, never per frame */
-  const scaled = $derived(fitted && knobs && data ? scaledCurves(fitted, changed, { knobs, parity: data.parity, units, fittedFrom, scale }) : null)
+  const scaled = $derived(fitted && knobs && data && !zen ? scaledCurves(fitted, changed, { knobs, parity: data.parity, units, fittedFrom, scale }) : null)
   // ---------------------------------------------------------------- where the dynamics change (changes.ts)
   const cp = $derived(s.cp)
   /** engine/changepoints.json of the run's engine, read where the model does not run here (changes.ts) */
@@ -277,7 +281,7 @@
     const st = !engine ? null : storedCp && storedCp.engine === engine ? storedCp.file : undefined
     const failed = storedCp?.why ?? null
     const band = bandCascade && graph ? graph.nodes : []
-    if (!on || phase === 'opening' || (unav && st === undefined)) {
+    if (!on || zen || phase === 'opening' || (unav && st === undefined)) {
       marks = null
       cpWhy = null
       return
@@ -478,6 +482,13 @@
 
   const notices = $derived([...parsed.dropped, ...decoded.dropped.map((d) => `x: ${d}`), ...(chosen.notice ? [chosen.notice] : [])])
   const status = $derived(engineStatus(phase, simMs))
+  // ---------------------------------------------------------------- Zen mode
+  /** your change in words, as the Changes tab names it, or that there is none */
+  const zenSubtitle = $derived(knobs && changes ? changeItems(scenario, knobs, nameOf).map((c) => c.text).join('; ') : 'no change: the model as fitted')
+  /** why the fill is as fitted while there is a change: nothing runs here, or it is being simulated */
+  const zenSame = $derived(phase === 'unavailable' ? 'the model does not run here, so nothing is changed' : !changes ? null : simFailure ? 'your change could not be simulated: as fitted is drawn' : 'your change is being simulated: as fitted until then')
+  /** Zen's own fold of its knobs panel (the link's knobs is the Explorer's, kept for when Zen is left) */
+  let zenKnobs = $state(true)
   const waiting = $derived(phase === 'opening' ? 'Opening the model and simulating its fitted curve…' : 'The run stores no trajectory the band can draw.')
 </script>
 
@@ -490,17 +501,23 @@
     <h1>Model not found</h1>
     <p>The snapshot has no run <code>{id}</code>.</p>
   </div>
+{:else if zen}
+  {#await import('../lib/zen/Zen.svelte') then { default: Zen }}
+    <Zen
+      title={id} {graph} {knobs} {fitted} {fittedFrom} {changed} subtitle={zenSubtitle} same={zenSame} {timeUnit}
+      waiting={phase === 'opening' ? waiting : 'The run stores no trajectory the network can draw.'}
+      measuredOf={{ parity: data.parity, units, entities: data.entities, studyKey: data.run.study_key, measured: data.measured }}
+      bind:open={zenKnobs} bind:knobsW onsizes={keepSizes} onexit={() => setState({ zen: false })} panel={knobsPanel} notes={headNotes}
+    />
+  {/await}
 {:else}
   <div class="explore" style:grid-template-columns="minmax(0, 1fr) auto {s.knobs === 'open' ? knobsW : PANEL.rail}px">
     <div class="hd">
       <ExploreHeader
         {atlas} run={data.run} siblings={data.siblings} {absolute} onshare={share} onexport={exportCsv} canExport={cards.length > 0}
-        {opensAt} {linkOf} onchoose={choose} oncard={() => (drawer = 'card')} cardOpen={drawer === 'card'}
+        {opensAt} {linkOf} onchoose={choose} oncard={() => (drawer = 'card')} cardOpen={drawer === 'card'} onzen={() => setState({ zen: true })}
       />
-      {#if router.notice}<p class="note" role="status" data-testid="switched">{router.notice} <button type="button" class="ghost dismiss" onclick={() => (router.notice = null)}>Dismiss</button></p>{/if}
-      {#if unavailable}<p class="note warn" role="status" data-testid="unavailable">{unavailable}</p>{/if}
-      {#if simFailure}<p class="note warn" role="status" data-testid="sim-failure">{sentence(simFailure)} {changed ? 'The dashed curve is your last change the solver finished.' : 'No curve of your change is drawn.'}</p>{/if}
-      {#if notices.length}<p class="note" role="status" data-testid="notice">Left out of the link: {notices.join('; ')}.</p>{/if}
+      {@render headNotes()}
     </div>
     <div class="col" bind:clientHeight={colH}>
       <NetBand
@@ -523,51 +540,7 @@
         <Splitter orientation="vertical" bind:value={knobsW} min={PANEL.knobsMin} max={PANEL.knobsMax} initial={DEFAULT_SIZES.knobsWidth} label="Knobs panel width" invert testid="split-knobs" controls="explore-knobs" oncommit={keepSizes} />
       </div>
     {/if}
-    <aside class="knobs" class:rail={s.knobs === 'closed'} data-testid="knobs" id="explore-knobs" aria-label="Knobs">
-      {#if s.knobs === 'closed'}
-        <button type="button" class="ghost fold" aria-expanded="false" aria-controls="explore-knobs" aria-label="Show the knobs" title="Show the knobs" data-testid="knobs-toggle" onclick={() => setState({ knobs: 'open' })}>«</button>
-        <span class="vertical">Knobs</span>
-      {:else}
-        <div class="knobs-head">
-          {#if phase !== 'unavailable'}
-            <div class="tabs" role="tablist" aria-label="Knobs" tabindex="-1" onkeydown={tabKeys}>
-              {#each TABS as [v, label] (v)}
-                <button type="button" role="tab" id="knobs-tab-{v}" class:on={tab === v} aria-selected={tab === v} aria-controls="knobs-panel" tabindex={tab === v ? 0 : -1} onclick={() => (tab = v)}>{label}{#if v === 'changes' && changes}<span class="badge">{changes}</span>{/if}</button>
-              {/each}
-            </div>
-          {:else}
-            <b>Knobs</b>
-          {/if}
-          <button type="button" class="ghost fold" aria-expanded="true" aria-controls="explore-knobs" aria-label="Hide the knobs" title="Hide the knobs" data-testid="knobs-toggle" onclick={() => setState({ knobs: 'closed' })}>»</button>
-        </div>
-        <div class="knobs-body" data-scroll-panel>
-          {#if phase !== 'unavailable'}
-            <div role="tabpanel" id="knobs-panel" aria-labelledby="knobs-tab-{tab}">
-              {#if !knobs}
-                <p class="muted">The run has no knobs.json, so nothing can be changed.</p>
-              {:else if tab === 'experiments'}
-                <KnobsExperiments {knobs} {scenario} name={nameOf} disabled={knobsBusy} {onscenario} {delta} ondelta={(on) => setState({ dd: on })} />
-              {:else if tab === 'parameters'}
-                <KnobsParameters {knobs} {scenario} name={nameOf} disabled={knobsBusy} {onscenario} />
-              {:else}
-                <KnobsChanges {knobs} {scenario} name={nameOf} {entityName} fitted={fittedDist} changed={changedDist} why={distWhy} {onscenario} onshare={share} />
-              {/if}
-            </div>
-          {:else}
-            <p class="muted">No knobs: the model does not run in this browser, so nothing can be changed. {unavailable} The curves are the run’s stored trajectories.</p>
-          {/if}
-        </div>
-        <!-- the page's scale: every curve, the band's numbers and the CSV (never the distance, on its own scale) -->
-        <div class="knobs-foot" data-testid="scale">
-          <span class="foot-label" id="scale-label">Scale</span>
-          <div class="seg" role="group" aria-labelledby="scale-label">
-            {#each SCALES as [v, label] (v)}
-              <button type="button" aria-pressed={scale === v} data-scale={v} onclick={() => setState({ scale: v })}>{label}</button>
-            {/each}
-          </div>
-        </div>
-      {/if}
-    </aside>
+    {@render knobsPanel(s.knobs === 'open', (open) => setState({ knobs: open ? 'open' : 'closed' }), false)}
     <div class="tr">
       <Transport bind:t {t0} {t1} {timeUnit} measured={measuredTimes} {logUnit} {status} oncommit={commitT} changes={scrubCps} onsources={() => (drawer = 'sources')} />
     </div>
@@ -575,6 +548,64 @@
   <ModelCard {atlas} run={data.run} parity={data.parity} {knobs} bind:open={() => drawer === 'card', (v) => (v ? (drawer = 'card') : shut('card'))} />
   <DataSources {atlas} sub="model {id}" studies={listed('study', data.run.study_key)} runs={listed('run', id)} curveSources={derivedShown} similar={simSources} bind:open={() => drawer === 'sources', (v) => (v ? (drawer = 'sources') : shut('sources'))} />
 {/if}
+
+{#snippet knobsPanel(open: boolean, fold: (open: boolean) => void, glass: boolean)}
+  <aside class="knobs" class:rail={!open} class:lg-glass={glass} data-testid="knobs" id="explore-knobs" aria-label="Knobs">
+    {#if !open}
+      <button type="button" class="ghost fold" aria-expanded="false" aria-controls="explore-knobs" aria-label="Show the knobs" title="Show the knobs" data-testid="knobs-toggle" onclick={() => fold(true)}>«</button>
+      <span class="vertical">Knobs</span>
+    {:else}
+      <div class="knobs-head">
+        {#if phase !== 'unavailable'}
+          <div class="tabs" role="tablist" aria-label="Knobs" tabindex="-1" onkeydown={tabKeys}>
+            {#each TABS as [v, label] (v)}
+              <button type="button" role="tab" id="knobs-tab-{v}" class:on={tab === v} aria-selected={tab === v} aria-controls="knobs-panel" tabindex={tab === v ? 0 : -1} onclick={() => (tab = v)}>{label}{#if v === 'changes' && changes}<span class="badge">{changes}</span>{/if}</button>
+            {/each}
+          </div>
+        {:else}
+          <b>Knobs</b>
+        {/if}
+        <button type="button" class="ghost fold" aria-expanded="true" aria-controls="explore-knobs" aria-label="Hide the knobs" title="Hide the knobs" data-testid="knobs-toggle" onclick={() => fold(false)}>»</button>
+      </div>
+      <div class="knobs-body" data-scroll-panel>
+        {#if phase !== 'unavailable'}
+          <div role="tabpanel" id="knobs-panel" aria-labelledby="knobs-tab-{tab}">
+            {#if !knobs}
+              <p class="muted">The run has no knobs.json, so nothing can be changed.</p>
+            {:else if tab === 'experiments'}
+              <KnobsExperiments {knobs} {scenario} name={nameOf} disabled={knobsBusy} {onscenario} {delta} ondelta={(on) => setState({ dd: on })} />
+            {:else if tab === 'parameters'}
+              <KnobsParameters {knobs} {scenario} name={nameOf} disabled={knobsBusy} {onscenario} />
+            {:else}
+              <KnobsChanges {knobs} {scenario} name={nameOf} {entityName} fitted={fittedDist} changed={changedDist} why={distWhy} {onscenario} onshare={share} />
+            {/if}
+          </div>
+        {:else}
+          <p class="muted">No knobs: the model does not run in this browser, so nothing can be changed. {unavailable} {glass ? 'As fitted is the run’s stored trajectories.' : 'The curves are the run’s stored trajectories.'}</p>
+        {/if}
+      </div>
+      <!-- the page's scale: every curve, the band's numbers and the CSV (never the distance, on its own scale); not in
+           Zen, whose nodes are each on their own as-fitted peak whatever the page's scale -->
+      {#if !glass}
+      <div class="knobs-foot" data-testid="scale">
+        <span class="foot-label" id="scale-label">Scale</span>
+        <div class="seg" role="group" aria-labelledby="scale-label">
+          {#each SCALES as [v, label] (v)}
+            <button type="button" aria-pressed={scale === v} data-scale={v} onclick={() => setState({ scale: v })}>{label}</button>
+          {/each}
+        </div>
+      </div>
+      {/if}
+    {/if}
+  </aside>
+{/snippet}
+
+{#snippet headNotes()}
+  {#if router.notice}<p class="note" role="status" data-testid="switched">{router.notice} <button type="button" class="ghost dismiss" onclick={() => (router.notice = null)}>Dismiss</button></p>{/if}
+  {#if unavailable}<p class="note warn" role="status" data-testid="unavailable">{unavailable}</p>{/if}
+  {#if simFailure}<p class="note warn" role="status" data-testid="sim-failure">{sentence(simFailure)} {changed ? (zen ? 'The fill is your last change the solver finished.' : 'The dashed curve is your last change the solver finished.') : (zen ? 'The fill is as fitted.' : 'No curve of your change is drawn.')}</p>{/if}
+  {#if notices.length}<p class="note" role="status" data-testid="notice">Left out of the link: {notices.join('; ')}.</p>{/if}
+{/snippet}
 
 <style>
   .pad { padding: var(--pkv-space-4) var(--pkv-space-5); }

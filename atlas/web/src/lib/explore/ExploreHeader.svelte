@@ -1,14 +1,15 @@
 <script lang="ts">
   // The Explorer's header: where the model is (Home › its study › model, the page itself), its name, the model
-  // switcher (ModelSwitcher.svelte), its provenance in one line, and its actions: the Model card (ModelCard.svelte), the
-  // two external viewers (run/viewers.ts), Share (copies the link of this view) and Export (the cards' curves as CSV).
+  // switcher (ModelSwitcher.svelte), its provenance in one line, and its actions: Zen mode (lib/zen/Zen.svelte), the
+  // Model card (ModelCard.svelte), the two external viewers (run/viewers.ts), Share (copies the link of this view) and
+  // Export (the cards' curves as CSV).
   import type { Atlas } from '../data/atlas'
   import type { RunEntry } from '../data/types'
   import { href } from '../route.svelte'
   import { viewerButtons } from '../run/viewers'
   import ModelSwitcher from './ModelSwitcher.svelte'
 
-  let { atlas, run, siblings, absolute, onshare, onexport, canExport, opensAt, linkOf, onchoose, oncard, cardOpen }: {
+  let { atlas, run, siblings, absolute, onshare, onexport, canExport, opensAt, linkOf, onchoose, oncard, cardOpen, onzen }: {
     atlas: Atlas
     run: RunEntry
     /** the runs of the run's study */
@@ -26,6 +27,8 @@
     oncard: () => void
     /** the Model card is open */
     cardOpen: boolean
+    /** to Zen mode */
+    onzen: () => void
   } = $props()
 
   const buttons = $derived(viewerButtons(run, absolute))
@@ -47,6 +50,7 @@
     <h1>{run.run_id}</h1>
     <ModelSwitcher {atlas} {run} {siblings} {opensAt} {linkOf} {onchoose} />
     <span class="actions">
+      <button type="button" class="tonal" title="The model's network alone, as livegraph draws it, with the knobs" data-testid="zen-mode" onclick={onzen}>Zen mode</button>
       <button type="button" class="tonal" class:primary={cardOpen} aria-haspopup="dialog" data-testid="model-card" onclick={oncard}>Model card</button>
       {#each buttons as b (b.id)}
         {#if b.url}
