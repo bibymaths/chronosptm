@@ -178,6 +178,12 @@
     if (!d.nodes.length) laid = true
     view = v
     shown = v
+    // the canvas's text alternative is the legend: its groups, layers and link signs
+    const legend = el.querySelector<HTMLElement>('.lg-left'), canvas = el.querySelector('.lg-cv')
+    if (legend && canvas) {
+      legend.id = 'zen-legend'
+      canvas.setAttribute('aria-describedby', 'zen-legend')
+    }
     return () => {
       v.destroy()
       view = null

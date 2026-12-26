@@ -1,6 +1,7 @@
 //! The entropy production rate σ of Zen mode's Flow view (the spec's "Flow: the entropy production rate σ",
-//! `atlas/FORMAT.md` "Entropy production rate σ"): every reaction of the models is one-way, so opposite reactions are
-//! paired as each other's reverse, and σ is the sum over the pairs of `(J⁺ − J⁻) · ln(J⁺ / J⁻)` (Qian and Beard 2005),
+//! `atlas/FORMAT.md` "Entropy production rate σ"): the atlas reads every reaction of the models as one-way, so opposite
+//! reactions are paired as each other's reverse, and σ is the sum over the pairs of `(J⁺ − J⁻) · ln(J⁺ / J⁻)` (the form
+//! Rao and Esposito 2016, eq. 55, give for reversible elementary mass-action reactions, applied to the pairs),
 //! in k_B times the reactions' rate unit (k_B/min for rates in 1/min). The pairing and the fluxes are the caller's
 //! (`knobs.json` `reaction_pairs`, the engine's reaction rates); this module computes the terms and their sum.
 //!

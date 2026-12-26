@@ -537,7 +537,7 @@ function mount(el, graph, opts = {}) {
     const cs = getComputedStyle(root), v = (n) => cs.getPropertyValue(n).trim();
     C = {glow: parseFloat(v("--glow")) || 1, blend: v("--blend") || "lighter", light: v("--blend") === "source-over", card: v("--card"), t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), line: v("--line2"),
       up: hex6(v("--up")), down: hex6(v("--down")), accent: hex6(v("--accent")), fill: hex6(v("--nodefill"))};
-    HALO = new Map(); CORE = new Map();
+    HALO = new Map(); CORE = new Map(); SCALED.clear(); ZHALO.clear();   // atlas patch: no copies of the last theme's sprites
     G.forEach((g, i) => { g.col = g.color ? hex6(g.color) : i < 11 ? hex6(v("--c" + i)) : hslHex((i * 137.5) % 360, 0.65, C.light ? 0.38 : 0.62); g.shp = g.shape || SHAPES[i % SHAPES.length]; });
   }
   const colOf = (n) => (scaleMode() === "diverging" && n.has ? (n.v < 0 ? C.down : C.up) : n.role === "core" ? C.accent : n.g.col);

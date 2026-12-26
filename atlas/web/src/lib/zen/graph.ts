@@ -101,7 +101,7 @@ export function zenGraph(g: Graph, fitted: SimResult, changed: SimResult | null,
     meta: {
       title: o.title,
       subtitle: o.subtitle,
-      note: `Each node against its own as-fitted peak; the fill is capped at ${FILL_CAP}×. As fitted: ${source}${changed ? `; your change: ${changed.label}` : ''}.`,
+      note: `Each node against its own as-fitted peak; the fill is capped at ${FILL_CAP}× (its radius grows from a dot at 0 to about 1.3× the ring at the cap). As fitted: ${source}${changed ? `; your change: ${changed.label}` : ''}.`,
       value: { label: 'fold change', norm: 'fitted', cap: FILL_CAP, source: `as fitted: ${source}${changed ? ` · your change: ${changed.label}` : ''}`, same: changed ? null : (o.same ?? 'no change: the model as fitted') },
       legend: ZEN_LEGEND,
       time: o.timeUnit ? { unit: o.timeUnit } : undefined,

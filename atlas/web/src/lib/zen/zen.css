@@ -45,6 +45,8 @@
 .zen .lg-cv { transition: opacity 0.45s ease-out; }
 .zen .zen-net[data-laid='false'] .lg-cv { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .zen .lg-cv { transition: none; } }
+/* the node card is opaque: the network's labels (drawn on the canvas) do not show through it */
+.zen .lg-card { background: var(--card); }
 /* the node card: three rows of words, one per layer */
 .zen .lg-card .val b { font-size: 15px; }
 .zen .lg-card .zrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-top: 3px; }

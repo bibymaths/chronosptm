@@ -391,7 +391,8 @@ test.describe('Zen mode', () => {
     const b = (await slider.boundingBox())!
     const y = b.y + b.height / 2
     const clock = await page.locator('.lg-clock').textContent()
-    // WebKit records its frame times without asserting them: CI's Linux runner (no GPU) measured p95 279 ms (11 valued) and 318 ms (200 valued) in run 51965672233, where WebKit here measures 28.5 and 39.2 ms
+    // WebKit records its frame times without asserting them, neither the p95 nor the number of frames (CI's runner draws
+    // too few in the drag to count): CI's Linux runner (no GPU) measured p95 279 ms (11 valued) and 318 ms (200 valued) in run 51965672233, where WebKit here measures 28.5 and 39.2 ms
     const asserted = !info.project.name.startsWith('webkit')
     /** every frame's time while the slider is dragged back and forth, and the results the page drew meanwhile: the p95 */
     async function drag(what: string) {
