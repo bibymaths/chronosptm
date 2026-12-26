@@ -12,6 +12,7 @@
   // range it was compared on, under the card's own lines, named on hover and a link (SimilarLines.svelte); the y axis
   // takes them in, and the note says how many lie under as fitted or coincide (nothing more of them to see). Not in the
   // Δ view.
+  import { untrack } from 'svelte'
   import { fmtNum } from '../plots/segments'
   import type { CardCurves, Pt } from './cards'
   import { hoverWords, skippedWords, type Mark } from './changes'
@@ -37,27 +38,39 @@
     similar?: CardSimilar | null
   } = $props()
 
-  /** the plot's box (what the card's title, legend and note leave): read at once when it is laid out (as
-   *  bind:clientWidth does), then from the ResizeObserver's own entry at each of the browser's rendering updates that
-   *  change it (no layout read there: a splitter drag or a window resize lays out once, not once per card). The plot has
-   *  no padding or border, so its content box is its box. The drawing takes its whole pixels, so it is never larger than
-   *  the box it was measured in */
+  /** the plot's box (what the card's title, legend and note leave), in whole pixels: read at once when it is laid out
+   *  (as bind:clientWidth does), then from the ResizeObserver's own entry at each of the browser's rendering updates that
+   *  change it (no layout read there: a splitter drag or a window resize lays out once, not once per card); an entry
+   *  that changes no whole pixel changes nothing. The plot has no padding or border, so its content box is its box. The
+   *  drawing takes its whole pixels, so it is never larger than the box it was measured in.
+   *  Nothing outside the drawing follows this box in the rendering update that measured it: the drawing is out of the
+   *  flow (.plot > svg), the change points' rows come from their times (spanMarks), and the note's words on similar
+   *  curves follow at the next update (unseenSaid). So a new box redraws the drawing and lays out nothing else: no
+   *  observed plot is resized by its own measurement (no ResizeObserver loop) */
   let plotEl = $state<HTMLElement | undefined>()
   let box = $state({ w: 0, h: 0 })
   $effect(() => {
     const el = plotEl
     if (!el) return
+    let w = -1, h = -1
+    const set = (bw: number, bh: number) => {
+      const fw = Math.floor(bw), fh = Math.floor(bh)
+      if (fw === w && fh === h) return
+      w = fw
+      h = fh
+      box = { w, h }
+    }
     const r = el.getBoundingClientRect()
-    box = { w: r.width, h: r.height }
+    set(r.width, r.height)
     const ro = new ResizeObserver((entries) => {
       const c = entries[entries.length - 1]?.contentRect
-      if (c) box = { w: c.width, h: c.height }
+      if (c) set(c.width, c.height)
     })
     ro.observe(el)
     return () => ro.disconnect()
   })
-  const width = $derived(Math.floor(box.w))
-  const boxH = $derived(Math.floor(box.h))
+  const width = $derived(box.w)
+  const boxH = $derived(box.h)
   const ML = 46, MT = 8, MB = 22
   /** the time axis's labels: their baseline below the plot */
   const TICK_Y = 15
@@ -78,6 +91,9 @@
   const PLOT_MIN = 120
   /** a row of measured's change-point spans under the time axis: the plot grows by it, the data keep their room */
   const CP_ROW = 10
+  /** the time axis (px) the spans are put in rows on: about the narrowest a card has (a 1024 px window, the knobs panel
+   *  at its widest), so spans 8 px apart there are at least that far apart wherever they are drawn */
+  const SPAN_AXIS = 120
   const plotMin = $derived.by(() => PLOT_MIN + spanRows * CP_ROW)
   const plotH = $derived(Math.max(plotMin, boxH))
   const finite = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -227,9 +243,9 @@
       if (one) one.reps.push(m.replicate)
       else by.set(k, { t: m.t, after: m.after, until: m.until, reps: [m.replicate] })
     }
-    // rows from the times (the plot's width less the y axis, near enough): the plot's height then does not depend on
-    // where they are drawn
-    const px = Math.max(1, width - ML - 14), at = (v: number) => ((v - t0) / (t1 - t0 || 1)) * px
+    // rows from the times alone, on a time axis SPAN_AXIS px wide (as narrow as a card's gets): the plot's height
+    // (its rows) never depends on the box it is drawn in, and two spans of a row are 8 px apart at any width
+    const at = (v: number) => ((v - t0) / (t1 - t0 || 1)) * SPAN_AXIS
     const rows: number[] = []
     return [...by.values()].sort((a, b) => a.after - b.after).map((m, i) => {
       let row = rows.findIndex((end) => end + 8 < at(m.after))
@@ -275,13 +291,25 @@
     simTip = { x: px < r.width / 2 ? px + 12 : r.width - px + 12, right: px >= r.width / 2, top: above ? null : py + 16, bottom: above ? r.height - py + 10 : null, words }
   }
   const SIM_KIND: Record<string, string> = { model: 'model curves', measured: 'measured curves' }
-  /** what of the similar curves cannot be seen apart: those under as fitted, and those that coincide */
+  /** what of the similar curves cannot be seen apart where they are drawn: those under as fitted, and those that
+   *  coincide (in px of the drawing, so of the plot's box) */
   const simUnseen = $derived(domain && sims.length ? unseenWords(sims, card.fitted, y) : [])
+  /** those words as the note says them: set at the browser's next rendering update, never in the one that measured the
+   *  box they are judged on. The note takes its room from the plot, so words set there would resize the plot its
+   *  ResizeObserver has just reported (a ResizeObserver loop); the drawing itself is never late. Words that grow with a
+   *  smaller plot (more curves lie under or coincide) and shrink with a taller one settle at once, with no flicker */
+  let unseenSaid = $state.raw<string[]>([])
+  $effect(() => {
+    const next = simUnseen
+    if (next.join('\n') === untrack(() => unseenSaid).join('\n')) return
+    const frame = requestAnimationFrame(() => (unseenSaid = next))
+    return () => cancelAnimationFrame(frame)
+  })
   /** the line under the legend: in the Δ view what it leaves out first, then only the notes of the lines it draws */
   const notes = $derived(
     dview
       ? (card.deltaNotes ?? [])
-      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? []), ...simUnseen].filter((n): n is string => !!n),
+      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? []), ...unseenSaid].filter((n): n is string => !!n),
   )
   const simWords = $derived(sims.length ? `; similar (computed by the atlas, top k): ${(similar?.kinds ?? []).map((k) => `${sims.filter((l) => l.kind === k).length} ${SIM_KIND[k]}`).join(', ')}` : '')
   const plotLabel = $derived(
