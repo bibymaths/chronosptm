@@ -300,6 +300,14 @@ test.describe('a model that cannot run here', () => {
     await expect(page.getByTestId('unavailable')).toHaveText('This browser cannot run the model: sbmlsim-core 0.106.0 needs WebAssembly fixed-width SIMD (Chrome 91, Firefox 89, Safari 16.4 or newer).')
     await expect(page.getByTestId('card').first().getByTestId('legend')).toContainText('as fitted, stored trajectories')
     await expect(page.getByTestId('knobs').getByRole('tab')).toHaveCount(0)
+    // the Model card: parity reproduced, and this browser does not run the model; it never says the Explorer simulates it
+    await page.getByTestId('model-card').click()
+    const parity = page.getByTestId('model-card-drawer').getByTestId('card-parity')
+    await expect(parity.getByTestId('parity-result')).toHaveText('the compiled model reproduces the run’s stored trajectories within the tolerance below')
+    await expect(parity.getByTestId('parity-here')).toHaveText(
+      'this browser does not run it, so the Explorer draws the run’s stored curves: This browser cannot run the model: sbmlsim-core 0.106.0 needs WebAssembly fixed-width SIMD (Chrome 91, Firefox 89, Safari 16.4 or newer)',
+    )
+    await expect(parity).not.toContainText('simulates')
   })
 
   // A browser with wasm SIMD whose worker does not start (Firefox before 114 has no module workers): the page keeps

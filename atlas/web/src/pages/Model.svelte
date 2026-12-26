@@ -557,7 +557,7 @@
       <Transport bind:t {t0} {t1} {timeUnit} measured={measuredTimes} {logUnit} {status} oncommit={commitT} changes={scrubCps} onsources={() => (drawer = 'sources')} />
     </div>
   </div>
-  <ModelCard {atlas} run={data.run} parity={data.parity} {knobs} bind:open={() => drawer === 'card', (v) => (v ? (drawer = 'card') : shut('card'))} />
+  <ModelCard {atlas} run={data.run} parity={data.parity} {knobs} {phase} why={unavailable} bind:open={() => drawer === 'card', (v) => (v ? (drawer = 'card') : shut('card'))} />
   <DataSources {atlas} sub="model {id}" studies={listed('study', data.run.study_key)} runs={listed('run', id)} curveSources={derivedShown} similar={simSources} bind:open={() => drawer === 'sources', (v) => (v ? (drawer = 'sources') : shut('sources'))} />
 {/if}
 

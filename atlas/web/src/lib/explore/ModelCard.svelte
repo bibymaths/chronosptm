@@ -15,14 +15,26 @@
   import Drawer from '../ui/Drawer.svelte'
   import { httpsUrl } from '../ui/links'
 
-  let { atlas, run, parity, knobs, open = $bindable(false) }: {
+  let { atlas, run, parity, knobs, phase, why = null, open = $bindable(false) }: {
     atlas: Atlas
     run: RunEntry
     /** the run's engine/parity.json; null where the snapshot holds none */
     parity: Parity | null
     knobs: Knobs | null
+    /** whether this browser runs the model: being opened, runs (the Explorer simulates it), or not (its stored curves) */
+    phase: 'opening' | 'runs' | 'unavailable'
+    /** why it does not run here, as the Explorer says it */
+    why?: string | null
     open?: boolean
   } = $props()
+  /** what parity showed, apart from whether this browser runs the model: only a model that ran here is said to be simulated */
+  const here = $derived(
+    phase === 'runs'
+      ? 'this browser runs the compiled model: the Explorer’s curves are simulated by the atlas (sbmlsim-core 0.106.0)'
+      : phase === 'opening'
+        ? 'the compiled model is being opened in this browser'
+        : `this browser does not run it, so the Explorer draws the run’s stored curves${why ? `: ${why.replace(/[.!?]+$/, '')}` : ''}`,
+  )
 
   const card = $derived(run.card ?? {})
   const scalar = (v: unknown): v is string | number | boolean => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
@@ -171,7 +183,9 @@
       <p class="how">The fitted SBML compiled by the atlas and simulated at every stored time, compared with the run’s stored trajectories: computed by the atlas (parity of the engine), engine/parity.json.</p>
       <dl class="kv">
         <dt>result</dt>
-        <dd>{parity.reproduces ? 'reproduces the run’s stored trajectories, so the Explorer simulates it' : `does not reproduce them, so it is not run here: ${parity.reason ?? 'parity.json gives no reason'}`}</dd>
+        <dd data-testid="parity-result">{parity.reproduces ? 'the compiled model reproduces the run’s stored trajectories within the tolerance below' : `the compiled model does not reproduce them: ${parity.reason ?? 'parity.json gives no reason'}`}</dd>
+        <dt>in this browser</dt>
+        <dd data-testid="parity-here">{here}</dd>
         <dt>points</dt>
         <dd>{parity.n_compared} points compared, {parity.n_failed} outside the tolerance, {parity.n_missing} missing, {parity.n_unmatched} series not matched</dd>
         <dt>tolerance</dt>
