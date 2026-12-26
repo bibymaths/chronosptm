@@ -72,10 +72,11 @@ cargo run --release --locked -p atlas-build -- precompute ~/atlas-work/atlas-YYY
 (`--grid 32`, `--min-overlap 0.5`). It writes the rows as 64-byte-aligned float32 files, each curve's `--k 20`
 nearest neighbours (`topk.i32`, `topk.f32`), and `similarity/index.json`: the method in words, the pools, the
 curves left out and why (flat, one time, times not increasing), the versions and the instruction set used. The same
-snapshot gives the same bytes with any thread count and on every instruction set; only the `isa` field of
-`index.json` names the one used. The same command also writes each run's change points (`engine/changepoints.json`),
+snapshot gives the same bytes with any thread count and on every instruction set; only the `isa` fields name the
+one used. The same command also writes each run's change points (`engine/changepoints.json`),
 the runs' distances to the measured data (`runs/distances.json`) and, where a run reproduces, its `engine/sigma.json`
-(all in `atlas/FORMAT.md`). `atlas-build bench SNAPSHOT` times the kernels on one thread per instruction set.
+(all in `atlas/FORMAT.md`), and each of these three carries an `isa` field, as `index.json` does.
+`atlas-build bench SNAPSHOT` times the kernels on one thread per instruction set.
 
 ## 4. Seal and check
 

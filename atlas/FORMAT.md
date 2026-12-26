@@ -51,7 +51,7 @@ runs/                           registered public runs of phoskintime-models
                                 if its registry folder keeps them, are not gathered
     model.xml                   the fitted SBML: the bundle's provenance/model/model.xml, unchanged
     petab/v1/, petab/v2/        the bundle's PEtab problems, every file unchanged, if it has them
-    engine/                     the model the Explore page simulates (below), when the bundle has a fitted SBML
+    engine/                     the model the Explorer simulates (below), when the bundle has a fitted SBML
       lifted.xml                the fitted SBML with the atlas's experiment parameters (atlas_*) added
       model.wasm, model.json    lifted.xml compiled by sbmlsim-core 0.106.0, and its model description
       knobs.json                what the page may set and draw (below)

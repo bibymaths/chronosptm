@@ -11,12 +11,23 @@ All notable changes to this project are documented here.
 - A gather configuration takes `invented = true`; `atlas.json` then has `"invented": true`, and the site says so on
   every page and in every export, and the release's notes, `CITATION.cff` and `zenodo.json` say so first.
 - `atlas/tests/invented.py OUT [atlas-YYYY-MM-DD]` takes the snapshot's name.
+- `docs/atlas/index.md` has a "Zen mode" heading, to be filled when Zen mode lands.
 
 ### Changed
 
 - The docs workflow no longer runs when a release is published: the `github-pages` environment takes deployments
   from `main` only, so that run could not deploy. An atlas release is deployed by naming it in `atlas/RELEASE`.
 - A failed atlas site job uploads its Playwright traces (`playwright-<browser>`).
+
+### Removed
+
+- The atlas's pages About, Files, Network, Protein, Regulator, Run, Similar, Site, Source and Sql: the site now has
+  three, Home, Study and the Model Explorer.
+- DuckDB-WASM and the read-only SQL page.
+- The KinOpt and TFOpt companions: they are no longer gathered into a snapshot.
+- The in-browser ptmcurve module.
+- The Living network style.
+- Phone layouts: the site is built for windows 1024 px and wider.
 
 ### Fixed
 

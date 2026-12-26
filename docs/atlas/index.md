@@ -76,8 +76,9 @@ A knob that the model cannot take is disabled and says why.
 
 Tick **Show where the dynamics change** to mark, on every curve of a card and on the Cascade sparklines, where its
 level changes: as fitted, your change and measured, each in its own line style. The detector is PhosKinTime's cpdust,
-and the legend says "<curve> — change point (computed by the atlas, cpdust)". Where the model cannot run here, the
-model's marks come from the snapshot.
+and the legend says "<curve> — change point (computed by the atlas, cpdust)". The Cascade sparklines mark only as
+fitted and your change. Where the model cannot run here, the model's marks come from the snapshot. The Δ view of a
+dose response draws no change points and no similar curves.
 
 ### Share and export
 
@@ -123,14 +124,14 @@ named. Whatever is public but could not be joined is listed by name, with the re
 
 In the Explorer, **Similar: top k** draws, on each card, the k curves most alike (1 to 20, 5 by default), and keeps
 their nodes of this model bright in the network band. The **pool** picks what is searched: *model* (your change, else
-as fitted), *measured*, or *both*. Curves are compared on what they share:
+as fitted), *measured*, or *both*, which draws k of each kind, so up to 2k. Curves are compared on what they share:
 
 - curves of the same value type only, with times in minutes, so a model curve is never compared with a measured one;
 - over the time range both cover, interpolated only inside it;
 - as a distance in noise units where both noises are known, and marked *unscaled* otherwise.
 
-Flat curves are left out and counted. A match says its entity, study, distance and range compared, and links to that
-model's Explorer. The exact definitions are in `atlas/FORMAT.md`.
+Flat curves are left out and counted. A match says its entity, study, distance and range compared. A model match
+links to that model's Explorer, a measured match to its study page. The exact definitions are in `atlas/FORMAT.md`.
 
 *Similar* means that this readout cannot tell the two curves apart. It does not mean that the biology is the same.
 
