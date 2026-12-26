@@ -272,15 +272,28 @@ and nothing that phoskintime-vis, kinopt-vis or tfopt-vis already show.
 
 ### Similar: top k
 
-- In the curves header: `Similar: off | top k`, `k ◀ 5 ▶` (1 to 20, default 5), `pool: measured | model | both`.
-- **The query** is each curve card's curve: "your change" when there is one, searched live with atlas-core's kernels;
-  otherwise the stored curve, answered from `similarity/` (the precomputed index holds 20 per curve).
+- In the curves header: `Similar: off | top k`, `k ◀ 5 ▶` (1 to 20, default 5), `pool: model | measured | both`
+  (default model).
+- **The pool picks the query, and so the kind of the matches** (the rules never compare a model curve with a measured
+  one, so a model query can only find model curves):
+  - *model*: the card's model curve — "your change" when there is one, searched live with atlas-core's kernels;
+    otherwise as fitted, answered from `similarity/` (the precomputed index holds 20 per curve). The k nearest model
+    curves.
+  - *measured*: the card's measured curves (one per replicate, in the run's study), answered from the index; their
+    lists are merged, each curve once at its smaller distance. The k nearest measured curves. Your change does not
+    change them, and the card says so. A card with no measured curve says why.
+  - *both*: the k nearest of each, up to 2k lines, never ranked against each other (their value types differ); each
+    match's hover names its kind and units, and the two kinds are drawn with different dashes as well as named.
+- Fewer than k comparable curves: the card draws what there is and says "n of k: only n curves share this value
+  type". Derived (ptmcurve) curves are not a pool here.
 - **The rules** are the existing ones (`docs/atlas/index.md` "Similar curves", `atlas/FORMAT.md`): same value type,
   minutes, the range both cover, distance in noise units where both noises are known and "unscaled" otherwise; flat
   curves left out and counted; "similar" means this readout cannot tell them apart.
 - **In the cards:** the k matches as thin grey lines; a hover names entity, study, distance and range compared;
   clicking a match opens that model's Explorer at that entity.
-- **In the network band:** nodes of matches that belong to this model stay bright, the rest dim.
+- **In the network band:** the cards' own nodes and the nodes of this model whose entity is a match's entity stay
+  bright (a match belongs to this model when it is a model curve of this run or a measured curve of this run's study);
+  the rest dim.
 - Never in Zen mode.
 
 ### Zen mode
