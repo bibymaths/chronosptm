@@ -174,7 +174,7 @@
     const layout = zenLayout()
     const kernel = (input: LayoutInput) => layout.run(input).finally(() => (laid = true))
     const mode = untrack(() => (flow ? 'flow' : 'orbit'))
-    const v = a.mount(el, d, { theme: 'midnight', lockTheme: true, mode, labels: 'tap', narrowBelow: NARROW, layoutKernel: kernel, onMode: (m) => onflow(m === 'flow') })
+    const v = a.mount(el, d, { theme: 'midnight', lockTheme: true, mode, labels: 'tap', narrowBelow: NARROW, fitFree: true, layoutKernel: kernel, onMode: (m) => onflow(m === 'flow') })
     if (!d.nodes.length) laid = true
     view = v
     shown = v

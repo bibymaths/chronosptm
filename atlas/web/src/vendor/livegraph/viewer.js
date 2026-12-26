@@ -122,7 +122,7 @@ function mount(el, graph, opts = {}) {
   /* ---------------- model ---------------- */
   let meta = {}, kinds = {}, G = [], N = [], L = [], core = null, T = [], EV = [];
   const byId = new Map(), linkById = new Map(), gById = new Map();
-  let adj = new Map(), RFIT = 400, RADIUS = 300, globalMax = 0, live = false;
+  let adj = new Map(), RFIT = 400, RFIT_ALL = 400, RADIUS = 300, globalMax = 0, live = false;
   let tplay = 0, playing = !reduce, speed = 1, follow = true;
   const roleOf = (kind) => (kinds[kind] && kinds[kind].role) || "node";
   const linkKey = (l) => l.id ?? `${l.source}->${l.target}`;
@@ -279,7 +279,7 @@ function mount(el, graph, opts = {}) {
     }
     core.rx = core.ry = core.rz = 0;
     const ds = N.map((n) => Math.hypot(n.tx, n.ty, n.tz)).sort((a, b) => a - b);
-    RFIT = (ds[Math.floor(ds.length * 0.99)] || 200) + 40; RADIUS = (ds[Math.floor(ds.length * 0.94)] || 200) + 50;
+    RFIT = (ds[Math.floor(ds.length * 0.99)] || 200) + 40; RFIT_ALL = (ds[ds.length - 1] || 200) + 30; RADIUS = (ds[Math.floor(ds.length * 0.94)] || 200) + 50;
     // Flow lanes: links bundled per pair of groups, so a small bundle is as visible as a big one.
     const pairs = new Map();
     for (const l of L) { if (l.a.mover && l.b.mover) continue; const k = l.a.g.id + "\n" + l.b.g.id; if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(l); }
@@ -575,6 +575,12 @@ function mount(el, graph, opts = {}) {
     const narrow = W < NARROW, lg = $(".lg-left"), iL = !narrow && lg.offsetParent ? lg.offsetWidth + 20 : 0, iT = narrow ? 56 : 30, iB = T.length ? 80 : 20;
     k0 = Math.min(Math.max(160, W - iL - 24), Math.max(160, H - iT - iB - 16)) / (RFIT * (narrow ? 2.1 : 1.62));
     OX = iL / 2; OY = (iT - iB) / 2;
+    if (opts.fitFree && !narrow) {   // atlas patch: the whole graph, in any turn, inside the area the panels leave free
+      const at = (q) => { const e = $(q); if (!e || e.hidden || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return {l: b.left - r.left, t: b.top - r.top, r: b.right - r.left, b: b.bottom - r.top}; };
+      const lgB = at(".lg-left"), tl = at(".lg-tools"), tm = at(".lg-time"), L0 = lgB ? lgB.r + 12 : 14, T0 = tl ? tl.b + 10 : 14, B0 = tm ? H - tm.t + 10 : 14, R0 = 14;
+      k0 = Math.max(0.05, Math.min(W - L0 - R0, H - T0 - B0)) / (2 * RFIT_ALL);
+      OX = (L0 - R0) / 2; OY = (T0 - B0) / 2;
+    }
   }
   const F = 1400;
   let cy = 1, sy = 0, cp = 1, sp = 0, K = 1;

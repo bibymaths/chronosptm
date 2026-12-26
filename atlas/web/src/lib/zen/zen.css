@@ -89,3 +89,5 @@
 .zen .zen-side .knobs-head .tabs { display: inline-flex; flex: 1; gap: 0; margin: 0; padding: 2px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line2); }
 .zen .zen-side .knobs-head .tabs > button { flex: 1; border: 0; background: none; color: var(--t2); padding: 0 9px; min-height: 26px; border-radius: 6px; font-size: 12px; font-weight: 400; box-shadow: none; }
 .zen .zen-side .knobs-head .tabs > button.on { background: var(--card2); color: var(--t1); box-shadow: 0 0 0 1px var(--line2); }
+/* at 1024 px the toolbar and the legend share the canvas's width: both narrower, so neither runs over the other */
+@media (max-width: 1200px) { .zen .lg-tools input[type='search'] { width: 84px; } .zen .lg-left { width: 204px; } }

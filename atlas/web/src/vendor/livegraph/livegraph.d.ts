@@ -146,6 +146,9 @@ export interface Options {
   lockTheme?: boolean
   /** (atlas patch) the width (px) below which the viewer takes its narrow layout; 700 when left out */
   narrowBelow?: number
+  /** (atlas patch) fit the whole graph, in any turn, inside the area the legend, the toolbar and the time bar leave
+   *  free (refit as the viewer resizes) */
+  fitFree?: boolean
   /** (atlas patch) called with the mode the user chose on the viewer's own switch (not with setMode's) */
   onMode?: (mode: Mode) => void
 }
