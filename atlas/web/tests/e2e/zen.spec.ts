@@ -5,7 +5,7 @@
 // of 200 species keeps its frames while a slider moves.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
+import type { Page, TestInfo } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { PANEL } from '../../src/lib/explore/panels'
 import { test, expect, clean, settled, settledWithoutExpect } from './fixtures'
@@ -260,7 +260,9 @@ test.describe('Zen mode', () => {
     await expect(c).toContainText('stored trajectories')
   })
 
-  test('a 200-species model animates while a slider moves', async ({ page, go }, info) => {
+  /** The fixture's model widened to 200 species, laid out in its worker, its frames timed while a slider is dragged:
+   *  as the page draws it, or (valuedAll) with every node given a value. */
+  async function twoHundred(page: Page, go: (hash: string) => Promise<void>, info: TestInfo, valuedAll: boolean) {
     // the fixture's model with invented kinases, sites, TFs and genes in its knobs.json, up to 200 species: the engine
     // simulates the model's own (the others have no value, and are drawn as such)
     await patchJson(page, 'runs/run-open-1/engine/knobs.json', (k) => {
@@ -287,6 +289,57 @@ test.describe('Zen mode', () => {
         ...genes.map((id) => ({ sbml_id: `Ptotal_${id}`, kind: 'protein', entity_id: null })),
       )
     })
+    // The engine simulates the model's own 11 species; the 189 invented have no value, and the viewer draws them as such
+    // (a dotted outline, no glow). With valuedAll every node is given a value (a ring, a fill and a dashed ring: the full
+    // drawing): an init script wraps livegraph's mount and each view.setValues of the page, giving each node it has no
+    // value for an invented one as fitted, an invented measured curve, and your change at a level that moves with each
+    // new result.
+    await page.addInitScript(() => {
+      type Doc = { time: number[]; nodes: { id: string }[]; fitted?: Record<string, (number | null)[]>; series?: Record<string, (number | null)[]>; data?: Record<string, unknown> }
+      type View = { setValues: (d: Doc) => void }
+      const w = window as unknown as { zenTest: { on: boolean; k: number; results: number; view?: View; doc?: Doc } }
+      w.zenTest = { on: false, k: 0, results: 0 }
+      // the invented as fitted and measured are made once (the same for every result), so the time this script takes
+      // for each new result is little more than its change's: the frames measured are the page's, not this script's
+      let made: { fitted: Record<string, number[]>; data: Record<string, unknown> } | null = null
+      const valued = (d: Doc, k: number): Doc => {
+        const T = d.time, at = 0.55 + 0.45 * Math.cos(k / 3)
+        if (!made) {
+          made = { fitted: {}, data: {} }
+          const idx = [0, Math.floor(T.length / 3), Math.floor((2 * T.length) / 3), T.length - 1]
+          d.nodes.forEach((n, j) => {
+            const own = d.fitted?.[n.id]
+            const fit = own ? own.map((v) => v ?? 1) : T.map((_, i) => 1 + 0.8 * Math.sin(i / 7 + j))
+            if (!own) made!.fitted[n.id] = fit
+            if (!d.data?.[n.id]) made!.data[n.id] = { t: idx.map((i) => T[i]), y: idx.map((i) => fit[i] * 1.1), sd: idx.map(() => null), label: 'invented for this test' }
+          })
+        }
+        const fitted: Record<string, (number | null)[]> = { ...made.fitted, ...d.fitted }
+        const series: Record<string, (number | null)[]> = { ...d.series }
+        for (const [id, fit] of Object.entries(made.fitted)) series[id] = fit.map((v) => v * at)
+        return { ...d, fitted, series, data: { ...made.data, ...d.data } }
+      }
+      let api: { mount: (el: unknown, d: Doc, o: unknown) => View } | undefined
+      Object.defineProperty(window, 'LiveGraph', {
+        configurable: true,
+        get: () => api,
+        set(a) {
+          const mount = a.mount
+          a.mount = (el: unknown, d: Doc, o: unknown) => {
+            const view = mount(el, d, o)
+            const set = view.setValues
+            Object.assign(w.zenTest, { view, doc: d })
+            view.setValues = (doc: Doc) => {
+              w.zenTest.doc = doc
+              w.zenTest.results++
+              set(w.zenTest.on ? valued(doc, ++w.zenTest.k) : doc)
+            }
+            return view
+          }
+          api = a
+        },
+      })
+    })
     const workers: string[] = []
     page.on('worker', (w) => workers.push(w.url()))
     await go(`${MODEL}?zen=1`)
@@ -301,42 +354,72 @@ test.describe('Zen mode', () => {
     const b = (await slider.boundingBox())!
     const y = b.y + b.height / 2
     const clock = await page.locator('.lg-clock').textContent()
-    // every frame's time while the slider is dragged back and forth
-    await page.evaluate(() => {
-      const w = window as unknown as { frames: number[]; framing: boolean }
-      w.frames = []
-      w.framing = true
-      let last = performance.now()
-      const tick = (now: number) => {
-        w.frames.push(now - last)
-        last = now
-        if (w.framing) requestAnimationFrame(tick)
+    /** every frame's time while the slider is dragged back and forth, and the results the page drew meanwhile: the p95 */
+    async function drag(what: string) {
+      const before = await page.evaluate(() => (window as unknown as { zenTest: { results: number } }).zenTest.results)
+      await page.evaluate(() => {
+        const w = window as unknown as { frames: number[]; framing: boolean }
+        w.frames = []
+        w.framing = true
+        let last = performance.now()
+        const tick = (now: number) => {
+          w.frames.push(now - last)
+          last = now
+          if (w.framing) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+      await page.mouse.move(b.x + 7, y)
+      await page.mouse.down()
+      for (let i = 0; i < 3; i++) {
+        await page.mouse.move(b.x + b.width - 7, y, { steps: 25 })
+        await page.mouse.move(b.x + 7, y, { steps: 25 })
       }
-      requestAnimationFrame(tick)
-    })
-    await page.mouse.move(b.x + 7, y)
-    await page.mouse.down()
-    for (let i = 0; i < 3; i++) {
-      await page.mouse.move(b.x + b.width - 7, y, { steps: 25 })
-      await page.mouse.move(b.x + 7, y, { steps: 25 })
+      await page.mouse.move(b.x + b.width * 0.6, y, { steps: 10 })
+      await page.mouse.up()
+      const frames = await page.evaluate(() => {
+        const w = window as unknown as { frames: number[]; framing: boolean }
+        w.framing = false
+        return w.frames.slice(1)
+      })
+      const results = (await page.evaluate(() => (window as unknown as { zenTest: { results: number } }).zenTest.results)) - before
+      const sorted = [...frames].sort((a, b) => a - b)
+      const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
+      const words = `${frames.length} frames over ${Math.round(frames.reduce((s, v) => s + v, 0))} ms, ${results} new results drawn: median ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, max ${sorted.at(-1)!.toFixed(1)} ms`
+      info.annotations.push({ type: `frame time while a slider moves (${what})`, description: words })
+      console.log(`[${info.project.name}] frame time while a slider moves (${what}): ${words}`)
+      expect(frames.length).toBeGreaterThan(30)
+      expect(results).toBeGreaterThan(0)
+      return q(0.95)
     }
-    await page.mouse.move(b.x + b.width * 0.6, y, { steps: 10 })
-    await page.mouse.up()
-    const frames = await page.evaluate(() => {
-      const w = window as unknown as { frames: number[]; framing: boolean }
-      w.framing = false
-      return w.frames.slice(1)
+    if (!valuedAll) {
+      expect(await drag('11 nodes with a value, 189 without')).toBeLessThan(50)
+      // it animated, and the slider set a change
+      await expect(page.locator('.lg-clock')).not.toHaveText(clock!)
+      await expect(knobs.locator('[data-row="inhibit:K10001"]').getByTestId('knob-status')).toHaveText(/%$/)
+      return
+    }
+    // every node given a value: all 200 have a ring, a fill and a dashed ring
+    await page.evaluate(() => {
+      const t = (window as unknown as { zenTest: { on: boolean; view: { setValues: (d: unknown) => void }; doc: unknown } }).zenTest
+      t.on = true
+      t.view.setValues(t.doc)
     })
-    const sorted = [...frames].sort((a, b) => a - b)
-    const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
-    const words = `${frames.length} frames over ${Math.round(frames.reduce((s, v) => s + v, 0))} ms: median ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, max ${sorted.at(-1)!.toFixed(1)} ms`
-    info.annotations.push({ type: 'frame time while a slider moves', description: words })
-    console.log(`[${info.project.name}] frame time while a slider moves: ${words}`)
-    expect(frames.length).toBeGreaterThan(30)
-    expect(q(0.95)).toBeLessThan(50)
-    // it animated, and the slider set a change
-    await expect(page.locator('.lg-clock')).not.toHaveText(clock!)
-    await expect(knobs.locator('[data-row="inhibit:K10001"]').getByTestId('knob-status')).toHaveText(/%$/)
+    expect(await page.evaluate(() => {
+      const view = (window as unknown as { zenTest: { view: { state: () => { levels: Record<string, { ring: number | null; fill: number | null; dashed: number | null }> } } } }).zenTest.view
+      return Object.values(view.state().levels).filter((l) => l.ring !== null && l.fill !== null && l.dashed !== null).length
+    })).toBe(200)
+    expect(await drag('every one of the 200 nodes with a value')).toBeLessThan(50)
+  }
+
+  test('a 200-species model animates while a slider moves', async ({ page, go }, info) => {
+    await twoHundred(page, go, info, false)
+  })
+
+  // The same model with each of its 200 nodes given a value (a ring, a fill and a dashed ring each): the full drawing
+  // at 200 species, its frames timed as above against the same bound
+  test('a 200-species model with every node valued animates while a slider moves', async ({ page, go }, info) => {
+    await twoHundred(page, go, info, true)
   })
 
   test('entering zen gives the focus to its heading; Escape leaves it, unless the canvas, a card or a field takes it, and the focus goes back to the Zen mode button', async ({ page, go }) => {
