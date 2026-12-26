@@ -49,7 +49,7 @@ const engines = new WeakMap<SimilarityData, Promise<Engine>>()
 
 /** One engine per snapshot's similarity data, started on first use (the Explorer's live top-k, lib/explore/topk.ts): the
  *  rows shared with the workers where the page is cross-origin isolated, a worker pool where there are cores; a failed
- *  start is tried again on the next call. As the Similar page starts its own, from the page's capabilities. Before they
+ *  start is tried again on the next call. It is started from the page's capabilities: before they
  *  are known (main.ts sets site.caps once capabilities() answers), an engine on the page's own thread answers and is not
  *  kept, so the first engine kept is the one the capabilities allow. */
 export function engineFor(data: SimilarityData, caps: { workers: boolean; cores: number; sharedArrayBuffer: boolean } | null): Promise<Engine> {

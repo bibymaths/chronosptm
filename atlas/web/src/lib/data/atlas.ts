@@ -71,9 +71,7 @@ export class Atlas {
   // ------------------------------------------------------------------ derived (ptmcurve)
   derivedSources = () => this.once('dsrc', async () => (await this.snap.json<{ sources: DerivedSource[]; note: string | null }>(P.derivedSources)))
   curves = (entityId: string) => this.once(`c:${entityId}`, () => this.rows<CurveRow>(P.curves, { entity_id: entityId }))
-  curvesOfSource = (key: string) => this.once(`cs:${key}`, () => this.rows<CurveRow>(P.curves, { source_key: key }))
   observations = (entityId: string) => this.once(`o:${entityId}`, () => this.rows<Row>(P.observations, { entity_id: entityId }))
-  observationsOfSource = (key: string) => this.once(`os:${key}`, () => this.rows<Row>(P.observations, { source_key: key }))
 
   // ------------------------------------------------------------------ network (ptmweave)
   networkSources = () => this.once('nsrc', () => this.snap.json<{ networks: NetworkSource[]; note: string | null }>(P.networkSources))

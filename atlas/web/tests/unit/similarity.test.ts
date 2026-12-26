@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { Snapshot } from '../../src/lib/data/snapshot'
 import { Atlas } from '../../src/lib/data/atlas'
 import { SimilarityData } from '../../src/lib/similarity/data'
-import { compareAll, InlineDistancer } from '../../src/lib/similarity/search'
+import { compareQuery, InlineDistancer } from '../../src/lib/similarity/search'
 import { AtlasCore, ISA_CODE, type Isa } from '../../src/lib/wasm/atlas-core'
 import { SNAPSHOT, folderFetcher, haveSnapshot } from './helpers'
 
@@ -36,7 +36,9 @@ describe.skipIf(!haveSnapshot || !have)('similarity: browser top-k = precomputed
       for (const code of codes) {
         c.setIsa(code)
         for (let i = 0; i < data.n; i++) {
-          const got = await compareAll(data, c, new InlineDistancer(c), i)
+          // the row's own search, leaving out the candidates of its own study and entity, as atlas-build does
+          const g = data.groups[i]
+          const got = await compareQuery(data, c, new InlineDistancer(c), data.query(i), (row) => data.groups[row] === g, data.searchPools(i, false))
           const want = data.precomputed(i)
           expect(got.neighbours.map((n) => n.row), `row ${i} ${isa}/${code}`).toEqual(want.map((n) => n.row))
           expect(bits(got.neighbours.map((n) => n.dist)), `row ${i} ${isa}/${code}`).toEqual(bits(want.map((n) => n.dist)))

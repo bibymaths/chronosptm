@@ -1,4 +1,4 @@
-// "Compare with every curve": the distances of one query row to every row of its pool (or pools, with "both"), then
+// The live similarity search ("Similar: top k"): the distances of one query row to every row of its pool (or pools, with "both"), then
 // its top-k, through atlas-core's kernels (the same code that wrote topk.i32/topk.f32; the browser's result must
 // equal them bit for bit). The query may also be a curve that is not in the index (compareQuery, liveKnots). The
 // distances are split over workers when there are several; each pair's distance does not depend on the split, so the
@@ -48,13 +48,8 @@ export interface SearchResult {
   ms: number
 }
 
-export async function compareAll(data: SimilarityData, core: AtlasCore, dist: Distancer, i: number, opts: { both?: boolean; timeScale?: number | null } = {}): Promise<SearchResult> {
-  const g = data.groups[i]
-  return compareQuery(data, core, dist, data.query(i), (row) => data.groups[row] === g, data.searchPools(i, !!opts.both), opts)
-}
-
 /**
- * The same search for any query row: a row of the index (compareAll), or a curve that is not in it, resampled by the
+ * The search for any query row: a row of the index, or a curve that is not in it, resampled by the
  * index's rules (liveKnots, then atlas-core's resample: the Explorer's "your change", lib/explore/topk.ts). `skip` leaves
  * out the candidates of the query's own study and entity, as atlas-build does. The K of the index are found (index.json
  * `k`), nearest first, ties by the lower row. `signal` cancels it (it then rejects with supersededError()).
