@@ -72,7 +72,6 @@ class AppState {
   workflowFilter = $state<string[]>([])
   theme = $state<'light' | 'dark'>('light')
   density = $state<'comfortable' | 'compact'>('comfortable')
-  sidebarOpen = $state(true)
   /** closed to start with on narrow windows, where it would squeeze the plots */
   inspectorOpen = $state(typeof window === 'undefined' || window.innerWidth >= 1200)
   paletteOpen = $state(false)
