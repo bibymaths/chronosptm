@@ -62,12 +62,6 @@ export function href(page: Page | OldPage, id = '', params: Record<string, strin
   return `#/${page}${id ? '/' + encodeURIComponent(id) : ''}${q ? '?' + q : ''}`
 }
 
-/** A search.json id ("site/<entity_id>", "study/<key>", …) as a link. */
-export function hrefOf(pageKey: string): string {
-  const i = pageKey.indexOf('/')
-  return href(pageKey.slice(0, i) as Page | OldPage, pageKey.slice(i + 1))
-}
-
 /** Where an old link lands, and the line Home shows for it (null: none). `best` is the entity's best model
  *  (bestModelFor), null when no model fits it. */
 export function landing(m: Moved, best: string | null = null): { hash: string; notice: string | null } {

@@ -1,20 +1,19 @@
 <!-- chronosptm atlas: adapted from phoskintime-vis v0.6.0 (e6263a3b8163899a9e857c7a75c7bf3b79773404), src/lib/ui/CommandPalette.svelte; BSD-3-Clause, © 2026 BioVisForge. See COPIED.md. -->
-<!-- Changed: the commands are the atlas's pages, search.json entries and actions; same keyboard model and look. -->
+<!-- Changed: the commands are the atlas's pages, the search's results (lib/search.ts, the index Home uses) and actions; same keyboard model and look. -->
 <script lang="ts">
   import { app } from '../../vendor/pkv/lib/ui/state.svelte'
   import { site } from '../state.svelte'
-  import { search } from '../search'
-  import { hrefOf } from '../route.svelte'
-  import type { SearchEntry } from '../data/types'
+  import { find, searchIndex, type Group, type SearchIndex } from '../search'
 
   let dlg: HTMLDialogElement | undefined = $state()
   let q = $state('')
   let sel = $state(0)
   let input: HTMLInputElement | undefined = $state()
-  let entries = $state.raw<SearchEntry[]>([])
+  let index = $state.raw<SearchIndex | null>(null)
   $effect(() => {
-    if (app.paletteOpen && site.atlas && !entries.length) site.atlas.search().then((e) => (entries = e), () => {})
+    if (app.paletteOpen && site.atlas && !index) searchIndex(site.atlas).then((i) => (index = i), () => {})
   })
+  const KIND: Record<Group, string> = { entity: 'Entity', model: 'Model', study: 'Study' }
 
   interface Cmd {
     id: string
@@ -38,7 +37,13 @@
   }
   const results = $derived.by<Cmd[]>(() => {
     const a = fixed.map((c) => ({ c, s: score(c.label, q) })).filter((x) => x.s >= 0).sort((x, y) => y.s - x.s).map((x) => x.c)
-    const b = search(entries, q, 40).map((h) => ({ id: `s-${h.page}`, label: h.label, kind: h.kind, run: go(hrefOf(h.page)) }))
+    // an entity opens the Explorer of the model that fits it; one no model fits leads nowhere, so it is left out here
+    const b = index
+      ? find(index, q, 20)
+          .flatMap((g) => g.hits)
+          .filter((h) => h.item.href !== null)
+          .map((h) => ({ id: `s-${h.item.group}-${h.item.id}`, label: h.item.group === 'entity' ? `${h.item.label} · in ${h.item.model}` : h.item.label, kind: KIND[h.item.group], run: go(h.item.href!) }))
+      : []
     return q ? [...b, ...a].slice(0, 50) : a
   })
 
@@ -72,7 +77,7 @@
 </script>
 
 <dialog bind:this={dlg} class="palette" aria-label="Command palette" onclose={() => (app.paletteOpen = false)} data-testid="palette">
-  <input bind:this={input} bind:value={q} oninput={() => (sel = 0)} onkeydown={onkey} type="search" placeholder="Gene, UniProt, site, study, DOI, kinase, TF, run, or an action…" aria-label="Command" aria-controls="palette-list" aria-activedescendant={results[sel] ? optId(results[sel]) : undefined} role="combobox" aria-expanded="true" data-testid="palette-input" />
+  <input bind:this={input} bind:value={q} oninput={() => (sel = 0)} onkeydown={onkey} type="search" placeholder="A study, a model, an entity (gene, UniProt, site, kinase, TF), or an action…" aria-label="Command" aria-controls="palette-list" aria-activedescendant={results[sel] ? optId(results[sel]) : undefined} role="combobox" aria-expanded="true" data-testid="palette-input" />
   <ul id="palette-list" role="listbox" aria-label="Results">
     {#each results as c, i (c.id)}
       <li id={optId(c)} role="option" aria-selected={i === sel} class:sel={i === sel} onclick={() => exec(c)} onkeydown={() => {}} onmousemove={() => (sel = i)}>

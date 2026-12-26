@@ -110,7 +110,8 @@
           {:else}<p role="status" class="muted" data-testid="opening">Opening the link #{r.raw}…</p>{/if}
         {/key}
       {/if}
-      {#if r.page !== 'model'}<footer class="site-foot" data-testid="site-footer">chronosptm atlas {__APP_VERSION__} · MIT · <a href="./THIRD_PARTY-LICENSES.txt">Third-party licences</a></footer>{/if}
+      <!-- Home has its own footer (its snapshot, how to cite it, its Data sources); the Explorer has none -->
+      {#if r.page !== 'model' && !(r.page === 'home' && site.atlas)}<footer class="site-foot" data-testid="site-footer">chronosptm atlas {__APP_VERSION__} · MIT · <a href="./THIRD_PARTY-LICENSES.txt">Third-party licences</a></footer>{/if}
     </main>
   </div>
 </div>

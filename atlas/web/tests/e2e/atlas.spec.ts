@@ -39,6 +39,8 @@ const OLD = {
   unknown: '/no-such-page',
 }
 const MOVED = 'That page moved into the Explorer.'
+/** Home's heading (v3) */
+const HOME = 'Public PTM time courses, and the models fitted to them'
 const hash = (page: Page) => decodeURIComponent(new URL(page.url()).hash)
 
 test.describe('every page type', () => {
@@ -124,7 +126,7 @@ test.describe('old links', () => {
     for (const [route, words] of cases) {
       await go(route)
       await expect.poll(() => hash(page), route).toBe('#/')
-      await expect(page.locator('main h1'), route).toHaveText('chronosptm atlas')
+      await expect(page.locator('main h1'), route).toHaveText(HOME)
       await expect(page.getByTestId('moved-text'), route).toHaveText(words)
       await clean(page)
     }
@@ -182,11 +184,17 @@ test('on a server without COOP/COEP the service worker isolates the page on the 
   await settled(page)
   // limited mode may still name what else a browser lacks (Playwright's WebKit has no OPFS), never isolation
   expect((await page.getByTestId('limited').allTextContents()).join(' ')).not.toContain('cross-origin isolation')
+  // and Home's Data sources says so
+  await page.getByTestId('data-sources-open').click()
+  await expect(page.getByTestId('data-sources').getByTestId('coi')).toHaveText('yes')
 })
 
-test('isolation matches the project', async ({ page, go }, info) => {
+test('isolation matches the project, and Home’s Data sources says which', async ({ page, go }, info) => {
   await go('/')
-  expect(await page.evaluate(() => crossOriginIsolated)).toBe(info.project.metadata.mode === 'isolated')
+  const isolated = info.project.metadata.mode === 'isolated'
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(isolated)
+  await page.getByTestId('data-sources-open').click()
+  await expect(page.getByTestId('data-sources').getByTestId('coi')).toHaveText(isolated ? 'yes' : 'no')
 })
 
 // From Home, each study and each model: every internal link lands on one of the three pages (an old link through its
