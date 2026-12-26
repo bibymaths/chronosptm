@@ -188,7 +188,13 @@ function checkShell() {
             try {
                 const res = await fetch(shellUrl, { cache: 'no-cache' });
                 const s = res.ok ? shellOf(await res.json()) : null;
-                if (s) listed = s;
+                if (s) {
+                    listed = s;
+                    // shell.json changed since the latest navigation, to neither its version nor the one seen with
+                    // it: the network moved on (a deploy since), and that index.html's version is no longer served
+                    const n = await readNav();
+                    if (n && n.listed && s.version !== n.listed && s.version !== n.version) await setNav(null);
+                }
             } catch (e) {
                 /* offline: the versions held stay served */
             }
@@ -444,7 +450,9 @@ async function shellResponse(request, event) {
     const cache = v && (await openIfAny(SHELL + v));
     const hit = cache && (await cache.match(request, { ignoreSearch: true }));
     if (hit) return hit;
+    // the page's cache lacks the file: shell.json is checked again (unless that cache is being filled right now), and
     // a page whose version the network no longer serves (neither the latest index.html's nor shell.json's) gets none
+    if (own && !filling.has(SHELL + own)) await checkShell();
     const served = await networkVersions();
     if (own && served.size && !served.has(own)) return gone(id);
     const url = bare(request.url);

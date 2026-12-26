@@ -545,6 +545,24 @@ describe('a deploy replaces the shell the service worker holds', () => {
     expect(world.told).toEqual([0, 1, 2].map(() => ['A', { type: 'version-gone' }]))
   })
 
+  it('(e) after a deploy no load has seen, a page whose cache lacks a file is told to reload, and its cache gets no v2 bytes', async () => {
+    const caches = new MemCaches()
+    const h = host()
+    // v1's engine cannot be fetched on the first visit: v1's cache stays short of it
+    const net = async (url: string) => (url.endsWith('wasm/sbmlsim/engine.wasm') && h.live.version === 'v1' ? new Response('not found', { status: 404 }) : h.fetch(url))
+    const world: World = { open: ['A'], told: [] }
+    const sw = serviceWorker(caches, net, undefined, world)
+    await sw.install()
+    await sw.activate()
+    await sw.navigate(SCOPE, 'A')
+    await sw.message({ type: 'precache-shell', version: 'v1' }, 'A')
+    await sw.idle()
+    h.live = deploy('v2') // the deploy: no navigation, no precache-shell since; the worker is alive
+    expect(await text(await sw.fetch(`${SCOPE}wasm/sbmlsim/engine.wasm`, 'A'))).toBe('HTTP 410')
+    expect(world.told).toEqual([['A', { type: 'version-gone' }]])
+    expect(await (await caches.open('atlas-shell-v1')).match(`${SCOPE}wasm/sbmlsim/engine.wasm`)).toBeUndefined()
+  })
+
   it('an install from before G5 (one cache, every wasm variant) is pruned once the new worker holds its version', async () => {
     const caches = new MemCaches()
     const old = (await caches.open('atlas-shell')) as unknown as MemCache
