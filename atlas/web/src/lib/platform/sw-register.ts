@@ -79,8 +79,22 @@ export function precacheVariants(files: string[]): Promise<{ held: number; total
   return ask({ type: 'precache-variants', files }, { held: 0, total: files.length })
 }
 
+/** This page's version of the site, as the build wrote it into index.html (vite.config.ts); null in a dev server. */
+export function pageVersion(): string | null {
+  return globalThis.document?.querySelector('meta[name="atlas-version"]')?.getAttribute('content') || null
+}
+
 /** Ask the worker to check dist/shell.json's version and hold every file it lists (after a deploy, the new version's
- *  files in place of the old ones: public/sw.js); the page asks on every load. Resolves when done. */
+ *  files in place of the old ones: public/sw.js); the page asks on every load, and names its own version, which the
+ *  worker answers it from. Resolves when done. */
 export function precacheShell(): Promise<{ held: number; total: number }> {
-  return ask({ type: 'precache-shell' }, { held: 0, total: 0 })
+  return ask({ type: 'precache-shell', version: pageVersion() }, { held: 0, total: 0 })
+}
+
+/** Calls `f` when the worker says this page's version of the site is no longer served (it got HTTP 410 for a file
+ *  its version's cache lacks: public/sw.js). */
+export function onVersionGone(f: () => void): void {
+  navigator.serviceWorker?.addEventListener('message', (ev) => {
+    if ((ev as MessageEvent).data?.type === 'version-gone') f()
+  })
 }

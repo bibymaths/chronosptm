@@ -14,8 +14,9 @@ class SiteState {
   refused = $state<FileEvent[]>([])
   /** a file was refused because the snapshot was replaced since this page read atlas.json (snapshot.ts) */
   updated = $state(false)
-  /** the site's own files did not match this page, even after waiting for the new service worker (wasm/load.ts) */
-  siteUpdated = $state(false)
+  /** the site was updated under this page: its own files did not match it while it loaded, even after waiting for the
+   *  new service worker (wasm/load.ts), or its version is no longer served (public/sw.js version-gone) */
+  siteUpdated = $state<'loading' | 'open' | null>(null)
   failed = $state<FileEvent[]>([])
   events = $state.raw<FileEvent[]>([])
 

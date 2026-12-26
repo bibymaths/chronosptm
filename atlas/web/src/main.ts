@@ -5,7 +5,7 @@ import './atlas.css'
 import { fontFaceCss } from './vendor/pkv/lib/export/fonts'
 import { site } from './lib/state.svelte'
 import { capabilities, validatedVariants } from './lib/platform/caps'
-import { registerServiceWorker, keepAtlasJson, precacheShell, precacheVariants } from './lib/platform/sw-register'
+import { registerServiceWorker, keepAtlasJson, onVersionGone, precacheShell, precacheVariants } from './lib/platform/sw-register'
 import { onSiteUpdated } from './lib/wasm/load'
 
 // bundled UI/export font, PKV Sans (OFL; src/vendor/pkv/THIRD_PARTY.md): no network
@@ -17,7 +17,9 @@ const app = mount(App, { target: document.getElementById('app')! })
 
 capabilities().then((c) => (site.caps = c))
 // the site's files did not match this page even after waiting for the new service worker: the banner says reload
-onSiteUpdated(() => (site.siteUpdated = true))
+onSiteUpdated(() => (site.siteUpdated ??= 'loading'))
+// the worker no longer serves this page's version (a tab open across a deploy): the banner says reload
+onVersionGone(() => (site.siteUpdated = 'open'))
 const controlledAtStart = !!navigator.serviceWorker?.controller
 const loaded = site.load()
 if (import.meta.env.PROD)
@@ -36,7 +38,8 @@ if (import.meta.env.PROD)
     }
     await navigator.serviceWorker.ready
     if (navigator.serviceWorker.controller) keep()
-    else navigator.serviceWorker.addEventListener('controllerchange', keep, { once: true })
+    // and again for each new worker that takes control: it learns this page's version (precache-shell names it)
+    navigator.serviceWorker.addEventListener('controllerchange', keep)
   })
 
 export default app

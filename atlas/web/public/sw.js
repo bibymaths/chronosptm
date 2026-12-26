@@ -27,10 +27,12 @@
  *
  * Changed from coi-serviceworker: the worker also keeps the site for offline use, and hashes nothing.
  *  - app shell: one cache per version of ./shell.json (written by the build; its `version` is a hash of every file
- *    it lists), atlas-shell-<version>. The version is checked on every page load (the navigation, and the page's
- *    precache-shell), not only when sw.js changes: a new one gets a cache of its own, filled with every file it lists
- *    under `files`, and once that is complete every other shell cache is deleted (other versions, and the one
- *    unversioned cache of the workers before this one). One page is never answered with two versions' files. Of
+ *    it lists, and is written into index.html), atlas-shell-<version>. The version belongs to the page: each page is
+ *    answered from its own version only (its cache, or the network while it serves that version), else told to
+ *    reload; never with two versions' files. The network's version is checked on every page load (the navigation,
+ *    and the page's precache-shell), not only when sw.js changes: a new one gets a cache of its own, filled with every
+ *    file it lists under `files`, and once that is complete every shell cache no open page uses is deleted (with the
+ *    one unversioned cache of the workers before this one). Of
  *    `variants` (the instruction-set builds of atlas-core) only those the page names, the ones it validated
  *    (precache-variants). A page navigation is answered from the network when it can be, else from the cache.
  *  - data: the page checks each file's sha256 once and keeps it itself, by sha256 (OPFS, or this worker's data cache
@@ -72,17 +74,28 @@ async function currentManifest() {
     return manifest || new Map();
 }
 
-// ------------------------------------------------------------------ the app shell, one cache per version
-// shell.json's `version` (a hash of every file it lists, vite.config.ts) names the cache that holds those files. A
-// cache is complete once it holds shell.json, which is written last. The worker serves one version (`shell`): the one
-// shell.json named at the latest check, or after a restart the complete cache. A check runs on every page load (the
-// navigation, and the page's precache-shell message), not only when sw.js changes: when the version differs, the new
-// version's cache is filled with every file it lists, fetched past the HTTP cache, and once it is complete every other
-// shell cache is deleted. Meanwhile the page is answered from the new version's cache or the network, never from
-// another version's cache, so one page never gets two versions' files.
-let shell = null; // { version, json, files: Set<url>, variants: Set<url> } of the version served
+// ------------------------------------------------------------------ the app shell: one cache per version, a version per page
+// shell.json's `version` (a hash of every file it lists, vite.config.ts) names the cache that holds those files; the
+// build writes it into its index.html too (<meta name="atlas-version">). A cache is complete once it holds shell.json,
+// which is written last. The version belongs to the page: the worker reads it from the index.html it answers a
+// navigation with (a page another worker answered posts it: precache-shell), records it for that page and for the
+// workers it starts (persisted in PAGES, so a restarted worker still knows it), and answers every request of the page
+// from that version only: its cache, or the network while the network serves that version (the latest index.html the
+// network sent, else the latest shell.json). A page whose version the network no longer serves and whose cache lacks
+// the file gets HTTP 410 and is told to reload (version-gone): never another version's file. shell.json is checked on
+// every page load (the navigation, and precache-shell); the network's version is filled into its own cache, and once
+// it is complete every shell cache that no open page uses is deleted (with the one unversioned cache of the workers
+// before this one). A navigation offline gets the newest complete version.
+const PAGES = 'atlas-pages'; // the version of each page (by client id), and the newest complete version
+const pageBase = new URL('__atlas/page/', scope).href;
+const latestUrl = new URL('__atlas/latest', scope).href;
+let listed = null; // { version, json, files: Set<url>, variants: Set<url> } of the latest shell.json the network sent
+let navVersion = null; // the version of the latest index.html the network sent
+let latest = null; // the newest complete version ('' none), as PAGES records it
 let checking = null; // the check in flight
 const filling = new Map(); // cache name -> its fill in flight
+const pages = new Map(); // client id -> version
+const shells = new Map(); // version -> its shell.json, parsed
 
 const cacheName = (s) => SHELL + s.version;
 const isShellCache = (name) => name === LEGACY_SHELL || name.startsWith(SHELL);
@@ -95,12 +108,20 @@ const bare = (u) => {
 
 function shellOf(json) {
     if (!json || typeof json.version !== 'string' || !json.version) return null;
-    return {
+    const s = {
         version: json.version,
         json,
         files: new Set((json.files || []).map((f) => new URL(f, scope).href)),
         variants: new Set((json.variants || []).map((f) => new URL(f, scope).href)),
     };
+    shells.set(s.version, s);
+    return s;
+}
+
+/** The version an index.html names (vite.config.ts writes it in), or null. */
+function pageVersion(html) {
+    const m = /<meta name="atlas-version" content="([^"]+)"/.exec(html);
+    return m ? m[1] : null;
 }
 
 /** An existing cache, never one made empty by asking for it. */
@@ -119,45 +140,77 @@ async function completeShell(name) {
     }
 }
 
-/** The version held: the one the latest check chose, else the complete cache (after a restart, or offline). */
-async function heldShell() {
-    if (shell) return shell;
+/** Records the version of page (or worker) `id`; at once in memory, so the page's own requests already find it. */
+async function remember(id, version) {
+    if (!id || !version) return;
+    pages.set(id, version);
+    await (await caches.open(PAGES)).put(pageBase + encodeURIComponent(id), new Response(version));
+}
+
+async function versionOf(id) {
+    if (!id) return null;
+    if (pages.has(id)) return pages.get(id);
+    const cache = await openIfAny(PAGES);
+    const hit = cache && (await cache.match(pageBase + encodeURIComponent(id)));
+    const v = hit ? await hit.text() : null;
+    if (v) pages.set(id, v);
+    return v;
+}
+
+/** The newest complete version: for a navigation offline, and a page of no known version. */
+async function latestShell() {
+    if (latest === null) {
+        const cache = await openIfAny(PAGES);
+        const hit = cache && (await cache.match(latestUrl));
+        latest = hit ? await hit.text() : '';
+    }
+    const s = latest && (await completeShell(SHELL + latest));
+    if (s) return s;
     for (const name of await caches.keys()) {
         if (!name.startsWith(SHELL)) continue;
-        const s = await completeShell(name);
-        if (s && cacheName(s) === name) return (shell = s);
+        const c = await completeShell(name);
+        if (c && cacheName(c) === name) return c;
     }
     return null;
 }
 
-/** The version served: the held one, once the check in flight (a page load's) has said which it is. */
-async function servedShell() {
-    if (checking) await checking.catch(() => {});
-    return heldShell();
-}
-
-/** shell.json from the network, its version compared with the one served; resolves to the version now served. */
+/** shell.json from the network: resolves to it (null offline). */
 function checkShell() {
     if (!checking) {
         checking = (async () => {
-            let fresh = null;
             try {
                 const res = await fetch(shellUrl, { cache: 'no-cache' });
-                if (res.ok) fresh = shellOf(await res.json());
+                const s = res.ok ? shellOf(await res.json()) : null;
+                if (s) listed = s;
             } catch (e) {
-                /* offline: the version held stays served */
+                /* offline: the versions held stay served */
             }
-            if (!fresh) return heldShell();
-            if (!shell || shell.version !== fresh.version) shell = fresh;
-            return shell;
+            return listed;
         })().finally(() => (checking = null));
     }
     return checking;
 }
 
+/** The version the network serves: of the latest index.html it sent, else of shell.json (checked if need be). */
+async function networkVersion() {
+    if (checking) await checking.catch(() => {});
+    if (navVersion) return navVersion;
+    const s = listed || (await checkShell());
+    return s ? s.version : null;
+}
+
+/** The version of a page the worker knows none for (another worker answered its navigation): the network's, else
+ *  the newest complete one. */
+async function currentVersion() {
+    const v = await networkVersion();
+    if (v) return v;
+    const s = await latestShell();
+    return s ? s.version : null;
+}
+
 /** Fills the cache of version `s` with every file it lists that it does not hold yet; once it holds them all, it is
- *  marked complete, anything it does not list is dropped from it, and, if it is still the version served, every other
- *  shell cache is deleted. */
+ *  marked complete (anything it does not list is dropped from it) and, if it is the network's version, recorded as
+ *  the newest. */
 function fillShell(s) {
     const name = cacheName(s);
     if (!filling.has(name)) {
@@ -176,33 +229,61 @@ function fillShell(s) {
                 for (const r of await cache.keys()) if (!s.files.has(r.url) && !s.variants.has(r.url)) await cache.delete(r);
                 await cache.put(shellUrl, new Response(JSON.stringify(s.json), { headers: { 'Content-Type': 'application/json' } }));
             }
-            if (held === files.length && shell && shell.version === s.version) await pruneShells(name);
+            if (held === files.length && s.version === (await networkVersion())) {
+                latest = s.version;
+                await (await caches.open(PAGES)).put(latestUrl, new Response(s.version));
+            }
             return { held, total: files.length };
         })().finally(() => filling.delete(name)));
     }
     return filling.get(name);
 }
 
-/** Deletes every shell cache but `keep`: other versions, and the unversioned one of the workers before this one. */
-async function pruneShells(keep) {
-    for (const name of await caches.keys()) if (isShellCache(name) && name !== keep) await caches.delete(name);
+/** Once the network's version is complete: deletes every shell cache no open page (or its worker) uses, and the
+ *  records of pages no longer open, but those of the network's version. */
+async function pruneShells() {
+    const nv = await networkVersion();
+    if (!nv || !(await completeShell(SHELL + nv))) return;
+    const open = new Set((await self.clients.matchAll({ includeUncontrolled: true, type: 'all' })).map((c) => c.id));
+    const used = new Set([nv]);
+    for (const id of open) {
+        const v = await versionOf(id);
+        if (v) used.add(v);
+    }
+    for (const name of await caches.keys()) if (isShellCache(name) && !(name.startsWith(SHELL) && used.has(name.slice(SHELL.length)))) await caches.delete(name);
+    const records = await openIfAny(PAGES);
+    if (!records) return;
+    for (const r of await records.keys()) {
+        if (!r.url.startsWith(pageBase)) continue;
+        const id = decodeURIComponent(r.url.slice(pageBase.length));
+        if (open.has(id) || (await versionOf(id)) === nv) continue;
+        pages.delete(id);
+        await records.delete(r);
+    }
 }
 
-/** The check the page posts on each load (precache-shell), and the install's: resolves once the version is held. */
+/** The check the page posts on each load (precache-shell), and the install's: resolves once the network's version is
+ *  held, and the caches no open page uses are deleted. */
 async function precacheShell() {
     const s = await checkShell();
-    return s ? fillShell(s) : { held: 0, total: 0 };
+    const r = s ? await fillShell(s) : { held: 0, total: 0 };
+    await pruneShells();
+    return r;
 }
 
-// the wasm variants the page validated: only those the version served lists as variants
-async function precacheVariants(files) {
-    const s = await servedShell();
+// the wasm variants the page validated: only those its version lists as variants, fetched only while the network
+// serves that version
+async function precacheVariants(files, id) {
+    const v = (await versionOf(id)) || (await currentVersion());
+    const s = v && (shells.get(v) || (await completeShell(SHELL + v)));
     if (!s) return { held: 0, total: 0 };
     const want = (files || []).map((f) => new URL(f, scope).href).filter((u) => s.variants.has(u));
     const cache = await caches.open(cacheName(s));
+    const online = v === (await networkVersion());
     let held = 0;
     for (const url of want) {
         if (await cache.match(url)) { held++; continue; }
+        if (!online) continue;
         try {
             const res = await fetch(url, { cache: 'no-cache' });
             if (res.ok) { await cache.put(url, res); held++; }
@@ -271,30 +352,57 @@ function pastHttpCache(request) {
     return request.cache === 'default' ? new Request(request, { cache: 'no-cache' }) : request;
 }
 
+/** A page of a version the network no longer serves asked for a file its version's cache lacks: it is told to reload,
+ *  and gets no other version's file. */
+async function gone(id) {
+    const client = id && (await self.clients.get(id));
+    if (client) client.postMessage({ type: 'version-gone' });
+    return new Response('This page is of a version of the site that is no longer served: reload the page.', { status: 410, statusText: 'Gone' });
+}
+
 async function shellResponse(request, event) {
     if (request.mode === 'navigate') {
-        // a page load: shell.json's version is checked while the page is fetched; the page's own requests wait for it
+        // a page load: shell.json is checked while the page is fetched; the page's version is the one its index.html names
         const check = checkShell();
-        if (event) event.waitUntil(check.then((s) => s && fillShell(s)).catch(() => {}));
+        if (event) event.waitUntil(check.then((s) => s && fillShell(s)).then(() => pruneShells()).catch(() => {}));
+        const id = event && event.resultingClientId;
         try {
-            return await fetch(pastHttpCache(request));
+            const res = await fetch(pastHttpCache(request));
+            const v = res.ok ? pageVersion(await res.clone().text()) : null;
+            if (v) {
+                navVersion = v;
+                const kept = remember(id, v).catch(() => {});
+                if (event) event.waitUntil(kept);
+            }
+            return res;
         } catch (e) {
-            const s = await servedShell();
+            const s = await latestShell();
             const cache = s && (await openIfAny(cacheName(s)));
             const hit = cache && ((await cache.match(request, { ignoreSearch: true })) || (await cache.match(scope)));
-            if (hit) return hit;
+            if (hit) {
+                const kept = remember(id, s.version).catch(() => {});
+                if (event) event.waitUntil(kept);
+                return hit;
+            }
             throw e;
         }
     }
-    const s = await servedShell();
-    const cache = s && (await openIfAny(cacheName(s)));
+    const id = event && event.clientId;
+    const own = await versionOf(id);
+    const v = own || (await currentVersion());
+    // a worker the page starts (its script's request names the worker's client) is of the page's version
+    if (event && event.resultingClientId && v) event.waitUntil(remember(event.resultingClientId, v).catch(() => {}));
+    const cache = v && (await openIfAny(SHELL + v));
     const hit = cache && (await cache.match(request, { ignoreSearch: true }));
     if (hit) return hit;
+    const nv = await networkVersion();
+    if (own && nv && nv !== own) return gone(id);
     const url = bare(request.url);
-    const listed = !!s && (s.files.has(url) || s.variants.has(url));
-    const res = await fetch(listed ? pastHttpCache(request) : request);
-    // a file of the version served that it did not hold yet (a page's module, the variant the page validated) is kept
-    if (cache && listed && res.ok && res.status === 200 && !request.headers.has('range')) await cache.put(url, res.clone());
+    const s = v && shells.get(v);
+    const listedFile = !!s && (s.files.has(url) || s.variants.has(url));
+    const res = await fetch(listedFile ? pastHttpCache(request) : request);
+    // a file of the page's version that its cache did not hold yet (a page's module, the variant it validated) is kept
+    if (cache && listedFile && v === nv && res.ok && res.status === 200 && !request.headers.has('range')) await cache.put(url, res.clone());
     return res;
 }
 
@@ -303,11 +411,11 @@ if (typeof window === 'undefined') {
         self.skipWaiting();
         event.waitUntil(precacheShell().catch(() => {}));
     });
-    // the shell caches of other versions (and the one unversioned cache of the workers before this one) are deleted
-    // once the version served is complete
+    // the shell caches no open page uses (and the one unversioned cache of the workers before this one) are deleted
+    // once the network's version is complete
     self.addEventListener("activate", (event) => event.waitUntil(Promise.all([
         self.clients.claim(),
-        servedShell().then(async (s) => s && (await completeShell(cacheName(s))) && pruneShells(cacheName(s))).catch(() => {}),
+        pruneShells().catch(() => {}),
     ])));
 
     self.addEventListener("message", (ev) => {
@@ -329,10 +437,12 @@ if (typeof window === 'undefined') {
             ev.waitUntil(keepAtlas(ev.data.body).then((r) => port && port.postMessage(r)));
         } else if (ev.data.type === "precache-variants") {
             const port = ev.ports[0];
-            ev.waitUntil(precacheVariants(ev.data.files).then((r) => port && port.postMessage(r)));
+            ev.waitUntil(precacheVariants(ev.data.files, ev.source && ev.source.id).then((r) => port && port.postMessage(r)));
         } else if (ev.data.type === "precache-shell") {
             const port = ev.ports[0];
-            ev.waitUntil(precacheShell().then((r) => port && port.postMessage(r)));
+            // a page names its version (a page another worker answered: this worker has no record of it)
+            const kept = remember(ev.source && ev.source.id, ev.data.version).catch(() => {});
+            ev.waitUntil(kept.then(() => precacheShell()).then((r) => port && port.postMessage(r)));
         }
     });
 

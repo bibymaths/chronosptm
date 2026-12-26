@@ -24,7 +24,7 @@
     </div>
   {/if}
   {#if site.siteUpdated}
-    <div class="warn" role="alert" data-testid="site-updated">{SITE_UPDATED}</div>
+    <div class="warn" role="alert" data-testid="site-updated">{site.siteUpdated === 'open' ? 'This site was updated since this page was opened. Reload the page.' : SITE_UPDATED}</div>
   {/if}
   {#if site.updated}
     <div class="warn" role="alert" data-testid="updated">This snapshot was updated. Reload the page to see the new one.</div>
