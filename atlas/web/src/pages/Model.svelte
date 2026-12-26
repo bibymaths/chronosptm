@@ -521,8 +521,9 @@
   const zenSubtitle = $derived(knobs && changes ? changeItems(scenario, knobs, nameOf).map((c) => c.text).join('; ') : 'no change: the model as fitted')
   /** why the fill is as fitted while there is a change: nothing runs here, or it is being simulated */
   const zenSame = $derived(phase === 'unavailable' ? 'the model does not run here, so nothing is changed' : !changes ? null : simFailure ? 'your change could not be simulated: as fitted is drawn' : 'your change is being simulated: as fitted until then')
-  /** Zen's own fold of its knobs panel (the link's knobs is the Explorer's, kept for when Zen is left) */
-  let zenKnobs = $state(true)
+  /** Zen's own fold of its knobs panel, in the link (zknobs; the link's knobs is the Explorer's, kept for when Zen is
+   *  left): a toggle, so the history entry is replaced */
+  const zenFold = (open: boolean) => setState({ zknobs: open ? 'open' : 'closed' })
   /** the Explorer's Zen mode button, and whether it gets the focus back once the Explorer is shown again (Zen left) */
   let zenButton = $state<HTMLButtonElement>()
   let backToZenButton = false
@@ -553,7 +554,7 @@
       title={id} {graph} {knobs} {fitted} {fittedFrom} {changed} subtitle={zenSubtitle} same={zenSame} {timeUnit}
       waiting={phase === 'opening' ? waiting : 'The run stores no trajectory the network can draw.'}
       measuredOf={{ parity: data.parity, units, entities: data.entities, studyKey: data.run.study_key, measured: data.measured }}
-      bind:open={zenKnobs} bind:knobsW onsizes={keepSizes} onexit={exitZen} panel={knobsPanel} notes={headNotes}
+      bind:open={() => s.zknobs === 'open', zenFold} bind:knobsW onsizes={keepSizes} onexit={exitZen} panel={knobsPanel} notes={headNotes}
     />
   {/await}
 {:else}

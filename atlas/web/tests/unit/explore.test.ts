@@ -23,11 +23,32 @@ describe('the page state in the URL', () => {
   })
 
   it('every field round-trips', () => {
-    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', view: 'changed', derived: true, sim: { k: 7, pool: 'measured' }, zen: true, x: '[["dose",["knockout","K10001"]]]' }
+    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', view: 'changed', derived: true, sim: { k: 7, pool: 'measured' }, zen: true, zknobs: 'closed', x: '[["dose",["knockout","K10001"]]]' }
     const q = writeState(s)
     expect(readState(Object.fromEntries(new URLSearchParams(q)))).toEqual(s)
     // a fixed order, so one view is one link
-    expect(q.split('&').map((kv) => kv.split('=')[0])).toEqual(['entity', 'view', 'derived', 'style', 'net', 'plots', 'knobs', 't', 'cp', 'dd', 'scale', 'sim', 'zen', 'x'])
+    expect(q.split('&').map((kv) => kv.split('=')[0])).toEqual(['entity', 'view', 'derived', 'style', 'net', 'plots', 'knobs', 't', 'cp', 'dd', 'scale', 'sim', 'zen', 'zknobs', 'x'])
+  })
+
+  it("Zen's knobs fold (zknobs) round-trips apart from the Explorer's, is shared, and open is left out", () => {
+    expect(DEFAULT_STATE.zknobs).toBe('open')
+    const folded: ExploreState = { ...DEFAULT_STATE, zen: true, zknobs: 'closed' }
+    expect(writeState(folded)).toBe('zen=1&zknobs=closed')
+    expect(readState({ zen: '1', zknobs: 'closed' })).toEqual(folded)
+    // the Explorer's own fold is another: each keeps its own
+    expect(readState({ knobs: 'closed', zen: '1' })).toEqual({ ...DEFAULT_STATE, knobs: 'closed', zen: true })
+    expect(writeState({ ...DEFAULT_STATE, knobs: 'closed', zknobs: 'closed' })).toBe('knobs=closed&zknobs=closed')
+    // open is the default: never written, and read as the default when a link names it
+    expect(writeState({ ...DEFAULT_STATE, zen: true, zknobs: 'open' })).toBe('zen=1')
+    expect(readState({ zen: '1', zknobs: 'open' })).toEqual({ ...DEFAULT_STATE, zen: true })
+    // kept while Zen is left (the Explorer's view keeps it for Zen's next opening, as Zen keeps cp and sim)
+    expect(writeState({ ...folded, zen: false })).toBe('zknobs=closed')
+    // Share and Copy link hold it
+    expect(writeState(shareState(folded, 30, 240))).toBe('t=30&zen=1&zknobs=closed')
+    // a value the page does not have is left out and named
+    const dropped: string[] = []
+    expect(readState({ zen: '1', zknobs: 'rail' }, dropped)).toEqual({ ...DEFAULT_STATE, zen: true })
+    expect(dropped).toEqual(['zknobs=rail (not open or closed)'])
   })
 
   it('the cards shown (view) and the derived chip round-trip; a link without them keeps the defaults', () => {
