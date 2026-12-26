@@ -1,7 +1,8 @@
 // The atlas's colour tokens: Slate (light) and Midnight (dark), from the spec's Look section
 // (docs/superpowers/specs/2026-12-25-explore-the-model-design.md); the scrim behind a dialog or drawer is the v3
 // mockup's --scrim (docs/superpowers/mockups/2026-12-25-explore-the-model-v3.html). atlas.css declares each as
-// --atlas-<name>; tests/unit/theme.test.ts checks the two against each other.
+// --atlas-<name>; tests/unit/theme.test.ts checks the two against each other. The pages read atlas.css alone, so this
+// is the tests' copy (the e2e tests read it too).
 export type TokenName =
   | 'bg' | 'surface' | 'surface-2' | 'border' | 'border-strong' | 'ink' | 'ink-2' | 'ink-3' | 'accent' | 'accent-ink' | 'accent-soft' | 'change' | 'change-soft' | 'up' | 'down' | 'net-bg' | 'glyph' | 'level-1' | 'level-2' | 'ring' | 'halo-up' | 'halo-down' | 'grid' | 'scrim'
 

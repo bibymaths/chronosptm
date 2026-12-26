@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { MIDNIGHT, SLATE, type TokenName } from '../../src/lib/ui/tokens'
+import { MIDNIGHT, SLATE, type TokenName } from '../tokens'
 
-// the spec's Look section, written out again: the test does not take its expectations from tokens.ts
+// the spec's Look section, written out again: the test does not take its expectations from ../tokens.ts
 const NAMES: TokenName[] = ['bg', 'surface', 'surface-2', 'border', 'border-strong', 'ink', 'ink-2', 'ink-3', 'accent', 'accent-ink', 'accent-soft', 'change', 'change-soft', 'up', 'down', 'net-bg', 'glyph', 'level-1', 'level-2', 'ring', 'halo-up', 'halo-down', 'grid', 'scrim']
 const spec = (values: string) => Object.fromEntries(values.split(' ').map((v, i) => [NAMES[i], v]))
 // the scrim, behind a dialog or a drawer: the v3 mockup's --scrim

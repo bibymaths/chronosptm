@@ -1,5 +1,5 @@
 /* The atlas's own layout, on phoskintime-vis's tokens (src/vendor/pkv/app.css): the same family as the three viewers. */
-/* Slate (light) and Midnight (dark); the values are src/lib/ui/tokens.ts, checked by tests/unit/theme.test.ts.
+/* Slate (light) and Midnight (dark); the values are tests/tokens.ts, checked by tests/unit/theme.test.ts.
    Midnight is for screens only, so print keeps Slate. The vendored --pkv-* tokens follow, on the same element as
    data-theme (<html>); .pkv-light (exports) keeps the vendored light values. */
 :root {

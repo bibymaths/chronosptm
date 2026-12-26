@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, settledWithoutExpect, clean } from './fixtures'
-import { MIDNIGHT, SLATE } from '../../src/lib/ui/tokens'
+import { MIDNIGHT, SLATE } from '../tokens'
 
 const MODEL = '/model/run-open-1'
 const STUDY = 'Synthetic2026_atlas_open'
@@ -324,7 +324,7 @@ test.describe('the dialogs’ backdrop', () => {
       await go(MODEL)
       await expect(page.locator(`html[data-theme=${scheme}]`)).toHaveCount(1)
       await answered(page)
-      // a colour as the browser computes it: the token's value (tokens.ts) and the token itself (atlas.css)
+      // a colour as the browser computes it: the token's value (tests/tokens.ts) and the token itself (atlas.css)
       const computed = (c: string) => page.evaluate((c) => {
         const p = document.createElement('div')
         p.style.backgroundColor = c
