@@ -1,7 +1,9 @@
-// Zen mode's document (src/lib/zen/graph.ts) where the measured values have more than one condition. Every name and
-// value is INVENTED.
+// Zen mode's document (src/lib/zen/graph.ts) where the measured values have more than one condition, and where your
+// change is on a time grid of its own. Every name and value is INVENTED.
 import { describe, expect, it } from 'vitest'
-import { replicateMeans } from '../../src/lib/zen/graph'
+import type { Knobs, SimResult } from '../../src/lib/engine/types'
+import { buildGraph } from '../../src/lib/explore/graph'
+import { replicateMeans, zenGraph, type ZenOptions } from '../../src/lib/zen/graph'
 
 describe('the measured values of two conditions are never mixed (replicateMeans)', () => {
   // conditions A and B share replicate r1 and the time 30
@@ -37,5 +39,48 @@ describe('the measured values of two conditions are never mixed (replicateMeans)
     const a = points.filter((p) => p.condition === 'A')
     expect(replicateMeans(a, 'measured').label).toBe('measured, mean ± SD of the replicates at each time (computed by the atlas)')
     expect(replicateMeans(a.map((p) => ({ ...p, condition: null })), 'measured')).toEqual(replicateMeans(a, 'measured'))
+  })
+})
+
+describe('each layer of Zen has its own index (zenGraph words)', () => {
+  const knobs: Knobs = {
+    parameters: [],
+    kinases: [{ id: 'K1', label: null, ck: null, inh: null, ton: null, toff: null, pulse_toff: null, pulse_tau: null }],
+    genes: [{ id: 'G1', label: null, A: null }],
+    sites: [{ id: 'G1_S_1', gene: 'G1', label: 'S_1' }],
+    edges: [{ kind: 'kinase-site', from: 'K1', to: 'G1_S_1', param: 'w1', value: 2 }],
+    species: [{ sbml_id: 'Kt_K1', kind: 'kinase', entity_id: null }, { sbml_id: 'X_G1_S_1', kind: 'site', entity_id: null }],
+    omitted: [], reaction_pairs: [], unpaired: [], t_end: 30, measured_times: [], time_unit: 'min',
+    solver: { atol: null, rtol: null, max_steps: null, from: {} },
+  }
+  const graph = buildGraph(knobs)
+  const SITE = 'site:G1_S_1'
+  const result = (times: number[], v: number[]): SimResult => ({ times: Float64Array.from(times), series: new Map([['X_G1_S_1', Float64Array.from(v)]]), label: 'simulated by the atlas (sbmlsim-core 0.106.0)' })
+  const fitted = result([0, 10, 20, 30], [1, 2, 4, 2])
+  /** the words of a layer name the layer and the index they were asked at */
+  const why = (_sbml: string, which: 'fitted' | 'changed', i: number) => `${which} ${i}`
+  const OPTS: ZenOptions = { title: 'run-invented', subtitle: 'Inhibit K1 · 100 %', fittedFrom: 'simulated', timeUnit: 'min', why }
+
+  it('your change on the same grid: the index of the document is its own', () => {
+    const doc = zenGraph(graph, fitted, result([0, 10, 20, 30], [1, 1, 1, 1]), new Map(), OPTS)
+    expect([0, 1, 2, 3].map((i) => doc.words!(SITE, 'series', i))).toEqual(['changed 0', 'changed 1', 'changed 2', 'changed 3'])
+    expect(doc.words!(SITE, 'fitted', 2)).toBe('fitted 2')
+  })
+
+  it('your change on a grid of its own: its words at its own index of the same time, never at the index of as fitted', () => {
+    // a point more, at t = 5: t = 10 is its index 2, t = 30 its index 4
+    const doc = zenGraph(graph, fitted, result([0, 5, 10, 20, 30], [1, 1, 1, 1, 1]), new Map(), OPTS)
+    expect([0, 1, 2, 3].map((i) => doc.words!(SITE, 'series', i))).toEqual(['changed 0', 'changed 2', 'changed 3', 'changed 4'])
+    // as fitted keeps its own
+    expect([0, 1, 2, 3].map((i) => doc.words!(SITE, 'fitted', i))).toEqual(['fitted 0', 'fitted 1', 'fitted 2', 'fitted 3'])
+  })
+
+  it('a time of the document between two of your change\'s: the words both have, else none; outside its times none', () => {
+    // your change at 0, 15 and 25: t = 10 and 20 lie between two of its samples, t = 30 after its last
+    const changed = result([0, 15, 25], [1, 1, 1])
+    const doc = zenGraph(graph, fitted, changed, new Map(), OPTS)
+    expect([0, 1, 2, 3].map((i) => doc.words!(SITE, 'series', i))).toEqual(['changed 0', null, null, null])
+    const floor = zenGraph(graph, fitted, changed, new Map(), { ...OPTS, why: (_s, which, i) => (which === 'changed' && i < 2 ? 'at the floor' : null) })
+    expect([0, 1, 2, 3].map((i) => floor.words!(SITE, 'series', i))).toEqual(['at the floor', 'at the floor', null, null])
   })
 })

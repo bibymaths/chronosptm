@@ -48,15 +48,25 @@ const label = (n: Node) => {
 }
 const values = (v: Float64Array) => Array.from(v, (x) => (Number.isFinite(x) ? x : null))
 const sameTimes = (a: Float64Array, b: Float64Array) => a.length === b.length && a.every((t, i) => t === b[i])
-/** a series at other times: a straight line between two samples that both have a value, else no value */
-function onTimes(v: Float64Array, from: Float64Array, to: Float64Array): (number | null)[] {
+/** each time of `to` as the samples of `from` it is at ([i, i]) or between ([i - 1, i]); null before the first or after
+ *  the last */
+function samplesAt(from: Float64Array, to: Float64Array): ([number, number] | null)[] {
   return Array.from(to, (t) => {
     let hi = 0
     while (hi < from.length && from[hi] < t) hi++
-    if (hi < from.length && from[hi] === t) return Number.isFinite(v[hi]) ? v[hi] : null
-    if (hi === 0 || hi === from.length) return null
-    const a = v[hi - 1], b = v[hi]
-    return Number.isFinite(a) && Number.isFinite(b) ? a + ((b - a) * (t - from[hi - 1])) / (from[hi] - from[hi - 1]) : null
+    if (hi < from.length && from[hi] === t) return [hi, hi]
+    return hi === 0 || hi === from.length ? null : [hi - 1, hi]
+  })
+}
+/** a series at other times: a straight line between two samples that both have a value, else no value */
+function onTimes(v: Float64Array, from: Float64Array, to: Float64Array, at: ([number, number] | null)[]): (number | null)[] {
+  return Array.from(to, (t, i) => {
+    const s = at[i]
+    if (!s) return null
+    const [lo, hi] = s
+    if (lo === hi) return Number.isFinite(v[hi]) ? v[hi] : null
+    const a = v[lo], b = v[hi]
+    return Number.isFinite(a) && Number.isFinite(b) ? a + ((b - a) * (t - from[lo])) / (from[hi] - from[lo]) : null
   })
 }
 
@@ -70,6 +80,9 @@ export function zenGraph(g: Graph, fitted: SimResult, changed: SimResult | null,
   const series: Record<string, (number | null)[]> = {}
   const fit: Record<string, (number | null)[]> = {}
   const sbmlOf = new Map<string, string>()
+  // your change on a time grid of its own: each time of the document as its samples there (its own index, never as
+  // fitted's); null: the same grid
+  const grid = changed && !sameTimes(changed.times, fitted.times) ? samplesAt(changed.times, fitted.times) : null
   for (const n of g.nodes) {
     const f = n.sbml_id === null ? undefined : fitted.series.get(n.sbml_id)
     if (!f) continue
@@ -77,7 +90,7 @@ export function zenGraph(g: Graph, fitted: SimResult, changed: SimResult | null,
     fit[n.key] = values(f)
     const c = changed?.series.get(n.sbml_id!)
     // your change: as fitted when nothing is changed; no value where its simulation has none of this species
-    series[n.key] = !changed ? fit[n.key] : !c ? Array.from(f, () => null) : sameTimes(changed.times, fitted.times) ? values(c) : onTimes(c, changed.times, fitted.times)
+    series[n.key] = !changed ? fit[n.key] : !c ? Array.from(f, () => null) : !grid ? values(c) : onTimes(c, changed.times, fitted.times, grid)
   }
   const data: Record<string, MeasuredMean> = {}
   for (const [key, m] of measured) if (m.t.length) data[key] = m
@@ -107,7 +120,14 @@ export function zenGraph(g: Graph, fitted: SimResult, changed: SimResult | null,
     words: why
       ? (id: string, layer: 'fitted' | 'series', i: number) => {
         const sbml = sbmlOf.get(id)
-        return sbml === undefined ? null : why(sbml, layer === 'fitted' || !changed ? 'fitted' : 'changed', i)
+        if (sbml === undefined) return null
+        if (layer === 'fitted' || !changed) return why(sbml, 'fitted', i)
+        if (!grid) return why(sbml, 'changed', i)
+        // at a sample of your change, its words; between two, the words both have (else its number), outside none
+        const s = grid[i]
+        if (!s) return null
+        const a = why(sbml, 'changed', s[0])
+        return s[0] === s[1] || a === why(sbml, 'changed', s[1]) ? a : null
       }
       : undefined,
   }
