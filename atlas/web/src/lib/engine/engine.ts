@@ -7,7 +7,8 @@
 //
 // One pool per page, made at its first use. A run's model is prepared once, with every parameter a knob or an
 // experiment sets (toValues of scenario.ts) as varying; each scenario is then one simulatePrepared over the run's
-// output grid, with the solver settings parity.json was checked with. Results are cached per run by scenarioKey
+// output grid, with the solver settings parity.json was checked with. It selects knobs.json's species and the rate of
+// every reaction (model.json's rx_* selections: SimResult.fluxes, for σ). Results are cached per run by scenarioKey
 // (CACHED of them, the least recently used goes first); a failure is not cached and leaves the cache as it was. A
 // newer simulation of a run aborts the older one.
 import { createPool, type Pool, type PreparedPoolSimulation, type SimulationTable } from 'sbmlsim-core/pool'
@@ -52,6 +53,8 @@ interface Run {
   varying: string[]
   /** knobs.json's species the compiled model has, by sbml_id */
   species: string[]
+  /** the reactions whose rates it reports: every rx_* selection of model.json, in its order */
+  reactions: string[]
   request: (settings?: Settings) => object
   /** by the JSON of the settings that replace the run's ("": none) */
   plans: Map<string, Promise<PreparedPoolSimulation>>
@@ -159,8 +162,10 @@ async function open(atlas: Atlas, runId: string): Promise<ModelHandle | Unavaila
   const engine = await enginePool()
   const key = `${runId}#${++serial}`
   await engine.addModel(key, wasm, description)
-  const selectable = new Set((JSON.parse(description) as { selections: { id: string }[] }).selections.map((s) => s.id))
+  const selections = (JSON.parse(description) as { selections: { id: string }[] }).selections.map((s) => s.id)
+  const selectable = new Set(selections)
   const species = knobs.species.map((s) => s.sbml_id).filter((id) => selectable.has(id))
+  const reactions = [...new Set(selections.filter((id) => id.startsWith('rx_')))]
   const times = grid(end, knobs.measured_times)
   // the request of parity's check (engine.py request()) on the page's grid
   const request = (settings?: Settings) => ({
@@ -171,10 +176,10 @@ async function open(atlas: Atlas, runId: string): Promise<ModelHandle | Unavaila
     preinit: [],
     changes: [],
     steady_state: null,
-    selections: ['time', ...species],
+    selections: ['time', ...species, ...reactions],
     settings: { ...parity.settings, ...settings },
   })
-  const run: Run = { key, atlas, pool: engine, varying: [...toValues({ experiments: [], params: {} }, knobs).keys()], species, request, plans: new Map(), cache: new Map(), current: null, closed: false }
+  const run: Run = { key, atlas, pool: engine, varying: [...toValues({ experiments: [], params: {} }, knobs).keys()], species, reactions, request, plans: new Map(), cache: new Map(), current: null, closed: false }
   try {
     await planOf(run)
   } catch (error) {
@@ -228,8 +233,9 @@ function touch(h: ModelHandle, r: Run) {
 }
 
 /**
- * The scenario simulated from 0 to t_end on the run's grid: each species of knobs.json by its sbml_id, labelled
- * ENGINE_LABEL; or, when the solver does not finish, where it stopped and why. Rejects with an AbortError when
+ * The scenario simulated from 0 to t_end on the run's grid: each species of knobs.json by its sbml_id and the rate of
+ * each reaction by its id (fluxes), labelled ENGINE_LABEL; or, when the solver does not finish, where it stopped and
+ * why. Rejects with an AbortError when
  * `signal` aborts or a newer simulation of the run replaces this one, and with the closed run's error when the run was
  * closed, before or while it simulates.
  */
@@ -272,7 +278,7 @@ async function run(h: ModelHandle, s: Scenario, signal?: AbortSignal, settings?:
       if (mine.signal.aborted) throw mine.signal.reason
       return failure(error, h.knobs.time_unit)
     }
-    const result = resultOf(table, r.species)
+    const result = resultOf(table, r.species, r.reactions)
     r.cache.set(key, result)
     if (r.cache.size > CACHED) r.cache.delete(r.cache.keys().next().value!)
     return result
@@ -290,7 +296,7 @@ function failure(error: unknown, unit: string | null): SimFailure {
   return { stoppedAt, message: sentence(`The solver stopped at t = ${+stoppedAt.toPrecision(3)}${unit ? ` ${unit}` : ''}: ${why}`) }
 }
 
-function resultOf(t: SimulationTable, species: string[]): SimResult {
+function resultOf(t: SimulationTable, species: string[], reactions: string[]): SimResult {
   const n = t.columns.length
   const column = (i: number) => {
     const out = new Float64Array(t.nRows)
@@ -299,10 +305,13 @@ function resultOf(t: SimulationTable, species: string[]): SimResult {
   }
   const time = t.columns.indexOf('time')
   if (time < 0) throw new Error(`${ENGINE} returned no time column`)
-  const series = new Map<string, Float64Array>()
-  for (const id of species) {
-    const i = t.columns.indexOf(id)
-    if (i >= 0) series.set(id, column(i))
+  const byId = (ids: string[]) => {
+    const out = new Map<string, Float64Array>()
+    for (const id of ids) {
+      const i = t.columns.indexOf(id)
+      if (i >= 0) out.set(id, column(i))
+    }
+    return out
   }
-  return { times: column(time), series, label: ENGINE_LABEL }
+  return { times: column(time), series: byId(species), fluxes: byId(reactions), label: ENGINE_LABEL }
 }

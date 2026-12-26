@@ -139,6 +139,9 @@ export interface Unavailable {
 export interface SimResult {
   times: Float64Array
   series: Map<string, Float64Array>
+  /** the rate of each reaction (every rx_* selection of model.json, by its id) at `times`, for σ (zen/sigma.ts). The
+   *  engine's simulations carry it; a result built from elsewhere (the stored trajectories) has none. */
+  fluxes?: Map<string, Float64Array>
   /** "simulated by the atlas (sbmlsim-core 0.106.0)" */
   label: string
 }

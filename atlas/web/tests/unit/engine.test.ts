@@ -104,6 +104,45 @@ describe.skipIf(!haveSnapshot)('the engine: a run’s fitted model simulated in 
     expect(compared).toBeGreaterThan(0)
   })
 
+  it('SimResult.fluxes holds every rx_* column of model.json, on the simulated grid', async () => {
+    const r = await simulate(h, FIT)
+    if (!isResult(r)) throw new Error(r.message)
+    const description = JSON.parse(readFileSync(join(SNAPSHOT, ENGINE, 'model.json'), 'utf8')) as { selections: { id: string }[] }
+    const rx = description.selections.map((s) => s.id).filter((id) => id.startsWith('rx_'))
+    const fluxes = JSON.parse(readFileSync(join(SNAPSHOT, ENGINE, 'fluxes.json'), 'utf8'))
+    // the model's 21 reactions, the columns of the parity simulation's fluxes
+    expect(rx).toHaveLength(21)
+    expect(rx).toEqual(fluxes.columns.slice(1))
+    expect([...r.fluxes!.keys()]).toEqual(rx)
+    for (const [id, v] of r.fluxes!) {
+      expect(v.length, id).toBe(r.times.length)
+      expect(v.every(Number.isFinite), id).toBe(true)
+    }
+    // every reaction σ pairs, and every one it leaves out, is there
+    for (const p of h.knobs.reaction_pairs) expect(r.fluxes!.has(p.forward) && r.fluxes!.has(p.reverse), p.node!).toBe(true)
+    for (const id of h.knobs.unpaired) expect(r.fluxes!.has(id), id).toBe(true)
+    // the species are as before: the reaction rates are added to them, not put in their place
+    expect([...r.series.keys()]).toEqual(h.knobs.species.map((s) => s.sbml_id))
+    // they are the reaction rates: at the times of the parity simulation, the fluxes gather stored from it
+    // (fitted-fluxes.f64) within the parity rule
+    const buf = readFileSync(join(SNAPSHOT, ENGINE, fluxes.file))
+    const stored = new Float64Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+    const width = fluxes.columns.length
+    const times = Array.from(r.times)
+    let compared = 0
+    for (let row = 0; row < fluxes.rows; row++) {
+      const i = times.indexOf(stored[row * width])
+      expect(i, `t = ${stored[row * width]}`).toBeGreaterThanOrEqual(0)
+      for (let c = 1; c < width; c++) {
+        const want = stored[row * width + c]
+        const got = r.fluxes!.get(fluxes.columns[c])![i]
+        expect(Math.abs(got - want), `${fluxes.columns[c]} at t = ${times[i]}`).toBeLessThanOrEqual(h.parity.factor * (h.parity.atol + h.parity.rtol * Math.abs(want)))
+        compared++
+      }
+    }
+    expect(compared).toBe(fluxes.rows * rx.length)
+  })
+
   it('knockout of K10001 zeroes its sites', async () => {
     const fitted = await simulate(h, FIT)
     const ko = await simulate(h, KNOCKOUT)
