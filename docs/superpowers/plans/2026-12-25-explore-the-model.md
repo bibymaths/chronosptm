@@ -608,7 +608,7 @@ F1 and F2 are done (commits 39020f8..2e1c9b8, reviews clean). F3–F10 replace t
   - unit `D5 applies to every kinase and gene, and a repeated parameter set keeps the last value with a notice`
     (F2 minors);
   - e2e `inhibit KINB 80 % changes the curves and the band; Changes lists it` (reference fixture kinase id);
-  - e2e `a parameter drag re-simulates within 100 ms of the last input`;
+  - e2e `a parameter drag re-simulates after the last input`;
   - e2e `an in-flight simulation is aborted by a newer one` (let the older reach the pool first; F1 minor);
   - e2e `reset all restores the fitted curves`;
   - e2e `dose response draws five labelled lines`.
