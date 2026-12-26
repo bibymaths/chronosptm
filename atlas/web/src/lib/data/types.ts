@@ -258,7 +258,10 @@ export interface RunEntry {
   /** runs/<run_id>/engine: lifted.xml, model.wasm, model.json, knobs.json, parity.json (atlas/FORMAT.md); null without a fitted SBML */
   engine?: string | null
   licence?: Record<string, unknown>
+  /** the export's entities its stored trajectories join to */
   entities?: string[]
+  /** the ids of its model's genes and kinases (engine/knobs.json), sorted; empty without an engine (atlas/FORMAT.md) */
+  model_entities?: string[]
   layers?: unknown
   producer?: Record<string, unknown>
   rivals?: string[]

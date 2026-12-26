@@ -8,8 +8,9 @@ import type { SearchEntry } from './data/types'
 export interface ModelIndex {
   /** the study keys of export/studies.parquet, in its order (the study order) */
   studies: string[]
-  /** runs/runs.json's runs, in its order: each with the entities its fit holds (runs.json) and its model's genes and
-   *  kinases (engine/knobs.json), the ids of the Explorer's own entities (its TFs among the genes) */
+  /** runs/runs.json's runs, in its order: each with the entities its fit holds (`entities`, the join to the export)
+   *  and its model's genes and kinases (`model_entities`), the ids of the Explorer's own entities (its TFs among the
+   *  genes) */
   runs: { run_id: string; study_key: string; entities: string[] }[]
   /** each run's distance to measured (runs/distances.json: the total rss); null or not listed: none */
   rss: Map<string, number | null>
@@ -17,22 +18,14 @@ export interface ModelIndex {
 
 const DISTANCES = 'runs/distances.json'
 
-/** The index over a snapshot, each file read and checked by the snapshot. A snapshot without runs/distances.json, or
- *  one whose copy is refused, gives no run a distance (that is not an error: atlas/FORMAT.md); a run without an engine,
- *  or whose knobs.json is refused, adds no gene or kinase. */
+/** The index over a snapshot, each file read and checked by the snapshot: runs.json alone says which entities a run's
+ *  model has (atlas/FORMAT.md); no knobs.json is read. A snapshot without runs/distances.json, or one whose copy is
+ *  refused, gives no run a distance (that is not an error: atlas/FORMAT.md). */
 export async function modelIndex(atlas: Atlas): Promise<ModelIndex> {
   const distances = atlas.snap.has(DISTANCES)
     ? atlas.snap.json<{ runs?: { run_id: string; total?: { rss?: number | null } }[] }>(DISTANCES).catch(() => null)
     : Promise.resolve(null)
   const [studies, runs, d] = await Promise.all([atlas.studies(), atlas.runs(), distances])
-  const modelIds = await Promise.all(
-    runs.runs.map(async (r) => {
-      const knobs = r.engine ? `${r.engine}/knobs.json` : null
-      if (!knobs || !atlas.snap.has(knobs)) return []
-      const k = await atlas.snap.json<{ genes?: { id?: unknown }[]; kinases?: { id?: unknown }[] }>(knobs).catch(() => null)
-      return [...(k?.genes ?? []), ...(k?.kinases ?? [])].map((x) => x.id).filter((x): x is string => typeof x === 'string' && x !== '')
-    }),
-  )
   const rss = new Map<string, number | null>(runs.runs.map((r) => [r.run_id, null]))
   for (const r of d?.runs ?? []) {
     const v = r.total?.rss
@@ -40,7 +33,7 @@ export async function modelIndex(atlas: Atlas): Promise<ModelIndex> {
   }
   return {
     studies: studies.map((s) => s.study_key),
-    runs: runs.runs.map((r, i) => ({ run_id: r.run_id, study_key: r.study_key, entities: [...new Set([...(r.entities ?? []), ...modelIds[i]])] })),
+    runs: runs.runs.map((r) => ({ run_id: r.run_id, study_key: r.study_key, entities: [...new Set([...(r.entities ?? []), ...(r.model_entities ?? [])])] })),
     rss,
   }
 }

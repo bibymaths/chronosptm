@@ -1,5 +1,7 @@
 // The site's three routes and the old links that still land (src/lib/route.svelte.ts), and the model an entity of an
 // old link opens (bestModelFor in src/lib/search.ts). Invented ids only.
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Atlas } from '../../src/lib/data/atlas'
 import { Snapshot } from '../../src/lib/data/snapshot'
@@ -115,14 +117,17 @@ describe('the model an entity opens (bestModelFor)', () => {
 })
 
 describe.skipIf(!haveSnapshot)('the demo snapshot: the model an entity opens', () => {
-  const open = (tamper = {}) => Snapshot.load({ base: './data/', fetcher: folderFetcher(SNAPSHOT, tamper), cache: null }).then((s) => new Atlas(s))
+  const open = (tamper = {}, log: string[] = []) => Snapshot.load({ base: './data/', fetcher: folderFetcher(SNAPSHOT, tamper, log), cache: null }).then((s) => new Atlas(s))
 
-  it('reads the studies, the runs, their models’ genes and kinases and runs/distances.json through the snapshot', async () => {
-    const idx = await modelIndex(await open())
+  it('reads the studies, the runs with their models’ entities and runs/distances.json through the snapshot', async () => {
+    const log: string[] = []
+    const idx = await modelIndex(await open({}, log))
     expect(idx.runs.map((r) => r.run_id)).toEqual(['run-open-1', 'run-open-2'])
-    // runs.json's entities, and the genes and kinases of each model (engine/knobs.json), the ids the Explorer's own
-    // entities have: the TF gene T10001 is not measured, so runs.json does not list it
-    for (const r of idx.runs) expect(r.entities).toEqual(['P10001', 'P10001-S-5-phospho', 'P10001-T-9-phospho', 'P10002', 'P10002-Y-3-phospho', 'T10001', 'K10001'])
+    // runs.json's entities (the join to the export), then its model_entities (the genes and kinases of the model, the
+    // ids the Explorer's own entities have): the TF gene T10001 and the kinase K10001 are not measured
+    for (const r of idx.runs) expect(r.entities).toEqual(['P10001', 'P10001-S-5-phospho', 'P10001-T-9-phospho', 'P10002', 'P10002-Y-3-phospho', 'K10001', 'T10001'])
+    // runs.json alone: no run's engine/knobs.json is read for it
+    expect(log.filter((p) => p.endsWith('knobs.json'))).toEqual([])
     expect(idx.studies[0]).toBe('Synthetic2026_atlas_open')
     // the two runs are as far from the measured values as each other: the first in run order
     expect(idx.rss.get('run-open-1')).toBe(idx.rss.get('run-open-2'))
@@ -138,12 +143,29 @@ describe.skipIf(!haveSnapshot)('the demo snapshot: the model an entity opens', (
     expect(bestModelFor('Z9ZZK6', idx)).toBeNull()
   })
 
-  it('a refused knobs.json adds no gene or kinase to its run', async () => {
+  it('a refused knobs.json changes nothing: runs.json lists the model’s entities', async () => {
     const idx = await modelIndex(await open({ 'runs/run-open-1/engine/knobs.json': (b: Uint8Array) => b.map((x, i) => (i === 10 ? x ^ 1 : x)) }))
+    expect(idx.runs[0].entities).toContain('K10001')
+    expect(bestModelFor('K10001', idx)).toBe('run-open-1')
+    expect(bestModelFor('T10001', idx)).toBe('run-open-1')
+  })
+
+  it('a run without model_entities adds only its entities', async () => {
+    const without = (b: Uint8Array) => {
+      const r = JSON.parse(new TextDecoder().decode(b))
+      delete r.runs[0].model_entities
+      return new TextEncoder().encode(JSON.stringify(r))
+    }
+    const fix = (b: Uint8Array) => {
+      // runs.json changed: atlas.json lists its new sha256, as a snapshot sealed that way would
+      const a = JSON.parse(new TextDecoder().decode(b))
+      const changed = without(new Uint8Array(readFileSync(`${SNAPSHOT}/runs/runs.json`)))
+      Object.assign(a.files.find((f: { path: string }) => f.path === 'runs/runs.json'), { sha256: createHash('sha256').update(changed).digest('hex'), bytes: changed.byteLength })
+      return new TextEncoder().encode(JSON.stringify(a))
+    }
+    const idx = await modelIndex(await open({ 'atlas.json': fix, 'runs/runs.json': without }))
     expect(idx.runs[0].entities).toEqual(['P10001', 'P10001-S-5-phospho', 'P10001-T-9-phospho', 'P10002', 'P10002-Y-3-phospho'])
     expect(bestModelFor('K10001', idx)).toBe('run-open-2')
-    expect(bestModelFor('T10001', idx)).toBe('run-open-2')
-    expect(bestModelFor('P10002', idx)).toBe('run-open-1')
   })
 
   it('a snapshot without runs/distances.json, or one that refuses it, has no distances', async () => {
