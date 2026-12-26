@@ -532,9 +532,14 @@
   /** the Explorer's Zen mode button, and whether it gets the focus back once the Explorer is shown again (Zen left) */
   let zenButton = $state<HTMLButtonElement>()
   let backToZenButton = false
+  /** one of the run's engine files (Zen's Flow reads fluxes.json and sigma.json), or null where the snapshot lists none */
+  const engineJson = (file: string): Promise<unknown> | null => {
+    const engine = data?.run.engine
+    return engine && atlas.snap.has(`${engine}/${file}`) ? atlas.snap.json(`${engine}/${file}`) : null
+  }
   function exitZen() {
     backToZenButton = true
-    setState({ zen: false })
+    setState({ zen: false, flow: false })
   }
   $effect(() => {
     if (!zenButton || !backToZenButton) return
@@ -560,6 +565,7 @@
       waiting={phase === 'opening' ? waiting : 'The run stores no trajectory the network can draw.'}
       measuredOf={{ parity: data.parity, units, entities: data.entities, studyKey: data.run.study_key, measured: data.measured }}
       bind:open={() => s.zknobs === 'open', zenFold} bind:knobsW onsizes={keepSizes} onexit={exitZen} panel={knobsPanel} notes={headNotes}
+      flow={s.flow} onflow={(on) => setState({ flow: on })} {engineJson}
     />
   {:catch e}
     <!-- Zen's own chunk did not load: said, with the way out Zen's own Exit Zen would have been -->

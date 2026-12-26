@@ -314,6 +314,25 @@ function mount(el, graph, opts = {}) {
     locate(tplay);
     return Object.fromEntries(N.map((n) => [n.id, {ring: n.fit ? zlevel(n, strict(n.fit)) : null, fill: n.series ? zlevel(n, strict(n.series)) : null, dashed: n.data ? zlevel(n, dataAt(n, tplay)) : null}]));
   }
+  /* chronosptm atlas patch (CHANGES.md): Zen's Flow draws σ, the entropy production rate (src/lib/zen/flow.ts), given
+     by setSigma: on its own grid sig.t, each node's term (null missing), the total, and the words of each time. The
+     dots around a node follow its term on the largest term (no dots where it is missing, never 0 passed off as a
+     value), the heartbeat's tempo the total on its largest, and the pulse box draws σ(t) with its readout. */
+  let sig = null, sigI = 0;
+  const SIG_DOTS = 16;
+  const sigOn = () => !!sig && zen() && mode === "flow";
+  function sigLocate(t) { const u = sig.t, n = u.length; if (!n || t <= u[0]) return 0; if (t >= u[n - 1]) return n - 1; let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (u[m] <= t) lo = m; else hi = m; } return t - u[lo] < u[hi] - t ? lo : hi; }
+  /** a node's dots at the playhead, 0..1 of its swarm; null: no term (no dots) */
+  function sigLevel(n) { const s = n.sig; if (!s) return null; const v = s[sigI]; return isNum(v) && sig.max > 0 ? clamp(v / sig.max, 0, 1) : null; }
+  function setSigma(f) {
+    sig = f && f.t && f.t.length ? f : null; sigI = 0;
+    const k = Math.min(1, MAX_PARTICLES / ((N.length || 1) * SIG_DOTS));
+    for (const n of N) {
+      n.sig = sig && sig.nodes ? sig.nodes[n.id] || null : null;
+      n.ssw = n.sig ? (n.ssw || Array.from({length: Math.max(1, Math.round(SIG_DOTS * k))}, () => { const rad = n.r * 2 + 5 + Math.pow(rnd(), 0.6) * (12 + n.r * 3); return {ang: rnd() * TAU, rad, b: basis(), sp: (0.00007 + rnd() * 0.0002) * (rnd() < 0.5 ? -1 : 1) * (60 / rad)}; })) : null;
+    }
+    set("mode", mode); panel(); wake();
+  }
   /** a node's card: each layer's value at the playhead, in words where words() has them, "no value" where it has none */
   function zenRows(n) {
     locate(tplay);
@@ -324,6 +343,7 @@ function mount(el, graph, opts = {}) {
       {layer: "fill", label: "fill · your change", value: w("series") ?? fmt(cv), level: zlevel(n, cv), note: (meta.value && meta.value.same) || ""},
       {layer: "dashed", label: "dashed · measured", value: !d ? "no value (not measured)" : obs === null ? "no value (outside the measured times)" : fmt(obs), level: zlevel(n, obs),
         note: obs !== null ? `${d.label || "measured"}: a straight line between samples` : ""},
+      ...(sigOn() && n.sig ? [{layer: "sigma", label: "σ term", value: (sig.card && sig.card(n.id, sigI)) || "missing", level: sigLevel(n), note: ""}] : []),   // atlas patch: σ
     ];
   }
   /** a node with no value in any layer: Zen draws it as a faint dotted outline, and no glow */
@@ -406,7 +426,8 @@ function mount(el, graph, opts = {}) {
       if (n.series) { moved += Math.abs(d * (dt ? ease : 0)); cnt++; }
     }
     for (const l of L) l.act = l.series ? (l.max ? Math.abs(at(l.series) || 0) / l.max : 0) : l.a.has ? Math.abs(l.a.nv) : 0.5;
-    const rate = cnt && dt ? clamp((moved / cnt) / dt * 9000, 0, 1) : 0;
+    let rate = cnt && dt ? clamp((moved / cnt) / dt * 9000, 0, 1) : 0;
+    if (sigOn()) { sigI = sigLocate(tplay); const v = sig.total[sigI]; rate = isNum(v) && sig.maxTotal > 0 ? clamp(v / sig.maxTotal, 0, 1) : 0; }   // atlas patch: the heartbeat follows total σ
     activity += (rate - activity) * Math.min(1, dt / 500);
   }
   function fire(e, now) {
@@ -711,6 +732,18 @@ function mount(el, graph, opts = {}) {
         if (!reduce) { p.ang += p.sp * dt * (1 - 0.5 * still) * (n.has ? 0.6 + 1.6 * Math.abs(n.nv) : 1); if (Math.random() < 0.015) p.band = (p.band + 1) % 3; }
       }
     }
+    // atlas patch: Flow's σ dots, one path a node, as many as its term on the largest; none where it is missing
+    if (flowOn && sig && zen()) for (const n of N) {
+      const q = n.ssw, lv = q ? sigLevel(n) : null; if (lv === null) continue;
+      const show = Math.ceil(q.length * lv), dm = dim(n); if (!show) continue;
+      ctx.fillStyle = n.g.col; ctx.globalAlpha = (dm ? 0.06 : 0.5) * (C.light ? 0.75 : 1) * n.life * still; ctx.beginPath();
+      for (let i = 0; i < show; i++) {
+        const p = q[i], ca = Math.cos(p.ang) * p.rad, sa = Math.sin(p.ang) * p.rad, b = p.b; project(n.x + b[0] * ca + b[3] * sa, n.y + b[1] * ca + b[4] * sa, n.z + b[2] * ca + b[5] * sa, tmp);
+        const sz = clamp(1.6 * tmp[3] / K * uiK(), 0.9, 3); ctx.rect(tmp[0] - sz / 2, tmp[1] - sz / 2, sz, sz);
+        if (!reduce) p.ang += p.sp * dt * (0.6 + 1.6 * lv);
+      }
+      ctx.fill();
+    }
     // nodes, far to near, with halos
     all.sort((a, b) => b.S[2] - a.S[2]);
     for (const n of all) {
@@ -799,6 +832,7 @@ function mount(el, graph, opts = {}) {
     if (!meta.legend && N.some((n) => n.data)) rows.push([`<svg viewBox="0 0 26 12"><circle cx="13" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.400" stroke-dasharray="3 2.200"/></svg>`, "Dashed outline: measured data"]);
     if (L.some((l) => l.sign > 0)) rows.push([line(false), (meta.links && meta.links.positive) || "Increases"]);
     if (L.some((l) => l.sign < 0)) rows.push([line(true, "bar"), (meta.links && meta.links.negative) || "Decreases"]);
+    if (sigOn()) { rows.push([`<svg viewBox="0 0 26 12"><g fill="currentColor"><rect x="3" y="3" width="2" height="2"/><rect x="10" y="7" width="2" height="2"/><rect x="16" y="2" width="2" height="2"/><rect x="21" y="8" width="2" height="2"/></g></svg>`, sig.dots || "dots: the node's σ term"]); for (const t of sig.legend || []) rows.push([`<svg viewBox="0 0 26 12"><path d="M1 9 6 5l5 2 5-5 9 4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>`, t]); }   // atlas patch: σ
     if (N.some((n) => n.swarm.length)) rows.push([`<svg viewBox="0 0 26 12"><g fill="currentColor"><rect x="3" y="3" width="2" height="2"/><rect x="10" y="7" width="2" height="2"/><rect x="16" y="2" width="2" height="2"/><rect x="21" y="8" width="2" height="2"/></g></svg>`, meta.particleLabel || "Particles"]);
     $(".lg-key").innerHTML = rows.map(([s, t]) => `<div>${s}<span>${esc(t)}</span></div>`).join(""); $(".lg-key").hidden = !rows.length;
   }
@@ -877,19 +911,31 @@ function mount(el, graph, opts = {}) {
     if (mode !== "flow" || pulseBox.hidden) return;
     const c = pulseBox.querySelector("canvas"), w = 104, h = 28, d = Math.min(2, devicePixelRatio || 1), x = c.getContext("2d"); if (c.width !== w * d) { c.width = w * d; c.height = h * d; }
     x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h); const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, C.accent + "00"); g.addColorStop(0.35, C.accent); x.strokeStyle = g; x.lineWidth = 1.6; x.beginPath();
+    if (sigOn()) { sigPulse(x, w, h); return; }   // atlas patch: σ(t) and its readout
     for (let i = 0; i <= w; i++) { const ph = ((beat.phase - 1.6 * (1 - i / w)) % 1 + 2) % 1, y = h * 0.62 - ecgAt(ph) * h * 0.5; i ? x.lineTo(i, y) : x.moveTo(i, y); } x.stroke();
     const txt = activity > 0.45 ? "Changing fast" : activity > 0.12 ? "Changing" : "Steady", b = pulseBox.querySelector("b"); if (b.textContent !== txt) b.textContent = txt;
+  }
+
+  /** σ(t) over the whole grid, a line only between two values, with the playhead's point; the readout's words (atlas patch) */
+  function sigPulse(x, w, h) {
+    const u = sig.t, tot = sig.total, n = u.length, t0 = u[0], t1 = u[n - 1], X = (t) => 2 + (t - t0) / (t1 - t0 || 1) * (w - 4), Y = (v) => h - 3 - (sig.maxTotal > 0 ? v / sig.maxTotal : 0) * (h - 6);
+    x.strokeStyle = C.accent; x.lineWidth = 1.4; x.beginPath(); let pen = false; const st = Math.max(1, Math.floor(n / 200));
+    for (let i = 0; i < n; i += st) { const v = tot[i]; if (!isNum(v)) { pen = false; continue; } pen ? x.lineTo(X(u[i]), Y(v)) : x.moveTo(X(u[i]), Y(v)); pen = true; } x.stroke();
+    const v = tot[sigI]; x.fillStyle = C.t1; if (isNum(v)) { x.beginPath(); x.arc(X(u[sigI]), Y(v), 2.4, 0, TAU); x.fill(); } else { x.fillRect(X(u[sigI]) - 0.5, 2, 1, h - 4); }
+    const b = pulseBox.querySelector("b"), sm = pulseBox.querySelector("small"), r = sig.readout ? sig.readout(sigI) : "", o = sig.over ? sig.over(sigI) : "";
+    if (b.textContent !== r) b.textContent = r; if (sm.textContent !== o) sm.textContent = o;
   }
 
   /* ---------------- controls ---------------- */
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem("livegraph-" + k); localStorage.setItem("livegraph-" + k, v); } catch (e) { /* storage may be off */ } return null; };
   const setters = {
-    mode(m) { mode = m === "flow" ? "flow" : "orbit"; const has = N.some((n) => n.series) || live; pulseBox.hidden = mode !== "flow" || !has; pulseBox.querySelector("small").textContent = "Heartbeat follows how fast values change"; return mode; },
+    mode(m) { const was = mode; mode = m === "flow" ? "flow" : "orbit"; const has = N.some((n) => n.series) || live || !!sig; pulseBox.hidden = mode !== "flow" || !has; pulseBox.dataset.sigma = String(sigOn()); if (!sigOn()) pulseBox.querySelector("small").textContent = "Heartbeat follows how fast values change"; if (sig && was !== mode) panel(); return mode; },   // atlas patch: σ
     theme(t) { if (opts.lockTheme) t = opts.theme || "midnight"; root.dataset.theme = THEMES.includes(t) ? t : "midnight"; theme(); panel(); return root.dataset.theme; },
     labels(l) { labelMode = ["off", "tap", "all"].includes(l) ? l : "tap"; return labelMode; },
   };
   function set(name, v, save) {
     const got = setters[name](v); root.querySelectorAll(`[data-seg=${name}] button`).forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === got))); if (save) store(name, got);
+    if (save && name === "mode" && opts.onMode) opts.onMode(got);   // atlas patch: the page keeps the mode (its link)
   }
   root.querySelectorAll("[data-seg]").forEach((s) => s.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) set(s.dataset.seg, b.dataset.v, true); }));
   function zoomBy(f, mx = W / 2 + OX, my = H / 2 + OY) {
@@ -1010,8 +1056,9 @@ function mount(el, graph, opts = {}) {
     select: (id) => pick(id == null ? null : byId.get(String(id))), focusGroup: (id) => focusGroup(id == null ? null : gById.get(String(id)) || null),
     setTheme: (t) => set("theme", t), setMode: (m) => set("mode", m), setLabels: (l) => set("labels", l), resize,
     state: () => ({t: tplay, playing, live, follow, mode, nodes: N.length, links: L.length, frames: T.length, picked: picked && picked.id, activity, values: Object.fromEntries(N.map((n) => [n.id, n.v])),
+      sigma: sigOn() ? {i: sigI, readout: sig.readout ? sig.readout(sigI) : null, over: sig.over ? sig.over(sigI) : null, dots: Object.fromEntries(N.filter((n) => n.sig).map((n) => [n.id, sigLevel(n)]))} : null,   // atlas patch: σ
       levels: zen() ? zenLevels() : null, card: picked && zen() ? zenRows(picked).map((r) => ({label: r.label, value: r.value})) : null}),   // atlas patch: levels, card
-    setValues, setMeta,   // atlas patch: setMeta
+    setValues, setMeta, setSigma,   // atlas patch: setMeta, setSigma
     destroy() { dead = true; cancelAnimationFrame(raf); disconnect(); off.abort(); ro.disconnect(); io.disconnect(); root.remove(); },
   };
 }

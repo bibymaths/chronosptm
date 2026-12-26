@@ -17,7 +17,10 @@
   import { DEFAULT_SIZES, PANEL } from '../explore/panels'
   import Splitter from '../explore/Splitter.svelte'
   import type { Graph as Doc, LayoutInput, LiveGraphApi, View } from '../../vendor/livegraph/livegraph'
+  import type { SigmaView } from '../../vendor/livegraph/livegraph'
+  import { sigmaView } from './flow'
   import { replicateMeans, zenGraph, type MeasuredByNode } from './graph'
+  import { sigma, sigmaStored, type FluxesFile, type SigmaFile } from './sigma'
   import { zenLayout } from './layout'
   import { loadLiveGraph } from './load'
   import './zen.css'
@@ -40,6 +43,9 @@
     onexit,
     panel,
     notes,
+    flow = false,
+    onflow = () => {},
+    engineJson = () => null,
   }: {
     /** the run's id */
     title: string
@@ -69,6 +75,12 @@
     panel: Snippet<[boolean, (open: boolean) => void, boolean]>
     /** the Explorer's notes (the model does not run here, a solver stop, what the link left out) */
     notes: Snippet
+    /** Flow (σ) in place of Orbit: the link's zen=flow */
+    flow?: boolean
+    /** the user chose Orbit or Flow on the viewer's switch */
+    onflow?: (flow: boolean) => void
+    /** one of the run's engine files (fluxes.json, sigma.json), or null where the snapshot lists none */
+    engineJson?: (file: string) => Promise<unknown> | null
   } = $props()
 
   /** below this width (px) the viewer takes its narrow layout: at 1024 px wide, with the knobs at 330 px, it does not */
@@ -106,6 +118,38 @@
   const doc = $derived(values ? { ...values, meta: { ...values.meta, subtitle } } : null)
   const ready = $derived(doc !== null)
 
+  // ---------------------------------------------------------------- Flow: σ (computed by the atlas)
+  /** σ as the viewer draws it, or why there is none; computed once a result (your change, or as fitted), only in Flow.
+   *  Simulated here where the engine ran (fluxes.json's atol and units), else engine/sigma.json as fitted: one source
+   *  for the whole grid, never the two mixed */
+  let flowSig = $state.raw<{ view: SigmaView } | { why: string } | null>(null)
+  let fluxesFile: Promise<FluxesFile> | null = null
+  async function flowOf(r: SimResult, from: 'simulated' | 'stored', k: Knobs, g: Graph): Promise<{ view: SigmaView } | { why: string }> {
+    if (!(k.reaction_pairs ?? []).length) return { why: 'The model has no pair of opposite reactions, so it has no σ.' }
+    if (from === 'simulated' && r.fluxes) {
+      const f = (fluxesFile ??= (engineJson('fluxes.json') as Promise<FluxesFile> | null) ?? Promise.reject(new Error('the snapshot lists no fluxes.json')))
+      const file = await f
+      return { view: sigmaView(await sigma(r, k, file.atol, file), g.nodes, 'simulated') }
+    }
+    const j = engineJson('sigma.json') as Promise<SigmaFile> | null
+    if (!j) return { why: 'The model does not run here and the snapshot lists no engine/sigma.json, so σ is not shown.' }
+    return { view: sigmaView(sigmaStored(await j), g.nodes, 'stored') }
+  }
+  $effect(() => {
+    const on = flow, k = knobs, g = graph, r = changed ?? fitted, from = fittedFrom
+    if (!on || !k || !g || !r) {
+      if (!on) flowSig = null
+      return
+    }
+    let live = true
+    flowOf(r, from, k, g).then(
+      (v) => live && (flowSig = v),
+      (e) => live && (flowSig = { why: `σ could not be computed: ${(e as Error).message}` }),
+    )
+    return () => (live = false)
+  })
+  const flowWhy = $derived(flow && flowSig && 'why' in flowSig ? flowSig.why : null)
+
   // ---------------------------------------------------------------- the viewer
   let api = $state.raw<LiveGraphApi | null>(null)
   let failed = $state<string | null>(null)
@@ -117,6 +161,8 @@
   /** the first layout has landed: until then the network is hidden */
   let laid = $state(false)
   let view: View | null = null
+  /** the mounted viewer, for the effects that hand it σ and the mode */
+  let shown = $state.raw<View | null>(null)
   // mounted once there is as fitted; new results change the values only (the layout, the camera and the time stay).
   // Its layout kernel is its own, closed when it goes: the viewer first, so the layout the kernel then refuses is
   // dropped (a living viewer would lay out by itself on the page's thread)
@@ -127,12 +173,15 @@
     sent = untrack(() => values)
     const layout = zenLayout()
     const kernel = (input: LayoutInput) => layout.run(input).finally(() => (laid = true))
-    const v = a.mount(el, d, { theme: 'midnight', lockTheme: true, mode: 'orbit', labels: 'tap', narrowBelow: NARROW, layoutKernel: kernel })
+    const mode = untrack(() => (flow ? 'flow' : 'orbit'))
+    const v = a.mount(el, d, { theme: 'midnight', lockTheme: true, mode, labels: 'tap', narrowBelow: NARROW, layoutKernel: kernel, onMode: (m) => onflow(m === 'flow') })
     if (!d.nodes.length) laid = true
     view = v
+    shown = v
     return () => {
       v.destroy()
       view = null
+      shown = null
       layout.close()
     }
   })
@@ -146,6 +195,16 @@
       else view!.setValues(d)
       sent = values
     })
+  })
+
+  // the link's mode (a back or forward, a link opened) on the viewer, and σ once it is computed (null in Orbit)
+  $effect(() => {
+    const v = shown, m = flow ? 'flow' : 'orbit'
+    if (v && untrack(() => v.state().mode) !== m) v.setMode(m)
+  })
+  $effect(() => {
+    const v = shown, f = flowSig
+    if (v) v.setSigma(f && 'view' in f ? f.view : null)
   })
 
   /** the heading, which has the focus when Zen opens (the button that opened it is gone with the Explorer) */
@@ -192,6 +251,7 @@
     <div class="zen-body" style:grid-template-columns="minmax(0, 1fr) auto {(open ? knobsW : PANEL.rail) + EDGE}px">
       <div class="zen-net" data-testid="zen-net" data-laid={laid ? 'true' : 'false'}>
         <div class="zen-host" bind:this={host}></div>
+        {#if flowWhy && !failed}<p class="zen-flow-why" role="status" data-testid="zen-flow-why">{flowWhy}</p>{/if}
         {#if failed}
           <p class="zen-wait" role="alert">{failed}</p>
         {:else if !graph}
@@ -224,5 +284,6 @@
   .zen-host { position: absolute; inset: 0; }
   .zen-split { grid-column: 2; display: flex; padding: 14px 0; }
   .zen-side { grid-column: 3; display: flex; flex-direction: column; min-height: 0; padding: 14px 0; }
+  .zen-flow-why { position: absolute; right: 14px; top: 66px; max-width: 300px; margin: 0; padding: 8px 11px; font-size: 12px; color: var(--t2); background: var(--glass, rgba(10, 14, 24, 0.7)); border-radius: 10px; }
   .zen-wait { position: absolute; inset: 0; margin: auto; height: fit-content; text-align: center; color: var(--t2); font-size: 13px; }
 </style>

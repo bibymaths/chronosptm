@@ -23,11 +23,22 @@ describe('the page state in the URL', () => {
   })
 
   it('every field round-trips', () => {
-    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', view: 'changed', derived: true, sim: { k: 7, pool: 'measured' }, zen: true, zknobs: 'closed', x: '[["dose",["knockout","K10001"]]]' }
+    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', view: 'changed', derived: true, sim: { k: 7, pool: 'measured' }, zen: true, flow: true, zknobs: 'closed', x: '[["dose",["knockout","K10001"]]]' }
     const q = writeState(s)
     expect(readState(Object.fromEntries(new URLSearchParams(q)))).toEqual(s)
     // a fixed order, so one view is one link
     expect(q.split('&').map((kv) => kv.split('=')[0])).toEqual(['entity', 'view', 'derived', 'style', 'net', 'plots', 'knobs', 't', 'cp', 'dd', 'scale', 'sim', 'zen', 'zknobs', 'x'])
+  })
+
+  it('zen=flow is Zen in Flow, zen=1 stays Orbit, and Flow is not written once Zen is left', () => {
+    const flow: ExploreState = { ...DEFAULT_STATE, zen: true, flow: true }
+    expect(writeState(flow)).toBe('zen=flow')
+    expect(readState({ zen: 'flow' })).toEqual(flow)
+    expect(readState({ zen: '1' })).toEqual({ ...DEFAULT_STATE, zen: true })
+    expect(writeState({ ...flow, zen: false })).toBe('')
+    const dropped: string[] = []
+    expect(readState({ zen: 'orbit' }, dropped)).toEqual(DEFAULT_STATE)
+    expect(dropped).toEqual(['zen=orbit (not 1 or flow)'])
   })
 
   it("Zen's knobs fold (zknobs) round-trips apart from the Explorer's, is shared, and open is left out", () => {
@@ -112,7 +123,7 @@ describe('the page state in the URL', () => {
       't=-3 (not a time of 0 or more)',
       'cp=yes (not 1)',
       'sim=99:everything: k 99 is outside 1–20, so 20 is used; pool everything is not model, measured or both, so model is used',
-      'zen=2 (not 1)',
+      'zen=2 (not 1 or flow)',
     ])
     expect(readState({ sim: 'abc' }, (dropped.length = 0, dropped)).sim).toBeNull()
     expect(dropped).toEqual(['sim=abc (not k or k:pool)'])

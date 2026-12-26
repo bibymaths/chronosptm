@@ -14,7 +14,7 @@
 //   derived 1                          the derived (ptmcurve) curves drawn on the cards
 //   sim     k[:pool]                   similar curves, top k (F10); k clamped to 1–20, pool model | measured | both
 //                                      (default model, left out: `sim=5` is model, `sim=5:both` is written out)
-//   zen     1                          Zen mode (H2)
+//   zen     1 | flow                   Zen mode (H2): 1 its Orbit, flow its Flow (σ, H3)
 //   zknobs  open | closed              Zen's own knobs panel (default open; closed: a rail), apart from the Explorer's
 //                                      knobs; kept while Zen is left, for its next opening
 //   x       scenario.ts encode()       the changes (decoded against the run's knobs.json by the page)
@@ -53,13 +53,15 @@ export interface ExploreState {
   /** null: similar curves off */
   sim: { k: number; pool: SimPool } | null
   zen: boolean
+  /** Zen's animation: Orbit, or Flow (σ); a link's zen=flow, zen=1 is Orbit */
+  flow: boolean
   /** Zen's knobs panel, its own fold (the Explorer's `knobs` stays as it was) */
   zknobs: Shown
   /** the `x=` text as it is in the link; null: no change */
   x: string | null
 }
 
-export const DEFAULT_STATE: ExploreState = { style: 'cascade', net: 'closed', plots: 'open', knobs: 'open', t: null, cp: false, dd: false, scale: DEFAULT_SCALE, entity: null, view: 'chosen', derived: false, sim: null, zen: false, zknobs: 'open', x: null }
+export const DEFAULT_STATE: ExploreState = { style: 'cascade', net: 'closed', plots: 'open', knobs: 'open', t: null, cp: false, dd: false, scale: DEFAULT_SCALE, entity: null, view: 'chosen', derived: false, sim: null, zen: false, flow: false, zknobs: 'open', x: null }
 export const K_MIN = 1
 export const K_MAX = 20
 export const POOLS: readonly SimPool[] = ['model', 'measured', 'both']
@@ -103,7 +105,11 @@ export function readState(params: Record<string, string>, dropped: string[] = []
   s.view = choose('view', ['chosen', 'changed', 'all'] as const, 'chosen, changed or all') ?? s.view
   s.derived = flag('derived')
   if (has('sim')) s.sim = readSim(params.sim, dropped)
-  s.zen = flag('zen')
+  if (has('zen') && params.zen === 'flow') {
+    s.zen = true
+    s.flow = true
+  } else if (has('zen') && params.zen !== '1') dropped.push(`zen=${params.zen} (not 1 or flow)`)
+  else s.zen = has('zen')
   s.zknobs = choose('zknobs', ['open', 'closed'] as const, 'open or closed') ?? s.zknobs
   if (has('x') && params.x !== '') s.x = params.x
   // without any change there is no dose response, so no Δ of it (a change without one: the page decodes it, withDelta)
@@ -171,7 +177,7 @@ export function writeState(s: ExploreState): string {
   if (s.dd) q.set('dd', '1')
   if (s.scale !== DEFAULT_STATE.scale) q.set('scale', s.scale)
   if (s.sim) q.set('sim', s.sim.pool === DEFAULT_POOL ? String(s.sim.k) : `${s.sim.k}:${s.sim.pool}`)
-  if (s.zen) q.set('zen', '1')
+  if (s.zen) q.set('zen', s.flow ? 'flow' : '1')
   if (s.zknobs !== DEFAULT_STATE.zknobs) q.set('zknobs', s.zknobs)
   if (s.x !== null) q.set('x', s.x)
   return q.toString()

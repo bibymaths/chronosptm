@@ -146,6 +146,25 @@ export interface Options {
   lockTheme?: boolean
   /** (atlas patch) the width (px) below which the viewer takes its narrow layout; 700 when left out */
   narrowBelow?: number
+  /** (atlas patch) called with the mode the user chose on the viewer's own switch (not with setMode's) */
+  onMode?: (mode: Mode) => void
+}
+
+/** (atlas patch) what Zen's Flow draws: σ on its own grid `t` (src/lib/zen/flow.ts). Each node's term by node id (null
+ *  missing: no dots), the total (null missing), their largest values (the dots' and the heartbeat's scale), the
+ *  readout's words of time index i, the card's words of a node's term, and the legend's lines. */
+export interface SigmaView {
+  t: ArrayLike<number>
+  total: ArrayLike<number | null>
+  nodes: Record<string, ArrayLike<number | null>>
+  max: number
+  maxTotal: number
+  readout(i: number): string
+  over(i: number): string
+  card(nodeId: string, i: number): string | null
+  /** the legend's line for the dots */
+  dots: string
+  legend: string[]
 }
 
 /** what the viewer hands opts.layoutKernel: n nodes in the viewer's order, with the positions it seeded (velocities
@@ -195,6 +214,8 @@ export interface View {
   /** (atlas patch) new meta alone: the panel's words (title, subtitle, note) are set in place; its lists (groups, key)
    *  are rebuilt only when more than its words changed */
   setMeta(meta: Meta): void
+  /** (atlas patch) σ for Flow, or null for none; in Orbit nothing of it is drawn */
+  setSigma(sigma: SigmaView | null): void
   destroy(): void
 }
 
