@@ -1,5 +1,7 @@
 # Handoff: Explore the model, resume at Flow (σ in Zen)
 
+> **Superseded:** the work is shipped (PR #39, `9f9767e`); start from `2026-12-26-session-close.md`.
+
 > **Update, 2026-12-26 evening: everything listed below as remaining is done** and on develop (87e3d12):
 > Flow (σ in Zen: dots, heartbeat, σ(t) readout, legend, card, `zen=flow`), the Firefox frame bound (p95 34.2 ms,
 > all 200 valued), the camera fit, the Zen minors, the switcher badge, the two checks (ruled in the ledger), docs
