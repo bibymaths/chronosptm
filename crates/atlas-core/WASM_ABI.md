@@ -129,8 +129,10 @@ near ±`f64::MAX` whose difference overflows), whose scale is not finite (a rang
 scaled values are not all finite (a sum that overflows): such finite values give no change, never a trap. With
 `n_series` = 0 or `n` = 0 there is no series: nothing is written and 0 is returned.
 
-The three modules give the same `out` and `counts`. A native build gives the same change points on the tested series,
-but its costs need not have the same bits: `ln` comes from the platform's mathematics library.
+The three modules give the same `out` and `counts`, and so does a native build (scalar, AVX2 or NEON): every logarithm
+of the costs (β, the MBIC length terms, the pruning bounds) is atlas-core's port of libm's `log` (`src/ln.rs`), not the
+platform's, so the costs have the same bits in every build (`tests/changepoint.rs` pins them, natively and on
+wasm32).
 
 ```text
 atlas_rss_batch(measured: *const f64, simulated: *const f64, n_series, n_points,

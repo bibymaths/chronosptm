@@ -4,8 +4,8 @@
 //! This test fails if the file differs from what the detector gives now; write it again with
 //! `ATLAS_WRITE_FIXTURES=1 cargo test -p atlas-core --test changepoint_fixtures`.
 //!
-//! The series are made with + - * / only, so the file is the same on every platform (`ln` in the detector may differ
-//! in the last bit between platforms; the change points do not carry it).
+//! The series are made with + - * / only, and the detector's logarithms are atlas-core's port of libm's `log`
+//! (`atlas_core::ln`), so the file is the same on every platform.
 #![cfg(not(target_arch = "wasm32"))]
 
 use atlas_core::changepoint::{detect_batch_isa, Change, Penalty, FLOOR};

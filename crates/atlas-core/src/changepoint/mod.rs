@@ -14,6 +14,10 @@
 //! The candidate loops run on any [`Isa`] (`lanes.rs`), with the same bits on each: the functions without a suffix
 //! use [`Isa::detect_best`], those ending in `_isa` the one given. The log-length term of MBIC comes from a table,
 //! `ln k` for every segment length k of the series.
+//!
+//! Every logarithm of the penalties (β, the MBIC length terms, PELT's bound and DUST's older-neighbour gap) is
+//! [`crate::ln`], atlas-core's port of libm's `log`, not the platform's: the costs have the same bits natively (the
+//! precompute) and in every browser module.
 
 pub(crate) mod lanes;
 
@@ -64,7 +68,7 @@ pub struct Result {
 }
 
 fn beta(pen: Penalty, n: usize) -> f64 {
-    let ln = (n.max(2) as f64).ln();
+    let ln = crate::ln(n.max(2) as f64);
     match pen {
         Penalty::Mbic => 3.0 * ln,
         Penalty::Bic => 2.0 * ln,
@@ -74,7 +78,7 @@ fn beta(pen: Penalty, n: usize) -> f64 {
 #[inline(always)]
 fn seg(pen: Penalty, len: usize) -> f64 {
     match pen {
-        Penalty::Mbic => (len as f64).ln(),
+        Penalty::Mbic => crate::ln(len as f64),
         Penalty::Bic => 0.0,
     }
 }
@@ -179,7 +183,7 @@ pub fn pelt_isa(
     let p = Prefix::new(y);
     let b = beta(pen, n);
     let k = match pen {
-        Penalty::Mbic => -(n.max(2) as f64).ln(),
+        Penalty::Mbic => -crate::ln(n.max(2) as f64),
         Penalty::Bic => 0.0,
     };
     let seg = seg_table(pen, n);

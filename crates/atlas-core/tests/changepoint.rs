@@ -5,7 +5,8 @@
 //! see THIRD_PARTY.md).
 //!
 //! `e1` holds the scalar solvers `op`, `pelt` and `dust` of `src/changepoint/mod.rs` as task E1 ported them (before
-//! the SIMD lanes): the reference that the scalar path and every instruction set must reproduce bit for bit.
+//! the SIMD lanes): the reference that the scalar path and every instruction set must reproduce bit for bit. Its
+//! logarithms are `atlas_core::ln`, as the detector's are since the final review (they were the platform's `ln`).
 //!
 //! The module gives every test `changepoint` in its name, so `cargo test -p atlas-core changepoint` selects them. On
 //! wasm32 the tests run under wasm-bindgen-test in Node, once per build (`scripts/test-atlas-wasm.sh`): scalar,
@@ -164,6 +165,39 @@ mod changepoint {
                 assert!(out.is_empty(), "{y:?} {pen:?}");
                 // a series of no points is no series
                 assert_eq!(counts, vec![0; usize::from(!y.is_empty())], "{y:?} {pen:?}");
+            }
+        }
+    }
+
+    /// The penalties' logarithms (β = 3 ln n or 2 ln n, the MBIC length terms ln k) are atlas-core's port of libm's
+    /// `log` (`atlas_core::ln`), not the platform's: the costs have the same bits natively and in the browser modules,
+    /// where this test runs too (`scripts/test-atlas-wasm.sh`). ln 14 is one of the values where glibc's `log` and
+    /// libm's differ in the last bit (`0x40051cca16d7bba7` against `…bba8`).
+    #[test]
+    fn changepoint_costs_take_atlas_core_ln_in_every_build() {
+        use atlas_core::ln;
+        const LN_14: u64 = 0x4005_1cca_16d7_bba8;
+        const STEP_14: u64 = 0x4027_9e34_3cae_6354;
+        assert_eq!(ln(14.0).to_bits(), LN_14);
+        let mut isas = vec![Isa::Scalar];
+        isas.extend(simd_isas());
+        // one segment of 14 equal values: F(14) = (F(0) + β) + 0 + ln 14 = ln 14
+        let flat = [2.5; 14];
+        // two segments of 7 at 0 and at 10: F(14) = ((ln 7 + β) + 0) + ln 7, β = 3 ln 14
+        let step: Vec<f64> = (0..14).map(|i| if i < 7 { 0.0 } else { 10.0 }).collect();
+        let (l7, l14) = (ln(7.0), ln(14.0));
+        assert_eq!((((l7 + 3.0 * l14) + 0.0) + l7).to_bits(), STEP_14);
+        for &isa in &isas {
+            for (y, cps, cost) in [(&flat[..], vec![], LN_14), (&step[..], vec![7], STEP_14)] {
+                let ctx = format!("{isa} {cps:?}");
+                for got in [
+                    op_isa(y, Penalty::Mbic, 1, isa).unwrap(),
+                    pelt_isa(y, Penalty::Mbic, 1, isa).unwrap(),
+                    dust_isa(y, Penalty::Mbic, isa).unwrap(),
+                ] {
+                    assert_eq!(got.changepoints, cps, "{ctx}");
+                    assert_eq!(got.cost.to_bits(), cost, "{ctx}: {}", got.cost);
+                }
             }
         }
     }
@@ -596,7 +630,7 @@ mod changepoint {
         }
 
         fn beta(pen: Penalty, n: usize) -> f64 {
-            let ln = (n.max(2) as f64).ln();
+            let ln = atlas_core::ln(n.max(2) as f64);
             match pen {
                 Penalty::Mbic => 3.0 * ln,
                 Penalty::Bic => 2.0 * ln,
@@ -605,7 +639,7 @@ mod changepoint {
 
         fn seg(pen: Penalty, len: usize) -> f64 {
             match pen {
-                Penalty::Mbic => (len as f64).ln(),
+                Penalty::Mbic => atlas_core::ln(len as f64),
                 Penalty::Bic => 0.0,
             }
         }
@@ -660,7 +694,7 @@ mod changepoint {
             let p = Prefix::new(y);
             let b = beta(pen, n);
             let k = match pen {
-                Penalty::Mbic => -(n.max(2) as f64).ln(),
+                Penalty::Mbic => -atlas_core::ln(n.max(2) as f64),
                 Penalty::Bic => 0.0,
             };
             let mut f = vec![f64::INFINITY; n + 1];
@@ -732,7 +766,7 @@ mod changepoint {
                     let rad = r2.sqrt();
                     if let Some(&r) = next.last() {
                         let c = match pen {
-                            Penalty::Mbic => (((t - r) as f64) / ((t - s) as f64)).ln(),
+                            Penalty::Mbic => atlas_core::ln(((t - r) as f64) / ((t - s) as f64)),
                             Penalty::Bic => 0.0,
                         };
                         let (v_rs, m_rs) = p.cost(r, s);

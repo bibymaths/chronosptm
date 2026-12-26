@@ -65,6 +65,20 @@ describe.skipIf(!have)('change points in the browser (atlas-core)', () => {
     }
   })
 
+  it('where the logarithms decide (MBIC’s length terms against BIC), every module gives the native change points', async () => {
+    // the costs' logarithms are atlas-core's port of libm's log in every build (crates/atlas-core/tests/changepoint.rs
+    // pins their bits natively and on wasm32), so the precompute (native) and the page (wasm) agree
+    const decided = fixture.series.map((s, i) => [s, i] as const).filter(([s]) => JSON.stringify(s.mbic) !== JSON.stringify(s.bic))
+    expect(decided.map(([s]) => s.name)).toEqual(expect.arrayContaining(['ramp', 'ramp over the whole range', 'three points']))
+    for (const isa of ISAS) {
+      const c = await core(isa)
+      for (const pen of ['mbic', 'bic'] as const) {
+        const got = detectWith(c, decided.map(([, i]) => series[i]), pen, fixture.floor)
+        expect(got, `${isa} ${pen}`).toEqual(decided.map(([, i]) => want(pen)[i]))
+      }
+    }
+  })
+
   it('detectBatch and the similarity search share one atlas-core instance', async () => {
     const [a, b] = await Promise.all([atlasCore(), atlasCore()])
     expect(a).toBe(b)

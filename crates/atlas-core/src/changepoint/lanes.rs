@@ -314,7 +314,7 @@ fn older_exact(c: &Cands, r: usize, i: usize, t: usize, pen: Penalty, ms: f64, r
         Penalty::Bic => true,
         Penalty::Mbic => {
             let (s, rs) = (c.s[i] as usize, c.s[r] as usize);
-            let cl = (((t - rs) as f64) / ((t - s) as f64)).ln();
+            let cl = crate::ln(((t - rs) as f64) / ((t - s) as f64));
             let nrs = (s - rs) as f64;
             let (v_rs, m_rs) = cost(nrs, c.s1[r], c.s2[r], c.s1[i], c.s2[i]);
             let q = (c.f[i] - c.f[r] - cl - v_rs) / nrs;
