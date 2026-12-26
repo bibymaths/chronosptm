@@ -1,11 +1,12 @@
 // Home's search (src/lib/search.ts: buildSearch, find, searchIndex) and "Cite this snapshot" (src/lib/cite.ts), on
 // invented entries and on the demo snapshot (invented data).
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Atlas } from '../../src/lib/data/atlas'
 import { Snapshot } from '../../src/lib/data/snapshot'
 import type { SearchEntry } from '../../src/lib/data/types'
-import { buildSearch, find, searchIndex, type ModelIndex } from '../../src/lib/search'
+import { bestModelFor, bestModels, buildSearch, find, ranked, searchIndex, type ModelIndex } from '../../src/lib/search'
 import { bibtex, citation, parseCff } from '../../src/lib/cite'
 import { SNAPSHOT, folderFetcher, haveSnapshot } from './helpers'
 
@@ -27,6 +28,7 @@ const IDX: ModelIndex = {
     { run_id: 'inv-run-b', study_key: 'INV-S1', entities: ['X00001'] },
   ],
   rss: new Map([['inv-run-a', 2], ['inv-run-b', 1]]),
+  unlisted: [],
 }
 const index = buildSearch(ENTRIES, IDX)
 const hits = (q: string, group: string) => find(index, q).find((g) => g.group === group)!.hits.map((h) => h.item)
@@ -68,8 +70,21 @@ describe('the search index', () => {
     expect(hits('GENEX9', 'entity')).toEqual([expect.objectContaining({ id: 'X00009', what: 'protein · TF', label: 'GENEX9 (X00009)' })])
     // a model's gene or kinase search.json does not list
     expect(hits('X9MOD', 'entity')[0]).toMatchObject({ label: 'X9MOD', what: 'gene or kinase of a model', href: '#/model/inv-run-a?entity=X9MOD' })
-    // a network kinase no model fits
-    expect(hits('X9KIN', 'entity')[0]).toMatchObject({ what: 'kinase', model: null, href: null })
+    // a network kinase no model fits: it says so (its label says it is a kinase: not said twice)
+    expect(hits('X9KIN', 'entity')[0]).toMatchObject({ label: 'XK (X9KIN, kinase)', what: '', model: null, href: null, nowhere: 'no model of this snapshot fits it' })
+    // one that leads somewhere has no such words
+    expect(hits('GENEX9', 'entity')[0].nowhere).toBeNull()
+  })
+
+  it('an exact id leads, whatever its group: its group comes first, and Enter and the palette open it', () => {
+    // every model's words hold its study key: the models match "INV-S1" too, but the study is that id
+    const groups = find(index, 'INV-S1')
+    expect(groups.map((g) => [g.group, g.total])).toEqual([['study', 1], ['model', 2], ['entity', 0]])
+    expect(ranked(groups).map((h) => h.item.id)).toEqual(['INV-S1', 'inv-run-a', 'inv-run-b'])
+    // and a run id: the model first
+    expect(ranked(find(index, 'inv-run-b'))[0].item.id).toBe('inv-run-b')
+    // no exact id: the order of the groups is entities, models, studies
+    expect(find(index, 'GENEX1').map((g) => g.group)).toEqual(['entity', 'model', 'study'])
   })
 
   it('every word of the query must match; an exact id ranks first; each group at most `limit`', () => {
@@ -82,8 +97,40 @@ describe('the search index', () => {
   })
 })
 
+describe('every entity’s model, in one pass (bestModels)', () => {
+  // the rule as first written, one entity at a time (the reference the one-pass map must agree with)
+  const reference = (entity: string, idx: ModelIndex): string | null => {
+    for (const study of idx.studies) {
+      let best: string | null = null
+      let bestRss: number | null = null
+      for (const r of idx.runs) {
+        if (r.study_key !== study || !r.entities.includes(entity)) continue
+        const v = idx.rss.get(r.run_id) ?? null
+        const d = v !== null && Number.isFinite(v) ? v : null
+        if (best === null || (d !== null && (bestRss === null || d < bestRss))) [best, bestRss] = [r.run_id, d]
+      }
+      if (best !== null) return best
+    }
+    return null
+  }
+  it('gives the answer of the rule for every entity, on 200 invented indexes', () => {
+    let seed = 7
+    const rand = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % n)
+    for (let t = 0; t < 200; t++) {
+      const studies = ['INV-S1', 'INV-S2', 'INV-S3'].slice(0, 1 + rand(3))
+      const ids = Array.from({ length: 6 }, (_, i) => `X0000${i}`)
+      const runs = Array.from({ length: 1 + rand(6) }, (_, i) => ({ run_id: `inv-${i}`, study_key: `INV-S${1 + rand(4)}`, entities: ids.filter(() => rand(2) === 1) }))
+      const rss = new Map(runs.filter(() => rand(4) > 0).map((r) => [r.run_id, [null, Number.NaN, 0, 1, 2, 2][rand(6)]] as [string, number | null]))
+      const idx: ModelIndex = { studies: rand(2) ? studies : [...studies].reverse(), runs, rss, unlisted: [] }
+      const map = bestModels(idx)
+      for (const e of [...ids, 'X99999']) expect(bestModelFor(e, idx), `${t} ${e}`).toBe(reference(e, idx))
+      expect(bestModels(idx)).toBe(map)
+    }
+  })
+})
+
 describe.skipIf(!haveSnapshot)('the demo snapshot', () => {
-  const open = () => Snapshot.load({ base: './data/', fetcher: folderFetcher(SNAPSHOT), cache: null }).then((s) => new Atlas(s))
+  const open = (tamper = {}) => Snapshot.load({ base: './data/', fetcher: folderFetcher(SNAPSHOT, tamper), cache: null }).then((s) => new Atlas(s))
 
   it('the index is built once per snapshot, from search.json and runs.json', async () => {
     const atlas = await open()
@@ -92,7 +139,32 @@ describe.skipIf(!haveSnapshot)('the demo snapshot', () => {
     const idx = await a
     const kinase = find(idx, 'K10001').find((g) => g.group === 'entity')!.hits[0].item
     expect(kinase).toMatchObject({ what: 'gene or kinase of a model', href: '#/model/run-open-1?entity=K10001' })
-    expect(find(idx, 'Z9ZZK6').find((g) => g.group === 'entity')!.hits[0].item.href).toBeNull()
+    expect(find(idx, 'Z9ZZK6').find((g) => g.group === 'entity')!.hits[0].item).toMatchObject({ href: null, nowhere: 'no model of this snapshot fits it' })
+    // the study's key: the study first, though both its models match it too
+    const groups = find(idx, 'Synthetic2026_atlas_open')
+    expect(groups.find((g) => g.group === 'model')!.total).toBe(2)
+    expect(ranked(groups)[0].item).toMatchObject({ group: 'study', href: '#/study/Synthetic2026_atlas_open' })
+  })
+
+  it('a runs.json without model_entities (an older snapshot): an entity no model is found for is not known, not unfitted', async () => {
+    const without = (b: Uint8Array) => {
+      const r = JSON.parse(new TextDecoder().decode(b))
+      for (const run of r.runs) delete run.model_entities
+      return new TextEncoder().encode(JSON.stringify(r))
+    }
+    const fix = (b: Uint8Array) => {
+      // runs.json changed: atlas.json lists its new sha256, as a snapshot sealed that way would
+      const a = JSON.parse(new TextDecoder().decode(b))
+      const changed = without(new Uint8Array(readFileSync(`${SNAPSHOT}/runs/runs.json`)))
+      Object.assign(a.files.find((f: { path: string }) => f.path === 'runs/runs.json'), { sha256: createHash('sha256').update(changed).digest('hex'), bytes: changed.byteLength })
+      return new TextEncoder().encode(JSON.stringify(a))
+    }
+    const idx = await searchIndex(await open({ 'atlas.json': fix, 'runs/runs.json': without }))
+    const entity = (q: string) => find(idx, q).find((g) => g.group === 'entity')!.hits[0]?.item
+    expect(entity('Z9ZZK6')).toMatchObject({ href: null, nowhere: 'not known: this snapshot does not list the entities of run-open-1 and run-open-2' })
+    // a measured entity its fit joins to still opens its model; the model's own kinase is not in the index at all
+    expect(entity('P10002')).toMatchObject({ href: '#/model/run-open-1?entity=P10002', nowhere: null })
+    expect(entity('K10001')).toBeUndefined()
   })
 
   it('its CITATION.cff gives the citation, as GitHub would write it', () => {

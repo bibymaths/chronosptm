@@ -5,7 +5,7 @@
   // holds, what was left out and why, and whether this browser is cross-origin isolated); and the footer.
   import type { Atlas } from '../lib/data/atlas'
   import type { Entity, LicenceRecord, RunEntry, Study } from '../lib/data/types'
-  import { find, searchIndex, type Group, type SearchIndex } from '../lib/search'
+  import { find, ranked, searchIndex, type Group, type SearchIndex } from '../lib/search'
   import { bibtex, citation, parseCff, type Cff } from '../lib/cite'
   import { href } from '../lib/route.svelte'
   import { site } from '../lib/state.svelte'
@@ -74,10 +74,10 @@
   function onfocusout(e: FocusEvent) {
     if (e.relatedTarget instanceof Node && box && !box.contains(e.relatedTarget)) shown = false
   }
-  /** Enter in the box opens the first result that leads somewhere */
+  /** Enter in the box opens the best result that leads somewhere, whatever its group (an exact id first) */
   function onsubmit(e: SubmitEvent) {
     e.preventDefault()
-    const first = groups.flatMap((g) => g.hits).find((h) => h.item.href)
+    const first = ranked(groups).find((h) => h.item.href)
     if (first?.item.href) location.hash = first.item.href
   }
   const fits = (labels: string[]) => (labels.length > 3 ? `${labels.slice(0, 3).join(', ')} and ${labels.length - 3} more` : labels.join(', '))
@@ -85,6 +85,9 @@
   // ---------------------------------------------------------------- what the snapshot holds
   const num = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en') : 'not stated')
   const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+  /** what the one live region says (it stays mounted, so a screen reader hears each change): empty while the results
+   *  are hidden */
+  const live = $derived(!showing ? '' : searchFailed ? 'The search could not be read.' : !index ? 'Reading the search…' : total === 0 ? `No study, model or entity matches “${q.trim()}”.` : plural(total, 'result', 'results'))
   const KIND_WORDS: Record<string, [string, string]> = { ptm_site: ['site', 'sites'], transcript: ['mRNA', 'mRNA'], protein: ['protein', 'proteins'] }
   const entityKinds = $derived.by(() => {
     if (!entities) return null
@@ -115,7 +118,16 @@
       else if (key === 'forge') out.push(c(s, 'releases', 'ChronosForge release record', 'ChronosForge release records'))
       else out.push(`${key}: ${counts.map(([k, v]) => `${v.toLocaleString('en')} ${k.replaceAll('_', ' ')}`).join(', ')}`)
     }
-    if (a.similarity) out.push(`${plural(a.similarity.pools.reduce((t, p) => t + p.rows, 0), 'curve', 'curves')} in the similarity index (computed by the atlas)`)
+    if (a.similarity) {
+      // the curves of the index by kind: measured, derived (ptmcurve) and model; only the index is the atlas's
+      const rows = new Map<string, number>()
+      for (const p of a.similarity.pools) rows.set(p.kind, (rows.get(p.kind) ?? 0) + p.rows)
+      const order = ['measured', 'derived', 'model']
+      const named = [...rows].filter(([, n]) => n > 0).sort(([x], [y]) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99) || x.localeCompare(y))
+      const kinds = named.map(([k, n]) => `${n.toLocaleString('en')} ${k === 'derived' ? 'derived (ptmcurve)' : k}`)
+      const all = named.reduce((t, [, n]) => t + n, 0)
+      if (kinds.length) out.push(`${kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}` : kinds[0]} ${all === 1 ? 'curve' : 'curves'} in the similarity index (computed by the atlas)`)
+    }
     return out
   })
 
@@ -176,11 +188,10 @@
         {#if searchFailed}
           <p class="state">The search could not be read (see above).</p>
         {:else if !index}
-          <p class="state" role="status">Reading the search…</p>
+          <p class="state">Reading the search…</p>
         {:else if total === 0}
-          <p class="state" role="status">No study, model or entity matches “{q.trim()}”.</p>
+          <p class="state">No study, model or entity matches “{q.trim()}”.</p>
         {:else}
-          <p class="visually-hidden" role="status">{plural(total, 'result', 'results')}</p>
           {#each groups as g (g.group)}
             {#if g.hits.length}
               <section data-testid="hits-{g.group}" aria-labelledby="hits-{g.group}-h">
@@ -197,7 +208,7 @@
                           {#if g.group === 'entity'}<span class="go">Explore in {h.item.model} →</span>{/if}
                         </a>
                       {:else}
-                        <span class="r none"><b>{h.item.label}</b> <span class="kind">{h.item.what}</span> <span class="go">no model of this snapshot fits it</span></span>
+                        <span class="r none"><b>{h.item.label}</b> {#if h.item.what}<span class="kind">{h.item.what}</span>{/if} <span class="go">{h.item.nowhere}</span></span>
                       {/if}
                     </li>
                   {/each}
@@ -209,6 +220,7 @@
         {/if}
       </div>
     {/if}
+    <p class="visually-hidden" role="status" data-testid="search-status">{live}</p>
   </div>
 
   <section class="block" aria-labelledby="h-holds">
@@ -357,7 +369,7 @@
   .r b { flex: none; }
   .r .kind { font-size: var(--pkv-text-xs); color: var(--atlas-ink-3); min-width: 0; overflow-wrap: anywhere; }
   .r .go { margin-left: auto; flex: none; font-size: var(--pkv-text-xs); color: var(--atlas-accent); font-weight: 700; white-space: nowrap; }
-  .r.none .go { color: var(--atlas-ink-3); font-weight: 400; }
+  .r.none .go { color: var(--atlas-ink-3); font-weight: 400; white-space: normal; text-align: right; flex: 0 1 auto; }
   .state, .more { margin: 0; padding: 6px 8px; font-size: var(--pkv-text-sm); color: var(--atlas-ink-2); }
   .more { font-size: var(--pkv-text-xs); color: var(--atlas-ink-3); }
 
@@ -388,7 +400,8 @@
   .how { margin: 0; color: var(--atlas-ink-3); font-size: var(--pkv-text-xs); line-height: 1.45; overflow-wrap: anywhere; }
   .how a, .foot-bar span a { text-decoration: underline; text-underline-offset: 2px; }
 
-  .foot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: var(--pkv-space-5); padding-top: var(--pkv-space-3); border-top: 1px solid var(--atlas-border); color: var(--atlas-ink-2); font-size: var(--pkv-text-sm); }
+  /* in the content's column, as wide as it */
+  .foot-bar { max-width: 1180px; margin-left: auto; margin-right: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: var(--pkv-space-5); padding-top: var(--pkv-space-3); border-top: 1px solid var(--atlas-border); color: var(--atlas-ink-2); font-size: var(--pkv-text-sm); }
   .foot-bar .grow { flex: 1; }
   /* its links and buttons that stand alone read alike: accent, bold, underlined on hover */
   .foot-bar .link, .foot-bar > a { padding: 0; background: transparent; color: var(--atlas-accent); font-weight: 700; border-radius: 4px; text-decoration: none; }

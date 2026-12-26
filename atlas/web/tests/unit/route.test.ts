@@ -67,7 +67,7 @@ describe('the routes', () => {
 describe('the model an entity opens (bestModelFor)', () => {
   const ALL = ['X00001', 'X00001-S-5-phospho']
   const run = (run_id: string, study_key: string, entities = ALL) => ({ run_id, study_key, entities })
-  const index = (runs: ModelIndex['runs'], rss: [string, number | null][], studies = ['INV-S1', 'INV-S2']): ModelIndex => ({ studies, runs, rss: new Map(rss) })
+  const index = (runs: ModelIndex['runs'], rss: [string, number | null][], studies = ['INV-S1', 'INV-S2']): ModelIndex => ({ studies, runs, rss: new Map(rss), unlisted: [] })
 
   it('is the study’s best by distance to measured', () => {
     const idx = index([run('inv-a', 'INV-S1'), run('inv-b', 'INV-S1'), run('inv-c', 'INV-S1')], [['inv-a', 3.5], ['inv-b', 0.25], ['inv-c', 1]])
@@ -123,6 +123,7 @@ describe.skipIf(!haveSnapshot)('the demo snapshot: the model an entity opens', (
     const log: string[] = []
     const idx = await modelIndex(await open({}, log))
     expect(idx.runs.map((r) => r.run_id)).toEqual(['run-open-1', 'run-open-2'])
+    expect(idx.unlisted).toEqual([])
     // runs.json's entities (the join to the export), then its model_entities (the genes and kinases of the model, the
     // ids the Explorer's own entities have): the TF gene T10001 and the kinase K10001 are not measured
     for (const r of idx.runs) expect(r.entities).toEqual(['P10001', 'P10001-S-5-phospho', 'P10001-T-9-phospho', 'P10002', 'P10002-Y-3-phospho', 'K10001', 'T10001'])
@@ -166,6 +167,8 @@ describe.skipIf(!haveSnapshot)('the demo snapshot: the model an entity opens', (
     const idx = await modelIndex(await open({ 'atlas.json': fix, 'runs/runs.json': without }))
     expect(idx.runs[0].entities).toEqual(['P10001', 'P10001-S-5-phospho', 'P10001-T-9-phospho', 'P10002', 'P10002-Y-3-phospho'])
     expect(bestModelFor('K10001', idx)).toBe('run-open-2')
+    // a run with an engine whose model's entities runs.json does not list
+    expect(idx.unlisted).toEqual(['run-open-1'])
   })
 
   it('a snapshot without runs/distances.json, or one that refuses it, has no distances', async () => {

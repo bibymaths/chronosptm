@@ -3,7 +3,7 @@
 <script lang="ts">
   import { app } from '../../vendor/pkv/lib/ui/state.svelte'
   import { site } from '../state.svelte'
-  import { find, searchIndex, type Group, type SearchIndex } from '../search'
+  import { find, ranked, searchIndex, type Group, type SearchIndex } from '../search'
 
   let dlg: HTMLDialogElement | undefined = $state()
   let q = $state('')
@@ -37,10 +37,10 @@
   }
   const results = $derived.by<Cmd[]>(() => {
     const a = fixed.map((c) => ({ c, s: score(c.label, q) })).filter((x) => x.s >= 0).sort((x, y) => y.s - x.s).map((x) => x.c)
-    // an entity opens the Explorer of the model that fits it; one no model fits leads nowhere, so it is left out here
+    // the best first across the groups, as Home's Enter opens them (an exact id first); an entity opens the Explorer of
+    // the model that fits it, and one that leads nowhere is left out here
     const b = index
-      ? find(index, q, 20)
-          .flatMap((g) => g.hits)
+      ? ranked(find(index, q, 20))
           .filter((h) => h.item.href !== null)
           .map((h) => ({ id: `s-${h.item.group}-${h.item.id}`, label: h.item.group === 'entity' ? `${h.item.label} · in ${h.item.model}` : h.item.label, kind: KIND[h.item.group], run: go(h.item.href!) }))
       : []
