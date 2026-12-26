@@ -234,7 +234,10 @@ test('every file atlas.json lists downloads, as listed', async ({ request }) => 
 
 test('every file link of a study downloads', async ({ page, go, request }) => {
   await go(ROUTES.study)
-  const hrefs = await page.getByRole('region', { name: 'Files of this study' }).locator('a').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href))
+  // (scoped by CSS, not getByRole('region', { name }): in Firefox under the test runner, that role locator, run after an
+  // `expect` on the page, crashed its content process in 22 of 100 runs of this test; scoped by CSS, in 0 of 50. The
+  // role locator without an earlier `expect`, the page left alone, or a role locator without a name: 0 of 24 each)
+  const hrefs = await page.locator('[role=region][aria-label="Files of this study"] a').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href))
   expect(hrefs.length).toBeGreaterThan(30)
   for (const h of hrefs) expect((await request.get(h)).status(), h).toBe(200)
 })
