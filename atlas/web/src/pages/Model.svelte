@@ -292,6 +292,8 @@
       .catch((e) => !gone && ((marks = null), (cpWhy = `The change points could not be found in this browser: ${(e as Error).message}`)))
     return () => (gone = true)
   })
+  /** the derived (ptmcurve) sources whose curve a card draws (not in the Δ view), for Data sources */
+  const derivedShown = $derived(ptm?.sources.filter((x) => cards.some((c) => !c.deltas && c.derivedSource === x.key)) ?? [])
   const emptyCards = $derived(
     view === 'changed'
       ? changes === 0
@@ -573,7 +575,7 @@
     </div>
   </div>
   <ModelCard {atlas} run={data.run} parity={data.parity} {knobs} bind:open={() => drawer === 'card', (v) => (v ? (drawer = 'card') : shut('card'))} />
-  <DataSources {atlas} sub="model {id}" studies={[data.run.study_key]} runs={[id]} bind:open={() => drawer === 'sources', (v) => (v ? (drawer = 'sources') : shut('sources'))} />
+  <DataSources {atlas} sub="model {id}" studies={[data.run.study_key]} runs={[id]} curveSources={derivedShown} bind:open={() => drawer === 'sources', (v) => (v ? (drawer = 'sources') : shut('sources'))} />
 {/if}
 
 <style>

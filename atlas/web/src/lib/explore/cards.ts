@@ -282,6 +282,8 @@ export interface CardCurves {
    *  search (topk.ts) searches live. null without your change; `why` where it is on no scale of the index */
   changedStored: { unit: string; times: Float64Array; values: Float64Array } | { why: string } | null
   derived: Pt[] | null
+  /** the key of the derived (ptmcurve) source drawn (derived/sources.json); null where none is */
+  derivedSource: string | null
   /** the dose response's lines (25, 50, 75, 100 %), when it is on */
   doses: DoseLine[] | null
   /** why there is no derived curve, when it was asked for */
@@ -560,6 +562,7 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
   // derived (ptmcurve): where it is the measured values' quantity, on the page's scale as they are
   let derived: Pt[] | null = null
   let derivedWhy: string | null = null
+  let derivedSource: string | null = null
   if (c.derived) {
     // one source and one condition (the first of each, by name): curves of two fits are never mixed
     const all = c.derived.rows.filter((r) => r.entity_id === entityId && r.study_key === c.studyKey)
@@ -573,6 +576,7 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
     else {
       const dk = kindOf(dType)
       const put = (y: number | null) => (dk === null ? y : toView(y, dk, view, null).v)
+      derivedSource = source
       derived = rows.filter((r) => (r.condition ?? '') === condition).sort((a, b) => a.time_min - b.time_min).map((r) => ({ t: r.time_min, y: put(finite(r.mean) ? r.mean : null) }))
       if (converts(dk, view)) {
         labels.derived = measuredLabel(dk, view, 'derived (ptmcurve)')
@@ -629,7 +633,7 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
     key: n.key, sbml, title, long: `${ownerName(n, c)} ${title}`, entityId, entityKind: kind ?? null, view, scale, lineScale, note, computed, atol, below,
     floorNotes: floorParts.map((p) => p.text), atFloor: floors, floorDrawn, noFold, foldNotes: foldParts.map((p) => p.text), measured, measuredSeries,
     measuredLeftOut: [...left].map(([reason, count]) => ({ reason, count })),
-    fitted, changed, changedStored, derived, doses, doseNote: doses ? 'dose 0 % is the model as fitted' : null, ...delta, derivedWhy, labels, empty,
+    fitted, changed, changedStored, derived, derivedSource, doses, doseNote: doses ? 'dose 0 % is the model as fitted' : null, ...delta, derivedWhy, labels, empty,
   }
 }
 

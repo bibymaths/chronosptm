@@ -6,13 +6,13 @@
   // A page's own records (Home's "left out, and why", a study's provenance) come after, as `children`.
   import type { Snippet } from 'svelte'
   import { P, type Atlas } from '../data/atlas'
-  import type { Study } from '../data/types'
+  import type { DerivedSource, Study } from '../data/types'
   import { readsOf } from '../data/reads'
   import { citationWords, licenceWords, SEP, sourceHead, sourceLine } from '../data/sources'
   import { site } from '../state.svelte'
   import Drawer from './Drawer.svelte'
 
-  let { atlas, open = $bindable(false), sub = null, studies = [], runs = [], networks = true, children }: {
+  let { atlas, open = $bindable(false), sub = null, studies = [], runs = [], networks = true, curveSources = [], children }: {
     atlas: Atlas
     open?: boolean
     /** what the drawer is of, beside its title ("model run-1") */
@@ -22,6 +22,8 @@
     runs?: string[]
     /** the networks' records too (the page shows their edges' evidence) */
     networks?: boolean
+    /** the derived (ptmcurve) sources whose curves the page draws (derived/sources.json) */
+    curveSources?: DerivedSource[]
     children?: Snippet
   } = $props()
 
@@ -34,6 +36,16 @@
     const record = atlas.licence(scope, key) ?? null
     return { scope, key, words: licenceWords(record), doi: record?.doi ?? null }
   }))
+  /** each derived source drawn, under its licence record: the gallery's own, or its study's (a bundle's curves are
+   *  under their study's licence) */
+  const derivedRecords = $derived(
+    curveSources.map((d) => {
+      const scope = d.origin === 'gallery' ? 'ptmcurve gallery' : 'study'
+      const key = d.origin === 'gallery' ? d.key : (d.study_key ?? d.key)
+      const record = atlas.licence(scope, key) ?? null
+      return { key: d.key, from: `${scope} ${key}`, words: licenceWords(record), doi: record?.doi ?? null, files: d.files ?? [] }
+    }),
+  )
   /** the studies' citations as the export gives them (read when the drawer opens): an Error where the file could not
    *  be read, 'absent' where the snapshot has none */
   let cited = $state.raw<Study[] | Error | 'absent' | null>(null)
@@ -55,6 +67,12 @@
         <li data-testid="licence-record">
           <b>{r.scope} {r.key}</b>: {r.words ?? 'atlas.json holds no licence record of it'}{#if r.doi}{SEP}<a href="https://doi.org/{r.doi}" rel="noopener noreferrer" target="_blank">doi:{r.doi}</a>{/if}
           {#if r.scope === 'study' && citationWords(cited, r.key)}<br /><span class="cite">{citationWords(cited, r.key)}</span>{/if}
+        </li>
+      {/each}
+      {#each derivedRecords as r (r.key)}
+        <li data-testid="derived-record">
+          <b>derived (ptmcurve) {r.key}</b>: from {r.from}: {r.words ?? 'atlas.json holds no licence record of it'}{#if r.doi}{SEP}<a href="https://doi.org/{r.doi}" rel="noopener noreferrer" target="_blank">doi:{r.doi}</a>{/if}
+          {#each r.files as f (f.path)}<br /><span class="what">ptmcurve input {f.path}{SEP}sha256</span> <span class="sha">{f.sha256}</span>{/each}
         </li>
       {/each}
     </ul>

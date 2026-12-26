@@ -293,6 +293,35 @@ test.describe('data sources', () => {
   })
 })
 
+// the derived (ptmcurve) curve is drawn behind its chip: then the drawer lists its source's licence record and the
+// sha256 of every file of it, and only then
+test('the derived (ptmcurve) curves a page draws have their licence record in its Data sources', async ({ page, go }) => {
+  const source = json('derived/sources.json').sources.find((x: { study_key: string | null }) => x.study_key === STUDY) as { key: string; files: { path: string; sha256: string }[] }
+  const licence = atlas.licences.find((l) => l.scope === 'study' && l.key === STUDY)!
+  await go(MODEL)
+  await answered(page)
+  const open = page.getByTestId('data-sources-open')
+  const drawer = page.getByTestId('data-sources')
+  await open.click()
+  await expect(drawer.getByTestId('licence-record').first()).toBeVisible()
+  await expect(drawer.getByTestId('derived-record')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('derived-toggle').check()
+  await expect(page.getByTestId('card').first().getByTestId('legend')).toContainText('derived (ptmcurve)')
+  await open.click()
+  const record = drawer.getByTestId('derived-record')
+  await expect(record).toHaveCount(1)
+  await expect(record).toContainText(`derived (ptmcurve) ${source.key}`)
+  await expect(record).toContainText(`from study ${STUDY}`)
+  await expect(record).toContainText(`licence ${licence.license}`)
+  expect(source.files.length).toBeGreaterThan(0)
+  for (const f of source.files) {
+    await expect(record).toContainText(f.path)
+    await expect(record).toContainText(f.sha256)
+  }
+  await clean(page)
+})
+
 test.describe('the words of the drawers', () => {
   test('a source’s API version is “API <v>”, never its version; one space each side of every “·”', async ({ page, go }) => {
     await go(MODEL)
