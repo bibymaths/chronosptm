@@ -1062,7 +1062,7 @@ test.describe('an edge card with more evidence than fits', () => {
     const raw = readFileSync('dist/data/network/edges.parquet')
     const rows = (await parquetReadObjects({ file: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, compressors: { ZSTD: (b: Uint8Array) => decompress(b) } })) as Record<string, unknown>[]
     const more = Array.from({ length: 12 }, (_, i) => ({ ...rows[0], source_id: 'K10001', target_id: 'P10001-S-5-phospho', edge_type: 'kinase->site', reference: `PMID:00000${40 + i} (invented)` }))
-    const all = [...rows, ...more]
+    const all: Record<string, unknown>[] = [...rows, ...more]
     const col = (name: string, type: 'STRING' | 'INT64' | 'DOUBLE') => ({ name, type, data: all.map((r) => (r[name] === null || r[name] === undefined ? null : type === 'INT64' ? BigInt(r[name] as number) : r[name])) })
     const edges = Buffer.from(parquetWriteBuffer({ columnData: [col('network_key', 'STRING'), col('source_id', 'STRING'), col('target_id', 'STRING'), col('edge_type', 'STRING'), col('sign', 'INT64'), col('score', 'DOUBLE'), col('evidence_class', 'STRING'), col('source_db', 'STRING'), col('db_version', 'STRING'), col('reference', 'STRING'), col('licence', 'STRING')] }))
     const knobs = JSON.parse(readFileSync('dist/data/runs/run-open-1/engine/knobs.json', 'utf8'))
