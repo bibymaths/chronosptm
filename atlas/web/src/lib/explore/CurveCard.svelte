@@ -8,14 +8,18 @@
   // across as fitted (solid) or your change (dashed) at the first time after the change; for measured a dotted span with
   // a cap at each end, from the last measured time before the change to the last it spans, in a row of its own under
   // the time axis (outside the data: nothing it draws looks like a measured value); a hover names the curve. Not in the
-  // Δ view (its note says so).
+  // Δ view (its note says so). With Similar: top k (topk.ts, SimilarTopK.svelte), each match a thin grey line over the
+  // range it was compared on, under the card's own lines, named on hover and a link (SimilarLines.svelte); the y axis
+  // takes them in. Not in the Δ view either.
   import { fmtNum } from '../plots/segments'
   import type { CardCurves, Pt } from './cards'
   import { finiteRuns, hoverWords, MIN_RUN, type Mark } from './changes'
   import { fmtDistance, type Distance } from './distance'
   import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels } from './dosefan'
+  import SimilarLines from './SimilarLines.svelte'
+  import type { CardSimilar } from './topk'
 
-  let { card, t, t0, t1, timeUnit, height, chip = null, marks = null }: {
+  let { card, t, t0, t1, timeUnit, height, chip = null, marks = null, similar = null }: {
     card: CardCurves
     t: number
     /** the x axis: the run's time span */
@@ -28,6 +32,8 @@
     chip?: { fitted: Distance | null; changed: Distance | null } | null
     /** the change points of the card's curves, when they are shown (changes.ts); null: not shown */
     marks?: { fitted: readonly Mark[]; changed: readonly Mark[]; measured: readonly Mark[] } | null
+    /** the card's similar curves, while Similar: top k is on (topk.ts); null: off */
+    similar?: CardSimilar | null
   } = $props()
 
   /** the plot's box (what the card's title, legend and note leave): read at once when it is laid out (as
@@ -85,8 +91,10 @@
    *  3× wider (that line runs off the chart, its label says where it goes). In the Δ view: the dose lines' own span,
    *  from the 25 % line (dosefan.ts deltaDomain); where no dose moves the curve beyond the engine's tolerance, the zero
    *  line's own axis while every line fits in it, so solver noise is not blown up, and never a line cut off unsaid */
+  /** the similar curves drawn: never in the Δ view */
+  const sims = $derived(dview ? [] : (similar?.lines ?? []))
   const fan = $derived.by(() => {
-    const base = dview ? [] : [card.measured, card.fitted, card.changed, card.derived].flatMap((c) => (c ?? []).map((p) => p.y)).filter(finite)
+    const base = dview ? [] : [card.measured, card.fitted, card.changed, card.derived, ...sims.map((l) => l.pts)].flatMap((c) => (c ?? []).map((p) => p.y)).filter(finite)
     const doses = (lines ?? []).map((d) => d.pts.map((p) => p.y))
     const d = dview ? deltaDomain(doses, !!card.deltaStill) : fanDomain(base, doses)
     const any = base.length > 0 || (zero ?? []).some((p) => p.y !== null) || doses.some((ys) => ys.some(finite))
@@ -258,16 +266,27 @@
     const px = e.clientX - r.left, py = e.clientY - r.top
     tip = { x: px < r.width / 2 ? px + 12 : r.width - px + 12, y: Math.max(4, py - 34), right: px >= r.width / 2, text }
   }
+  /** a similar curve's words, by the pointer (or by the line, for the keyboard): above it, growing upwards (its lines
+   *  are long, and a card low in the panel would cut them off below), or under it near the card's top */
+  let simTip = $state<{ x: number; right: boolean; top: number | null; bottom: number | null; words: [string, string] } | null>(null)
+  function simHover(words: [string, string] | null, at: { x: number; y: number }) {
+    if (!article || !words) return void (simTip = null)
+    const r = article.getBoundingClientRect()
+    const px = at.x - r.left, py = at.y - r.top, above = py > 110
+    simTip = { x: px < r.width / 2 ? px + 12 : r.width - px + 12, right: px >= r.width / 2, top: above ? null : py + 16, bottom: above ? r.height - py + 10 : null, words }
+  }
+  const SIM_KIND: Record<string, string> = { model: 'model curves', measured: 'measured curves' }
   /** the line under the legend: in the Δ view what it leaves out first, then only the notes of the lines it draws */
   const notes = $derived(
     dview
       ? (card.deltaNotes ?? [])
-      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes].filter((n): n is string => !!n),
+      : [card.note, card.derivedWhy, ...card.foldNotes, ...card.floorNotes, card.floorDrawn, ...card.measuredLeftOut.map((l) => `${l.count} measured value${l.count === 1 ? '' : 's'} not drawn: ${l.reason}`), ...cpNotes, ...(similar?.notes ?? [])].filter((n): n is string => !!n),
   )
+  const simWords = $derived(sims.length ? `; similar (computed by the atlas, top k): ${(similar?.kinds ?? []).map((k) => `${sims.filter((l) => l.kind === k).length} ${SIM_KIND[k]}`).join(', ')}` : '')
   const plotLabel = $derived(
     dview
       ? `${card.long}, ${card.deltaAxis}: ${card.labels.doses} (${card.doseNote}); as fitted is the zero line; over time`
-      : `${card.long}: ${[card.measured.length ? card.labels.measured : '', card.fitted ? card.labels.fitted : '', card.changed ? card.labels.changed : '', card.doses ? `${card.labels.doses} (${card.doseNote})` : '', card.derived ? card.labels.derived : ''].filter(Boolean).join('; ')}, over time${cpWords ? `; change points (computed by the atlas, cpdust): ${cpWords}` : ''}`,
+      : `${card.long}: ${[card.measured.length ? card.labels.measured : '', card.fitted ? card.labels.fitted : '', card.changed ? card.labels.changed : '', card.doses ? `${card.labels.doses} (${card.doseNote})` : '', card.derived ? card.labels.derived : ''].filter(Boolean).join('; ')}, over time${cpWords ? `; change points (computed by the atlas, cpdust): ${cpWords}` : ''}${simWords}`,
   )
 </script>
 
@@ -297,6 +316,9 @@
       {#if card.changed}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="changed" /></svg><span>{@render words(card.labels.changed)}</span></li>{/if}
       {#if card.doses}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="dose" /></svg><span>{@render words(doseWords)} <span class="dnote">· {@render words(nb(card.doseNote))}</span></span></li>{/if}
       {#if card.derived}<li><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="derived" /></svg><span>{@render words(card.labels.derived)}</span></li>{/if}
+      {#if sims.length}
+        {#each similar?.kinds ?? [] as k (k)}<li data-testid="sim-legend"><svg width="18" height="10" aria-hidden="true"><line x1="1" x2="17" y1="5" y2="5" class="sim-key {k}" /></svg><span>similar (computed by the atlas, top k): {SIM_KIND[k]}</span></li>{/each}
+      {/if}
     {/if}
   </ul>
   {#if notes.length}
@@ -317,6 +339,8 @@
         {#each xTicks as v, i (i)}
           <text class="tick" data-testid="x-tick" x={x(v)} y={MTd + ih + TICK_Y} text-anchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'}>{fmtNum(v)}{i === 2 && timeUnit ? ` ${timeUnit}` : ''}</text>
         {/each}
+        <defs><clipPath id={clipId}><rect x={ML} y={MTd} width={iw} height={ih} /></clipPath></defs>
+        {#if sims.length}<SimilarLines lines={sims} layer="lines" {path} clip={clipId} onhover={simHover} />{/if}
         {#if dview}
           <path class="fitted" data-testid="zero-line" d={path(zero)} />
         {:else}
@@ -324,7 +348,6 @@
           <path class="fitted" d={path(card.fitted)} />
         {/if}
         {#if lines}
-          <defs><clipPath id={clipId}><rect x={ML} y={MTd} width={iw} height={ih} /></clipPath></defs>
           <g clip-path="url(#{clipId})">
             {#each lines as d (d.pct)}<path class="dose" data-pct={d.pct} d={path(d.pts)} style:stroke-opacity={grade(d.pct)}><title>{d.label}{dview ? ', as change from as fitted' : ''}</title></path>{/each}
           </g>
@@ -358,10 +381,21 @@
         {/each}
         <line class="playhead" data-testid="playhead" x1={x(head)} x2={x(head)} y1={MTd} y2={MTd + ih} />
       </svg>
+      {#if sims.length}
+        <!-- the similar curves' links, over the drawing at its size and scale: a layer of their own, since the drawing is
+             one image to a reader (its label names them); only their wide unseen strokes take the pointer -->
+        <svg class="sim-hits" {width} height={plotH} viewBox="0 0 {width} {plotH}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="{card.long}: the similar curves, each a link">
+          <defs><clipPath id="{clipId}-hits"><rect x={ML} y={MTd} width={iw} height={ih} /></clipPath></defs>
+          <SimilarLines lines={sims} layer="hits" {path} clip="{clipId}-hits" onhover={simHover} />
+        </svg>
+      {/if}
     {/if}
   </div>
   {#if tip && cpOn}
     <div class="cp-tip" role="tooltip" data-testid="cp-tip" style:left={tip.right ? null : `${tip.x}px`} style:right={tip.right ? `${tip.x}px` : null} style:top="{tip.y}px">{tip.text}</div>
+  {/if}
+  {#if simTip && sims.length}
+    <div class="cp-tip sim-tip" role="tooltip" data-testid="sim-tip" style:left={simTip.right ? null : `${simTip.x}px`} style:right={simTip.right ? `${simTip.x}px` : null} style:top={simTip.top === null ? null : `${simTip.top}px`} style:bottom={simTip.bottom === null ? null : `${simTip.bottom}px`}><span>{simTip.words[0]}</span> <span class="sim-tip-2">{simTip.words[1]}</span></div>
   {/if}
 </article>
 
@@ -412,4 +446,12 @@
   .cp-cap { stroke: var(--atlas-ink); stroke-width: 1.6; pointer-events: none; }
   .cp-tip { position: absolute; z-index: 5; max-width: 240px; padding: 4px 8px; border-radius: 6px; background: var(--atlas-ink); color: var(--atlas-surface); font-size: var(--pkv-text-xs); line-height: 1.3; pointer-events: none; box-shadow: var(--pkv-shadow-pop); }
   .playhead { stroke: var(--atlas-accent); stroke-width: 1.2; }
+  /* the similar curves' key in the legend: as their lines are drawn (SimilarLines.svelte) */
+  .sim-key { stroke: var(--atlas-ink-3); stroke-width: 1.1; }
+  .sim-key.measured { stroke-dasharray: 3 2.5; }
+  /* the links' layer lets the pointer through to the drawing except on its lines' unseen strokes */
+  .plot > svg.sim-hits { pointer-events: none; }
+  .sim-tip { max-width: 320px; }
+  .sim-tip > span { display: block; }
+  .sim-tip-2 { opacity: 0.8; }
 </style>

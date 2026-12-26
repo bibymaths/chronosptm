@@ -34,8 +34,9 @@ import { AT_FLOOR, atFloor, converts, DEFAULT_SCALE, floorWords, kindOf, lineNot
 
 export type CurveView = 'chosen' | 'changed' | 'all'
 
-/** The export's entity kind of a species kind (the join of runs/trajectories.parquet, FORMAT.md). */
-const ENTITY_KIND: Partial<Record<KnobSpecies['kind'], string>> = { site: 'ptm_site', mrna: 'transcript', protein: 'protein' }
+/** The export's entity kind of a species kind (the join of runs/trajectories.parquet, FORMAT.md); a kinase's or a TF's
+ *  activity has none. */
+export const ENTITY_KIND: Partial<Record<KnobSpecies['kind'], string>> = { site: 'ptm_site', mrna: 'transcript', protein: 'protein' }
 const finite = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 const seriesKey = (layer: string | null, protein: string | null, psite: string | null, role: string | null) => [layer, protein, psite, role].map((x) => x ?? '').join('\u0000')
 
@@ -276,6 +277,10 @@ export interface CardCurves {
   measuredLeftOut: { reason: string; count: number }[]
   fitted: Pt[] | null
   changed: Pt[] | null
+  /** your change on the scale the similarity index holds the run's model curves on (FORMAT.md "similarity/": the stored
+   *  unit; a fold change over the baseline time where parity.json compared one), before the page's scale: what the top-k
+   *  search (topk.ts) searches live. null without your change; `why` where it is on no scale of the index */
+  changedStored: { unit: string; times: Float64Array; values: Float64Array } | { why: string } | null
   derived: Pt[] | null
   /** the dose response's lines (25, 50, 75, 100 %), when it is on */
   doses: DoseLine[] | null
@@ -471,6 +476,10 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
   const doseModels = c.doses?.length ? dosed.map((d) => ({ pct: Math.round(d.fraction * 100), model: onModel(d.result, sbml, ml, true, atol) })) : null
   const fitted = fittedLine?.pts ?? null
   const changed = changedLine?.pts ?? null
+  const changedStored: CardCurves['changedStored'] = !changedModel ? null
+    : ml.own ? { why: 'your change is in the model’s own amounts (parity.json compared no stored curve of this species), on no scale of the similarity index' }
+      : changedModel.noFold !== null ? { why: `your change has no fold change: ${changedModel.noFold}` }
+        : { unit: (sbml === null ? null : c.units[sbml]) ?? 'unit not stated', times: changedModel.times, values: changedModel.v }
   const doses: DoseLine[] | null = doseModels?.map((d) => {
     const l = line(d.model)
     return { label: `${row}, dose ${d.pct} %`, pct: d.pct, pts: l?.pts ?? [], below: l?.below ?? [], atFloor: l?.atFloor ?? [], noFold: d.model?.noFold ?? null }
@@ -620,7 +629,7 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
     key: n.key, sbml, title, long: `${ownerName(n, c)} ${title}`, entityId, entityKind: kind ?? null, view, scale, lineScale, note, computed, atol, below,
     floorNotes: floorParts.map((p) => p.text), atFloor: floors, floorDrawn, noFold, foldNotes: foldParts.map((p) => p.text), measured, measuredSeries,
     measuredLeftOut: [...left].map(([reason, count]) => ({ reason, count })),
-    fitted, changed, derived, doses, doseNote: doses ? 'dose 0 % is the model as fitted' : null, ...delta, derivedWhy, labels, empty,
+    fitted, changed, changedStored, derived, doses, doseNote: doses ? 'dose 0 % is the model as fitted' : null, ...delta, derivedWhy, labels, empty,
   }
 }
 

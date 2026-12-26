@@ -23,7 +23,7 @@ describe('the page state in the URL', () => {
   })
 
   it('every field round-trips', () => {
-    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', sim: { k: 7, pool: 'model' }, zen: true, x: '[["dose",["knockout","K10001"]]]' }
+    const s: ExploreState = { style: 'sbgn', net: 'open', plots: 'closed', knobs: 'closed', t: 47.5, cp: true, dd: true, scale: 'log2', entity: 'P10001-S-5-phospho', sim: { k: 7, pool: 'measured' }, zen: true, x: '[["dose",["knockout","K10001"]]]' }
     const q = writeState(s)
     expect(readState(Object.fromEntries(new URLSearchParams(q)))).toEqual(s)
     // a fixed order, so one view is one link
@@ -47,18 +47,27 @@ describe('the page state in the URL', () => {
   it('a tampered value is dropped and named; k is clamped to 1–20', () => {
     const dropped: string[] = []
     const s = readState({ style: 'living', net: 'maybe', t: '-3', cp: 'yes', sim: '99:everything', zen: '2', plots: 'open' }, dropped)
-    expect(s).toEqual({ ...DEFAULT_STATE, sim: { k: 20, pool: 'both' } })
+    expect(s).toEqual({ ...DEFAULT_STATE, sim: { k: 20, pool: 'model' } })
     expect(dropped).toEqual([
       'style=living (not cascade or sbgn)',
       'net=maybe (not open or closed)',
       't=-3 (not a time of 0 or more)',
       'cp=yes (not 1)',
-      'sim=99:everything: k 99 is outside 1–20, so 20 is used; pool everything is not measured, model or both, so both is used',
+      'sim=99:everything: k 99 is outside 1–20, so 20 is used; pool everything is not model, measured or both, so model is used',
       'zen=2 (not 1)',
     ])
     expect(readState({ sim: 'abc' }, (dropped.length = 0, dropped)).sim).toBeNull()
     expect(dropped).toEqual(['sim=abc (not k or k:pool)'])
-    expect(readState({ sim: '0' }).sim).toEqual({ k: 1, pool: 'both' })
+    expect(readState({ sim: '0' }).sim).toEqual({ k: 1, pool: 'model' })
+  })
+
+  it('sim: the pool is model unless the link names another; model is left out of the link', () => {
+    expect(readState({ sim: '5' }).sim).toEqual({ k: 5, pool: 'model' })
+    expect(readState({ sim: '5:measured' }).sim).toEqual({ k: 5, pool: 'measured' })
+    expect(readState({ sim: '5:both' }).sim).toEqual({ k: 5, pool: 'both' })
+    expect(writeState({ ...DEFAULT_STATE, sim: { k: 5, pool: 'model' } })).toBe('sim=5')
+    expect(writeState({ ...DEFAULT_STATE, sim: { k: 5, pool: 'both' } })).toBe('sim=5%3Aboth')
+    expect(writeState({ ...DEFAULT_STATE, sim: { k: 7, pool: 'measured' } })).toBe('sim=7%3Ameasured')
   })
 
   it('dd round-trips and drops without a dose response', () => {
@@ -259,6 +268,19 @@ describe('the curve cards', () => {
     expect(c.fitted).toEqual([{ t: 0, y: 0 }, { t: 30, y: 1 }, { t: 60, y: 2 }])
     expect(c.changed).toEqual([{ t: 0, y: 0 }, { t: 30, y: 0 }, { t: 60, y: 3 }])
     expect(c.labels).toEqual({ measured: 'measured', fitted: 'as fitted, simulated by the atlas (sbmlsim-core 0.106.0)', changed: 'your change, simulated by the atlas (sbmlsim-core 0.106.0)', derived: 'derived (ptmcurve)', doses: null })
+  })
+
+  it('your change on the similarity index’s scale (its stored unit, a fold change over t = 0), whatever the page’s scale', () => {
+    for (const scale of ['fc', 'log2'] as const) {
+      const c = cardCurves(node('site:P1_S_5'), ctx({ scale, units: { X_P1_S_5: 'fold change' }, changed: sim({ X_P1_S_5: [0.5, 0.5, 4] }) }))
+      expect(c.changedStored, scale).toEqual({ unit: 'fold change', times: Float64Array.from([0, 30, 60]), values: Float64Array.from([1, 1, 8]) })
+    }
+    // no change: none; a stored unit the run does not state is said so, as the gather names it
+    expect(cardCurves(node('site:P1_S_5'), ctx()).changedStored).toBeNull()
+    expect(cardCurves(node('site:P1_S_5'), ctx({ changed: sim({ X_P1_S_5: [0.5, 0.5, 4] }) })).changedStored).toMatchObject({ unit: 'unit not stated' })
+    // no fold change, or the model's own amounts: why, in words
+    expect(cardCurves(node('site:P1_S_5'), ctx({ changed: sim({ X_P1_S_5: [0, 0.5, 4] }) })).changedStored).toEqual({ why: 'your change has no fold change: its amount at the baseline time t = 0 is 0' })
+    expect(cardCurves(node('kinase:K1'), ctx({ changed: sim({ Kt_K1: [1, 0.5, 0.5] }) })).changedStored).toEqual({ why: 'your change is in the model’s own amounts (parity.json compared no stored curve of this species), on no scale of the similarity index' })
   })
 
   it('a value of 0 or less has no log2: a gap, never a number', () => {

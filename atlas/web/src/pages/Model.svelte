@@ -12,12 +12,12 @@
   import { ENGINE_LABEL } from '../lib/engine/engine'
   import type { Knobs, ModelHandle, SimResult } from '../lib/engine/types'
   import { parseHash, router } from '../lib/route.svelte'
-  import { cardCurves, cardNodes, curvesCsv, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CurveView } from '../lib/explore/cards'
+  import { cardCurves, cardNodes, curvesCsv, ENTITY_KIND, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CurveView } from '../lib/explore/cards'
   import { changePoints, scrubberMarks, type Mark, type StoredChangepoints } from '../lib/explore/changes'
   import { spanAsync } from '../vendor/pkv/lib/perf/spans'
   import Curves from '../lib/explore/Curves.svelte'
   import { distance, entityDistance, simulatedRows, type Distances } from '../lib/explore/distance'
-  import { evidenceLookup } from '../lib/explore/evidence'
+  import { entityIds, evidenceLookup } from '../lib/explore/evidence'
   import ExploreHeader from '../lib/explore/ExploreHeader.svelte'
   import ModelCard from '../lib/explore/ModelCard.svelte'
   import { opensWords } from '../lib/explore/opens'
@@ -400,6 +400,27 @@
     const q = writeState({ ...s, entity: keepEntity, x: null, dd: false })
     return `#/model/${encodeURIComponent(runId)}${q ? `?${q}` : ''}`
   }
+  /** a similar curve's model (Similar: top k): its Explorer at its entity; this model's keeps your change, another's
+   *  starts from as fitted (a change is made on one model's knobs) */
+  function linkTo(runId: string, entity: string): string {
+    const q = writeState(runId === id ? { ...s, entity } : { ...s, entity, x: null, dd: false })
+    return `#/model/${encodeURIComponent(runId)}${q ? `?${q}` : ''}`
+  }
+  // ---------------------------------------------------------------- Similar: top k (the curves' SimilarTopK.svelte)
+  /** the band's nodes with their entity of the export, to find the nodes of the matches */
+  const bandEntities = $derived.by(() => {
+    if (!graph || !knobs) return []
+    const ids = entityIds(graph, knobs)
+    return graph.nodes.map((n) => ({ key: n.key, entityId: ids.get(n.key) ?? null, entityKind: ENTITY_KIND[n.kind] ?? null }))
+  })
+  /** the nodes Similar: top k keeps bright (the cards' and their matches' of this model); null: it is off */
+  let simBright = $state.raw<ReadonlySet<string> | null>(null)
+  const simDim = $derived(simBright && graph ? new Set(graph.nodes.map((n) => n.key).filter((k) => !simBright!.has(k))) : undefined)
+  const simDimWords = $derived(s.sim && simBright ? `similar, top ${s.sim.k}: the cards’ nodes and this model’s nodes of their matches stay bright; the rest is dimmed` : null)
+  const similar = $derived(data && data.run ? {
+    atlas, run: { runId: id, studyKey: data.run.study_key }, sim: s.sim, onsim: (sim: ExploreState['sim']) => setState({ sim }),
+    entities: data.entities, nodes: bandEntities, linkTo, onbright: (b: ReadonlySet<string> | null) => (simBright = b),
+  } : null)
   /** the entity the link keeps, in words as this page names it: a site's id is the site of its gene */
   const keptWords = $derived.by(() => {
     const e = chosen.entity
@@ -482,6 +503,7 @@
         open={s.net === 'open'} height={bandShown} fill={s.plots === 'closed'} style={s.style} {changes}
         {graph} {fitted} {fittedFrom} {changed} {scaled} {t} {tolerance} {evidence} {timeUnit} {waiting}
         ontoggle={() => togglePanel('net')} onstyle={(style) => setState({ style })} {cp} oncp={(on) => setState({ cp: on })} changepoints={marks}
+        dim={simDim} dimWords={simDimWords}
       />
       {#if s.net === 'open' && s.plots === 'open'}
         <Splitter orientation="horizontal" bind:value={() => bandShown, (v) => (band = v)} min={limits.min} max={limits.max} initial={DEFAULT_SIZES.bandHeight} label="Network band height" testid="split-band" controls="explore-band" oncommit={keepSizes} />
@@ -489,7 +511,7 @@
       <Curves
         open={s.plots === 'open'} ontoggle={() => togglePanel('plots')} {entities} entity={chosen.entity} onentity={(entity) => setState({ entity })}
         {view} onview={(v) => (view = v)} {cards} empty={phase === 'opening' ? waiting : emptyCards} {t} {t0} {t1} {timeUnit} ptm={derivedOn} onptm={(on) => (derivedOn = on)} {phase}
-        chips={chipOf} drawn={changed ? changedKey : ''} {cp} oncp={(on) => setState({ cp: on })} {marks} {delta} {cpWhy}
+        chips={chipOf} drawn={changed ? changedKey : ''} {cp} oncp={(on) => setState({ cp: on })} {marks} {delta} {cpWhy} {similar}
       />
     </div>
     {#if s.knobs === 'open'}

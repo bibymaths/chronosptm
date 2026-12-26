@@ -1,15 +1,21 @@
 <script lang="ts">
   // The Explorer's curves: the entity strip (name, kind, accession, the picker; the cards of the chosen entity, of
   // what your change moves, or of every node), a line of switches ("Show where the dynamics change": each curve's
-  // change points, changes.ts, with their legend under the line), and the cards (CurveCard.svelte). Folded, one bar.
+  // change points, changes.ts, with their legend under the line; Similar: top k, SimilarTopK.svelte, its matches drawn
+  // on the cards), and the cards (CurveCard.svelte). Folded, one bar.
+  import type { Atlas } from '../data/atlas'
+  import type { Entity } from '../data/types'
   import { ENGINE_LABEL } from '../engine/engine'
   import { searchEntities, type CardCurves, type CurveView, type ModelEntity } from './cards'
   import { cpKey, legendWords, type CurveName, type Mark } from './changes'
   import CurveCard from './CurveCard.svelte'
   import type { Distance } from './distance'
   import { PANEL } from './panels'
+  import SimilarTopK from './SimilarTopK.svelte'
+  import type { SimFound } from './topk'
+  import type { SimPool } from './url'
 
-  let { open, ontoggle, entities, entity, onentity, view, onview, cards, empty, t, t0, t1, timeUnit, ptm, onptm, phase, chips = null, drawn = '', cp = false, oncp = () => {}, marks = null, delta = false, cpWhy = null }: {
+  let { open, ontoggle, entities, entity, onentity, view, onview, cards, empty, t, t0, t1, timeUnit, ptm, onptm, phase, chips = null, drawn = '', cp = false, oncp = () => {}, marks = null, delta = false, cpWhy = null, similar = null }: {
     open: boolean
     ontoggle: () => void
     entities: ModelEntity[]
@@ -42,7 +48,22 @@
     delta?: boolean
     /** why no change point could be found here */
     cpWhy?: string | null
+    /** Similar: top k (SimilarTopK.svelte): the snapshot, the run, the link's sim and how to change it, the export's
+     *  entities (to name the matches), the band's nodes with their entity, a model's Explorer at an entity, and where the
+     *  band's bright nodes go; null: no control (nothing to search) */
+    similar?: {
+      atlas: Atlas
+      run: { runId: string; studyKey: string }
+      sim: { k: number; pool: SimPool } | null
+      onsim: (next: { k: number; pool: SimPool } | null) => void
+      entities: Entity[]
+      nodes: { key: string; entityId: string | null; entityKind: string | null }[]
+      linkTo: (runId: string, entity: string) => string
+      onbright: (nodes: ReadonlySet<string> | null) => void
+    } | null
   } = $props()
+  /** the cards' similar curves, as SimilarTopK found them; null: off */
+  let simFound = $state.raw<SimFound | null>(null)
 
   let picking = $state(false)
   let query = $state('')
@@ -132,9 +153,10 @@
     <div class="line">
       <span class:change={phase === 'runs'}>{phase === 'runs' ? `your change: ${ENGINE_LABEL}` : phase === 'opening' ? 'opening the model…' : 'the model does not run here: the stored trajectories only'}</span>
       <label class="chip-toggle"><input type="checkbox" checked={ptm} onchange={(e) => onptm(e.currentTarget.checked)} data-testid="derived-toggle" /> derived (ptmcurve)</label>
-      <!-- F10: Similar: off | top k -->
       <span class="later">
-        <span class="seg" role="group" aria-label="Similar curves (not available yet)"><button type="button" disabled aria-pressed="true">Similar: off</button><button type="button" disabled aria-pressed="false">top k</button></span>
+        {#if similar}
+          <SimilarTopK {...similar} {cards} {timeUnit} {delta} {drawn} onresult={(r) => (simFound = r)} />
+        {/if}
         <label class="cp-toggle"><input type="checkbox" checked={cp} onchange={(e) => oncp(e.currentTarget.checked)} data-testid="cp-toggle" /> Show where the dynamics change</label>
       </span>
     </div>
@@ -153,11 +175,12 @@
       </ul>
     {/if}
     {#if cp && cpWhy}<p class="cp-why" role="status">{cpWhy}</p>{/if}
+    {#if similar?.sim && simFound?.why}<p class="cp-why" role="status" data-testid="sim-why">{simFound.why}</p>{/if}
     <!-- a scroll region the keyboard can reach (it scrolls when the cards are taller than the panel) -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="cards" role="region" aria-label="Curve cards" tabindex="0" data-scroll-panel bind:clientHeight={areaH}>
       {#each cards as card (card.key)}
-        <CurveCard {card} {t} {t0} {t1} {timeUnit} height={rowH} chip={chips?.(card) ?? null} marks={marksOf(card.key)} />
+        <CurveCard {card} {t} {t0} {t1} {timeUnit} height={rowH} chip={chips?.(card) ?? null} marks={marksOf(card.key)} similar={similar?.sim ? (simFound?.cards.get(card.key) ?? null) : null} />
       {:else}
         <p class="empty" role="status">{empty}</p>
       {/each}
@@ -184,9 +207,8 @@
   .views { margin-left: auto; }
   /* it wraps where the panel is narrow (no switch or word is cut) */
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 12px 0; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); min-width: 0; }
-  .line > label, .line .seg { white-space: nowrap; }
+  .line > label { white-space: nowrap; }
   .line .change { color: var(--atlas-change); }
-  .line .seg > button { padding: 1px 8px; font-size: var(--pkv-text-xs); }
   .chip-toggle { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--atlas-border-strong); border-radius: 999px; padding: 1px 8px; }
   .later { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .cp-toggle { display: inline-flex; align-items: center; gap: 4px; }

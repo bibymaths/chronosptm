@@ -9,14 +9,15 @@
 //   dd      1                          the dose response as change from as fitted (Δ); only with a dose response on
 //   scale   log2                       the page's scale (scale.ts): log2 fold change; fold change is the default, left out
 //   entity  an entity id of the export, or a model id   the entity whose curves are chosen
-//   sim     k[:pool]                   similar curves, top k (F10); k clamped to 1–20, pool measured | model | both
+//   sim     k[:pool]                   similar curves, top k (F10); k clamped to 1–20, pool model | measured | both
+//                                      (default model, left out: `sim=5` is model, `sim=5:both` is written out)
 //   zen     1                          Zen mode (H2)
 //   x       scenario.ts encode()       the changes (decoded against the run's knobs.json by the page)
 import type { NetStyle } from './netFrame'
 import { DEFAULT_SCALE, type ViewScale } from './scale'
 
 export type Shown = 'open' | 'closed'
-export type SimPool = 'measured' | 'model' | 'both'
+export type SimPool = 'model' | 'measured' | 'both'
 
 export interface ExploreState {
   style: NetStyle
@@ -41,7 +42,10 @@ export interface ExploreState {
 export const DEFAULT_STATE: ExploreState = { style: 'cascade', net: 'closed', plots: 'open', knobs: 'open', t: null, cp: false, dd: false, scale: DEFAULT_SCALE, entity: null, sim: null, zen: false, x: null }
 export const K_MIN = 1
 export const K_MAX = 20
-const POOLS: readonly SimPool[] = ['measured', 'model', 'both']
+export const POOLS: readonly SimPool[] = ['model', 'measured', 'both']
+export const DEFAULT_POOL: SimPool = 'model'
+/** k of a view that turns similar curves on (its control's first value) */
+export const K_DEFAULT = 5
 
 /**
  * The view a link's parameters give. A value the page cannot use is left out (the default stands) and named in
@@ -101,10 +105,10 @@ function readSim(text: string, dropped: string[]): ExploreState['sim'] {
   const asked = Number(m[1])
   const k = Math.min(Math.max(asked, K_MIN), K_MAX)
   if (k !== asked) why.push(`k ${asked} is outside ${K_MIN}–${K_MAX}, so ${k} is used`)
-  let pool: SimPool = 'both'
+  let pool: SimPool = DEFAULT_POOL
   if (m[2] !== undefined) {
     if ((POOLS as readonly string[]).includes(m[2])) pool = m[2] as SimPool
-    else why.push(`pool ${m[2]} is not measured, model or both, so both is used`)
+    else why.push(`pool ${m[2]} is not model, measured or both, so ${DEFAULT_POOL} is used`)
   }
   if (why.length) dropped.push(`sim=${text}: ${why.join('; ')}`)
   return { k, pool }
@@ -127,7 +131,7 @@ export function writeState(s: ExploreState): string {
   if (s.cp) q.set('cp', '1')
   if (s.dd) q.set('dd', '1')
   if (s.scale !== DEFAULT_STATE.scale) q.set('scale', s.scale)
-  if (s.sim) q.set('sim', s.sim.pool === 'both' ? String(s.sim.k) : `${s.sim.k}:${s.sim.pool}`)
+  if (s.sim) q.set('sim', s.sim.pool === DEFAULT_POOL ? String(s.sim.k) : `${s.sim.k}:${s.sim.pool}`)
   if (s.zen) q.set('zen', '1')
   if (s.x !== null) q.set('x', s.x)
   return q.toString()

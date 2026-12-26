@@ -1,8 +1,9 @@
 // "Compare with every curve": the distances of one query row to every row of its pool (or pools, with "both"), then
 // its top-k, through atlas-core's kernels (the same code that wrote topk.i32/topk.f32; the browser's result must
-// equal them bit for bit). The distances are split over workers when there are several; each pair's distance does
-// not depend on the split, so the result is the same on every path.
-import type { SimilarityData, Neighbour } from './data'
+// equal them bit for bit). The query may also be a curve that is not in the index (compareQuery, liveKnots). The
+// distances are split over workers when there are several; each pair's distance does not depend on the split, so the
+// result is the same on every path.
+import type { SimilarityData, Neighbour, PoolInfo } from './data'
 import type { AtlasCore, CandidateSet, Query } from '../wasm/atlas-core'
 
 export interface DistanceJob {
@@ -41,10 +42,18 @@ export interface SearchResult {
 }
 
 export async function compareAll(data: SimilarityData, core: AtlasCore, dist: Distancer, i: number, opts: { both?: boolean; timeScale?: number | null } = {}): Promise<SearchResult> {
-  const t = performance.now()
-  const pools = data.searchPools(i, !!opts.both)
-  const q = data.query(i)
   const g = data.groups[i]
+  return compareQuery(data, core, dist, data.query(i), (row) => data.groups[row] === g, data.searchPools(i, !!opts.both), opts)
+}
+
+/**
+ * The same search for any query row: a row of the index (compareAll), or a curve that is not in it, resampled by the
+ * index's rules (liveKnots, then atlas-core's resample: the Explorer's "your change", lib/explore/topk.ts). `skip` leaves
+ * out the candidates of the query's own study and entity, as atlas-build does. The K of the index are found (index.json
+ * `k`), nearest first, ties by the lower row.
+ */
+export async function compareQuery(data: SimilarityData, core: AtlasCore, dist: Distancer, q: Query, skip: (row: number) => boolean, pools: PoolInfo[], opts: { timeScale?: number | null } = {}): Promise<SearchResult> {
+  const t = performance.now()
   const parts: Float32Array[] = []
   const map: number[] = []
   const excluded: number[] = []
@@ -55,11 +64,11 @@ export async function compareAll(data: SimilarityData, core: AtlasCore, dist: Di
     const jobs: Promise<Float32Array>[] = []
     for (let s = 0; s < p.rows; s += size) {
       const count = Math.min(size, p.rows - s)
-      jobs.push(dist.distances({ q, c: data.candidates(p.start + s, count), s: data.index.grid, minOverlap: data.index.min_overlap, scaled: data.pools.find((x) => x.pool === p.pool)!.scaled, timeScale: opts.timeScale ?? null }))
+      jobs.push(dist.distances({ q, c: data.candidates(p.start + s, count), s: data.index.grid, minOverlap: data.index.min_overlap, scaled: p.scaled, timeScale: opts.timeScale ?? null }))
     }
     for (const d of await Promise.all(jobs)) parts.push(d)
     for (let r = 0; r < p.rows; r++) {
-      if (data.groups[p.start + r] === g) excluded.push(map.length)
+      if (skip(p.start + r)) excluded.push(map.length)
       map.push(p.start + r)
     }
   }
@@ -75,6 +84,46 @@ export async function compareAll(data: SimilarityData, core: AtlasCore, dist: Di
   let nan = 0
   for (let j = 0; j < all.length; j++) if (Number.isNaN(all[j])) nan++
   return { neighbours, compared: all.length - excluded.length, notComparable: nan, pools: pools.map((p) => p.pool), ms: performance.now() - t }
+}
+
+/** A curve's knots as atlas-build takes them (crates/atlas-build/src/input.rs, classify), in float32: a missing value
+ *  (NaN, as the gather leaves a null out of a model curve) is left out and counted; then, in this order, a curve with one
+ *  time, times that do not strictly increase, or values all equal is left out of every pool, in words. */
+export type Knots = { times: Float32Array; values: Float32Array; dropped: number } | { left: 'no point' | 'single time' | 'not increasing' | 'flat'; dropped: number }
+
+export function liveKnots(times: ArrayLike<number>, values: ArrayLike<number>): Knots {
+  const t: number[] = [], v: number[] = []
+  let dropped = 0
+  for (let j = 0; j < Math.min(times.length, values.length); j++) {
+    const a = Math.fround(times[j]), b = Math.fround(values[j])
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      t.push(a)
+      v.push(b)
+    } else dropped++
+  }
+  if (!t.length) return { left: 'no point', dropped }
+  if (t.length === 1) return { left: 'single time', dropped }
+  for (let j = 1; j < t.length; j++) if (!(t[j - 1] < t[j])) return { left: 'not increasing', dropped }
+  if (v.every((x) => x === v[0])) return { left: 'flat', dropped }
+  return { times: Float32Array.from(t), values: Float32Array.from(v), dropped }
+}
+
+/** The query row of knots that liveKnots kept: resampled by atlas-core onto the index's R points over its own range. */
+export function liveQuery(core: AtlasCore, k: { times: Float32Array; values: Float32Array }, r: number, noise: number | null): Query {
+  return { row: core.resample(k.times, k.values, r), t0: k.times[0], t1: k.times[k.times.length - 1], noise: noise === null ? NaN : Math.fround(noise) }
+}
+
+/** The range two curves were compared on (the ends of their shared grid), or null when they are not comparable. */
+export function sharedRange(q: { t0: number; t1: number }, c: { t0: number; t1: number }, S: number, minOverlap: number): [number, number] | null {
+  const g = sharedGrid(q, c, S, minOverlap)
+  return g ? [g[0], g[g.length - 1]] : null
+}
+
+/** The S grid points of a range compared (FORMAT.md, "Shared grid": t_k = lo + (hi − lo) · (k / (S − 1))). */
+export function gridOf(range: readonly [number, number], S: number): number[] {
+  const f = Math.fround
+  const [lo, hi] = range
+  return Array.from({ length: S }, (_, k) => f(lo + f(f(hi - lo) * f(k / (S - 1)))))
 }
 
 /** A row's values at time t (FORMAT.md, "Row value"), in float32 arithmetic, for drawing the compared curves. */

@@ -12,7 +12,7 @@
   let { view, n, i, box, children }: { view: NetView; n: Node; i: number; box: Box; children: Snippet } = $props()
 </script>
 
-<g id={nodeId(view.p, i)} class="net-node {n.kind}" role="button" tabindex="0" aria-label="{n.label ?? n.id}, {KIND_WORD[n.kind]}"
+<g id={nodeId(view.p, i)} data-key={n.key} class="net-node {n.kind}" role="button" tabindex="0" aria-label="{n.label ?? n.id}, {KIND_WORD[n.kind]}"
   aria-describedby={view.hoveredNode === i ? view.cardId : undefined}
   onpointerenter={() => view.enter(i)} onpointerleave={view.leave} onfocus={() => view.enter(i)} onblur={view.leave}
   onclick={() => view.pick(n.key)} onkeydown={(e) => view.pickKey(e, n.key)}>

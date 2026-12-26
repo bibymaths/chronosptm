@@ -3,9 +3,10 @@
 // network band's renderers in a real page (moved here from F4); and the curves' CSV.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { PANEL } from '../../src/lib/explore/panels'
-import { test, expect, settled, clean } from './fixtures'
+import AxeBuilder from '@axe-core/playwright'
+import { test, expect, settled, settledWithoutExpect, clean } from './fixtures'
 
 const MODEL = '/model/run-open-1'
 const LABEL = 'simulated by the atlas (sbmlsim-core 0.106.0)'
@@ -1231,6 +1232,7 @@ test.describe('the cards at 1024 and 1280 px', () => {
     ['fold change', ''],
     ['log2 fold change with the dose response and the band open', `scale=log2&net=open&x=${DOSE}`],
     ['Δ', `x=${DOSE}&dd=1`],
+    ['top 5 of both kinds (similar curves)', 'sim=5:both'],
   ] as const
 
   /** Read at rest (after two rendering updates: read in the gap after a change, the drawing can be larger than its box
@@ -1285,6 +1287,7 @@ test.describe('the cards at 1024 and 1280 px', () => {
       await page.evaluate((h) => (location.hash = h), `#${MODEL}${query ? `?${query}` : ''}`)
       const card = page.getByTestId('card').first()
       if (name === 'Δ') await expect(card.getByTestId('delta-axis')).toBeVisible()
+      else if (query.includes('sim=')) await expect(card.getByTestId('sim-line')).toHaveCount(9)
       else if (query) await expect(card.locator('path.dose')).toHaveCount(4)
       if (query.includes('log2')) await expect(card.locator('header .scale')).toContainText('log2')
       await readable(page, `${size}, ${name}`)
@@ -1568,5 +1571,176 @@ test.describe('change points', () => {
     await expect(card.getByTestId('delta-axis')).toHaveCount(0)
     await expect(card.locator('[data-testid=cp-mark][data-curve=fitted]').first()).toBeAttached()
     await expect(page.getByTestId('cp-legend').locator('li')).toHaveText(LEGEND)
+  })
+})
+
+// Similar: top k (the spec's "Similar: top k"): the pool picks the query (model: as fitted from the index, your change
+// live; measured: the card's replicates from the index; both: k of each), the matches drawn as thin grey lines over the
+// range compared, named on hover, a click opening that model's Explorer or the study; the band keeps the cards' nodes
+// and this model's nodes of their matches bright and dims the rest.
+test.describe('similar curves, top k', () => {
+  const link = (page: Page) => decodeURIComponent(new URL(page.url()).hash)
+  const CARDS = ['S5 phospho', 'T9 phospho', 'mRNA', 'Protein']
+  /** the cards' titles and their number of match lines, by kind */
+  const counts = (page: Page) => page.getByTestId('card').evaluateAll((els) => els.map((e) => {
+    const lines = [...e.querySelectorAll('[data-testid=sim-line]')]
+    return `${e.querySelector('h3')!.textContent}: ${lines.filter((l) => l.getAttribute('data-kind') === 'model').length} model, ${lines.filter((l) => l.getAttribute('data-kind') === 'measured').length} measured`
+  }))
+  const node = (page: Page, key: string) => page.locator(`[data-testid=net-cascade] [data-key="${key}"]`)
+  /** a point on a match's line, in the window (half way along it): where the pointer finds it */
+  const onLine = (line: Locator) => line.locator('path.sim-hit').evaluate((p: SVGPathElement) => {
+    const q = p.getPointAtLength(p.getTotalLength() / 2), m = p.getScreenCTM()!
+    return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f }
+  })
+  const BANDS_OWN = ['site:P10001_S_5', 'site:P10001_T_9', 'mrna:P10001', 'protein:P10001']
+
+  test('top 5 draws five grey lines per card and dims the rest of the band', async ({ page, go }) => {
+    await go(`${MODEL}?sim=5:measured&net=open`)
+    await answered(page)
+    await expect.poll(() => counts(page)).toEqual(CARDS.map((c) => `${c}: 0 model, 5 measured`))
+    // thin and grey, under the card's own lines, named in the card's legend
+    const card = page.getByTestId('card').first()
+    const line = card.getByTestId('sim-path').first()
+    const ink3 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--atlas-ink-3').trim())
+    expect(await line.evaluate((e) => parseFloat(getComputedStyle(e).strokeWidth))).toBeLessThanOrEqual(1.2)
+    expect(await line.evaluate((e) => getComputedStyle(e).stroke)).toBe(await page.evaluate((c) => { const d = document.createElement('div'); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v }, ink3))
+    await expect(card.getByTestId('sim-legend')).toHaveText(['similar (computed by the atlas, top k): measured curves'])
+    await expect(card.getByTestId('card-note')).toContainText('similar measured curves: to the card’s measured values (2 replicates), from the index; your change does not change them')
+    // the band: the cards' own nodes bright, the model's nodes no match is of dimmed, and its legend says so
+    for (const k of BANDS_OWN) await expect(node(page, k)).toHaveAttribute('opacity', '1')
+    // a node of a match (GENEP2's measured curves of this study are among the five nearest): bright, though no card's
+    for (const k of ['site:P10002_Y_3', 'mrna:P10002', 'protein:P10002']) await expect(node(page, k)).toHaveAttribute('opacity', '1')
+    for (const k of ['kinase:K10001', 'tf:T10001', 'mrna:T10001', 'protein:T10001']) await expect(node(page, k)).toHaveAttribute('opacity', '0.35')
+    await expect(page.getByTestId('net-sim')).toHaveText('similar, top 5: the cards’ nodes and this model’s nodes of their matches stay bright; the rest is dimmed')
+    // off: nothing drawn, nothing dimmed, sim leaves the link
+    await page.getByTestId('sim').getByRole('button', { name: 'off', exact: true }).click()
+    await expect.poll(() => link(page)).not.toContain('sim=')
+    await expect(page.getByTestId('sim-line')).toHaveCount(0)
+    await expect(page.getByTestId('net-sim')).toHaveCount(0)
+    await expect(node(page, 'kinase:K10001')).toHaveAttribute('opacity', '1')
+  })
+
+  test('sim=5 is the model pool: as many lines as share the value type, and "n of k" says so', async ({ page, go }) => {
+    await go(`${MODEL}?sim=5`)
+    await answered(page)
+    // pool 3 (phospho) has 6 curves, pools 4 and 5 four each: less the card's own study and entity (both runs')
+    await expect.poll(() => counts(page)).toEqual(['S5 phospho: 4 model, 0 measured', 'T9 phospho: 4 model, 0 measured', 'mRNA: 2 model, 0 measured', 'Protein: 2 model, 0 measured'])
+    const notes = page.getByTestId('card').getByTestId('card-note')
+    await expect(notes.nth(0)).toContainText('similar model curves: to as fitted, from the index; 4 of 5: only 4 curves share this value type')
+    await expect(notes.nth(2)).toContainText('similar model curves: to as fitted, from the index; 2 of 5: only 2 curves share this value type')
+    await expect(page.getByTestId('sim').getByRole('button', { name: 'model', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('sim=99 in the URL shows top 20 and says it was clamped', async ({ page, go }) => {
+    await go(`${MODEL}?sim=99:measured`)
+    await answered(page)
+    await expect.poll(() => counts(page)).toEqual(CARDS.map((c) => `${c}: 0 model, 20 measured`))
+    await expect(page.getByTestId('sim-k')).toHaveText('20')
+    await expect(page.getByTestId('notice')).toContainText('sim=99:measured: k 99 is outside 1–20, so 20 is used')
+    await expect(page.getByTestId('sim').getByRole('button', { name: 'More similar curves (k + 1)' })).toBeDisabled()
+  })
+
+  test('the controls turn top k on and off, step k and pick the pool; the link keeps them', async ({ page, go }) => {
+    await go(MODEL)
+    await answered(page)
+    const sim = page.getByTestId('sim')
+    await expect(sim.getByRole('button', { name: 'off', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(sim.getByRole('button', { name: 'More similar curves (k + 1)' })).toBeDisabled()
+    await expect(page.getByTestId('sim-line')).toHaveCount(0)
+    await sim.getByRole('button', { name: 'top k', exact: true }).click()
+    await expect.poll(() => link(page)).toContain('sim=5')
+    await expect.poll(() => counts(page)).toEqual(['S5 phospho: 4 model, 0 measured', 'T9 phospho: 4 model, 0 measured', 'mRNA: 2 model, 0 measured', 'Protein: 2 model, 0 measured'])
+    await sim.getByRole('button', { name: 'Fewer similar curves (k − 1)' }).click()
+    await expect(page.getByTestId('sim-k')).toHaveText('4')
+    await expect.poll(() => link(page)).toMatch(/sim=4(&|$)/)
+    await sim.getByRole('button', { name: 'measured', exact: true }).click()
+    await expect.poll(() => link(page)).toContain('sim=4:measured')
+    await expect.poll(() => counts(page)).toEqual(CARDS.map((c) => `${c}: 0 model, 4 measured`))
+    // both: k of each, the two kinds drawn with different dashes and named apart in the legend
+    await sim.getByRole('button', { name: 'both', exact: true }).click()
+    await expect.poll(() => link(page)).toContain('sim=4:both')
+    await expect.poll(() => counts(page)).toEqual(['S5 phospho: 4 model, 4 measured', 'T9 phospho: 4 model, 4 measured', 'mRNA: 2 model, 4 measured', 'Protein: 2 model, 4 measured'])
+    const card = page.getByTestId('card').first()
+    const dash = (kind: string) => card.locator(`[data-testid=sim-path][data-kind=${kind}]`).first().evaluate((e) => getComputedStyle(e).strokeDasharray)
+    expect(await dash('model')).not.toBe(await dash('measured'))
+    await expect(card.getByTestId('sim-legend')).toHaveText(['similar (computed by the atlas, top k): model curves', 'similar (computed by the atlas, top k): measured curves'])
+    await sim.getByRole('button', { name: 'model', exact: true }).click()
+    await expect.poll(() => link(page)).toMatch(/sim=4(&|$)/)
+  })
+
+  test('a hover names the match; a click opens that model’s Explorer at that entity, or the study', async ({ page, go }) => {
+    await go(`${MODEL}?sim=2`)
+    await answered(page)
+    const card = page.getByTestId('card').first()
+    await expect(card.getByTestId('sim-line')).toHaveCount(2)
+    const tip = card.getByTestId('sim-tip')
+    // the second nearest to S5 phospho as fitted: run-open-2's T9 phospho (the first is run-open-1's, at the same distance)
+    const second = card.getByTestId('sim-line').nth(1)
+    // a match's link follows the view: a style chosen after the search is in it
+    await page.getByTestId('net-band').getByRole('button', { name: 'SBGN', exact: true }).click()
+    await expect(second).toHaveAttribute('href', '#/model/run-open-2?entity=P10001-T-9-phospho&style=sbgn&sim=2')
+    const at = await onLine(second)
+    await page.mouse.move(at.x, at.y)
+    await expect(tip).toHaveText(/^similar: GENEP1 T9 phospho · Synthetic2026_atlas_open · distance 0\.07419 \(unscaled\) · compared 0–240 min\s*model curve of run-open-2, fold change \(phospho\); the distance is on that value type, whatever the card’s scale$/)
+    await page.mouse.move(0, 0)
+    await expect(tip).toHaveCount(0)
+    await page.mouse.click(at.x, at.y)
+    await expect.poll(() => link(page)).toBe('#/model/run-open-2?entity=P10001-T-9-phospho&style=sbgn&sim=2')
+    await answered(page)
+    await expect(page.getByTestId('entity-name')).toHaveText('GENEP1')
+    // a measured match opens its study
+    await page.evaluate((h) => (location.hash = h), `#${MODEL}?sim=1:measured`)
+    const m = page.getByTestId('card').first().getByTestId('sim-line')
+    await expect(m).toHaveCount(1)
+    await expect(m).toHaveAttribute('href', /^#\/study\//)
+    const on = await onLine(m)
+    await page.mouse.click(on.x, on.y)
+    await expect.poll(() => link(page)).toMatch(/^#\/study\/Synthetic2026_atlas_/)
+  })
+
+  test('with your change the model pool searches it live; a kinase card says why it has none', async ({ page, go }) => {
+    await go(`${MODEL}?sim=5&x=${KNOCKOUT}`)
+    await answered(page)
+    const card = page.getByTestId('card').first()
+    await expect(card.locator('path.changed')).toHaveAttribute('d', /^M/)
+    await expect(card.getByTestId('card-note')).toContainText('similar model curves: to your change, searched live with atlas-core’s kernels; 4 of 5: only 4 curves share this value type')
+    await expect(card.getByTestId('sim-line')).toHaveCount(4)
+    await expect(card.getByTestId('sim-line').first()).toHaveAttribute('data-via', 'live')
+    // measured: from the index, whatever the change
+    await page.getByTestId('sim').getByRole('button', { name: 'measured', exact: true }).click()
+    await expect(card.getByTestId('sim-line')).toHaveCount(5)
+    await expect(card.getByTestId('sim-line').first()).toHaveAttribute('data-via', 'index')
+    // the kinase: no entity of the export, so no curve of the index
+    await page.evaluate((h) => (location.hash = h), `#${MODEL}?entity=K10001&sim=5:both`)
+    await expect(page.getByTestId('entity-name')).toHaveText('K10001')
+    const k = page.getByTestId('card').first()
+    await expect(k.getByTestId('card-note')).toContainText('no similar model curve: this node has no entity of the export (a kinase’s or a TF’s activity)')
+    await expect(k.getByTestId('card-note')).toContainText('no similar measured curve: this node has no entity of the export (a kinase’s or a TF’s activity), so it has no measured curve')
+    await expect(page.getByTestId('sim-line')).toHaveCount(0)
+  })
+
+  // as the axe tests of atlas.spec.ts: locator waits only before axe (Firefox crashes in its evaluate after an `expect`)
+  for (const scheme of ['light', 'dark'] as const)
+    test(`top 5 of both kinds with the band open passes axe (${scheme})`, async ({ page }, info) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.goto(`/${String(info.project.metadata.query ?? '')}#${MODEL}?sim=5:both&net=open`)
+      await settledWithoutExpect(page)
+      await page.locator(`html[data-theme=${scheme}]`).waitFor()
+      await page.getByTestId('net-sim').waitFor()
+      await page.locator('[data-testid=card] [data-testid=sim-line]').first().waitFor()
+      const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      expect(r.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(' ')}`)).toEqual([])
+    })
+
+  test('in the Δ view no match is drawn, and the control says why', async ({ page, go }) => {
+    const DOSE = x(['dose', ['inhibit', 'K10001', 0.8]])
+    await go(`${MODEL}?sim=5&x=${DOSE}&dd=1`)
+    await answered(page)
+    await expect(page.getByTestId('card').first().getByTestId('delta-axis')).toBeVisible()
+    await expect(page.getByTestId('sim-why')).toHaveText('Similar curves are not drawn in the Δ view: Δ is the dose response’s change from as fitted, not a curve to compare.')
+    await expect(page.getByTestId('sim-line')).toHaveCount(0)
+    await page.evaluate((h) => (location.hash = h), `#${MODEL}?sim=5&x=${DOSE}`)
+    await expect(page.getByTestId('card').first().getByTestId('sim-line')).toHaveCount(4)
+    await expect(page.getByTestId('sim-why')).toHaveCount(0)
   })
 })
