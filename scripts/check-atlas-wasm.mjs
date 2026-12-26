@@ -6,7 +6,8 @@
 // - the same seeded random inputs (SplitMix64) give bit-identical outputs in every module, and in the SIMD
 //   modules also with atlas_set_isa(0) (forced scalar): resample, distances, Frechet, top-k, on valid curves and
 //   on invalid values (NaN, infinities, huge values, reversed ranges);
-// - the same 200 series give identical change points (out and counts) in all of these, with both penalties;
+// - the same 200 series give identical change points (out and counts) in all of these, with both penalties, and
+//   finite series near ±f64::MAX (differences, range or sum overflowing) give none and do not trap;
 // - the same seeded series (lengths 0 to 1000, NaN on either side, padding, infinities, huge values) give
 //   bit-identical residual sums of squares and counts (atlas_rss_batch) in all of these, equal to a JavaScript
 //   reading of the canonical order (four accumulators by point index mod 4, (a0 + a1) + (a2 + a3), then the tail);
@@ -363,6 +364,30 @@ for (const n of [3, 7, 60, 241]) {
   }
 }
 if (!(changes > 100)) fail(`${changes} change points: the comparison says too little`);
+
+// finite values near ±f64::MAX: their differences, range or sum overflow, so the noise estimate, the scale or a scaled
+// value is not finite; no change, never a trap (src/changepoint/mod.rs detect), beside a series with one change
+{
+  const M = Number.MAX_VALUE;
+  const huge = [[1e308, -1e308, 1e308, -1e308], [M, -M, M, -M, M, -M, M], [-1e308, 0, 1e308],
+    [-1e308, -5e307, 0, 5e307, 1e308, 1e308, 1e308], [1e308, 1.7e308, 1e308, 1.7e308, 1e308, 1.7e308],
+    [0, 0, 0, M, -M, 0, 0, 0]];
+  for (const [i, y] of huge.entries()) {
+    const step = y.map((_, j) => (2 * j < y.length ? 0 : 1));
+    for (const pen of [0, 1]) {
+      for (const floor of [0.1, 0]) {
+        let got;
+        try {
+          got = same(`huge series ${i} pen ${pen} floor ${floor}`, runs((x) => detect(x, [...step, ...y], 2, y.length, pen, floor)));
+        } catch (e) {
+          fail(`huge series ${i} pen ${pen} floor ${floor}: ${e.message}`);
+          continue;
+        }
+        if (got.counts[1] !== 0 || got.rc !== got.counts[0]) fail(`huge series ${i} pen ${pen} floor ${floor}: counts ${got.counts}, rc ${got.rc}`);
+      }
+    }
+  }
+}
 
 const cpErrs = same("change point error codes", runs((x) => {
   const ys = [0, 0, 0, 1, 1, 1];

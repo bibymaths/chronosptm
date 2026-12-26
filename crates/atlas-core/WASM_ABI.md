@@ -124,8 +124,10 @@ least noise SD assumed, as a fraction of each series' range. `counts` (`n_series
 of each series; `out` (room for `3 × n_series × n` u32) the changes as `(at, from, to)` triples, in series order:
 `at` is the first index after the change, `from..to` the indices it spans. The return value is the total number of
 changes; only that many triples are written. On an error nothing is written. A series of fewer than 3 values or with
-a value that is not finite has no change. With `n_series` = 0 or `n` = 0 there is no series: nothing is written and 0
-is returned.
+a value that is not finite has no change; nor has a series whose noise estimate is not finite (two consecutive values
+near ±`f64::MAX` whose difference overflows), whose scale is not finite (a range that overflows) or whose centred and
+scaled values are not all finite (a sum that overflows): such finite values give no change, never a trap. With
+`n_series` = 0 or `n` = 0 there is no series: nothing is written and 0 is returned.
 
 The three modules give the same `out` and `counts`. A native build gives the same change points on the tested series,
 but its costs need not have the same bits: `ln` comes from the platform's mathematics library.

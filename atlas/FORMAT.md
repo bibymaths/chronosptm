@@ -292,7 +292,9 @@ cpdust (MBIC penalty, noise floor `floor` as a fraction of the series' range). `
 ran; every instruction set gives the same bytes otherwise.
 
 Nothing is imputed. A missing or non-finite value splits a series: each run of consecutive finite values with 3 or
-more points is searched on its own, and no change spans a gap. A shorter run gives no change. `gaps`, present when
+more points is searched on its own, and no change spans a gap. A shorter run gives no change; so does a run whose noise
+estimate is not finite (two consecutive values near ±1.8 × 10³⁰⁸ whose difference overflows float64), or whose range
+or sum overflows. `gaps`, present when
 there is one, counts the stretches of missing or non-finite values. A series with nothing to search has `changes: []`
 and `skipped` with the reason in words: fewer than 3 points, times that do not strictly increase, or no run of 3 or
 more finite points. The site labels these "change point (computed by the atlas, cpdust)".

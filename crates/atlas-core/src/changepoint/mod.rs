@@ -256,17 +256,24 @@ pub fn dust_isa(y: &[f64], pen: Penalty, isa: Isa) -> std::result::Result<Result
     })
 }
 
-/// σ̂ = MAD(diff y) / (√2 · 0.6745).
+/// σ̂ = MAD(diff y) / (√2 · 0.6745); NaN when a difference of two consecutive values is not finite (a value that is
+/// not, or two finite values near ±`f64::MAX` whose difference overflows), so that [`detect`] finds no change in such
+/// a series. It never panics: the medians are taken of finite differences only.
 pub fn noise_sd(y: &[f64]) -> f64 {
     if y.len() < 3 {
         return 0.0;
     }
     let mut d: Vec<f64> = y.windows(2).map(|w| w[1] - w[0]).collect();
+    if d.iter().any(|v| !v.is_finite()) {
+        return f64::NAN;
+    }
     let med = median(&mut d);
     let mut a: Vec<f64> = d.iter().map(|v| (v - med).abs()).collect();
     median(&mut a) / (std::f64::consts::SQRT_2 * 0.674_489_750_196_081_7)
 }
 
+/// The median of values none of which is NaN (`noise_sd` passes finite differences, and their distances to a median,
+/// which are finite or +∞).
 fn median(v: &mut [f64]) -> f64 {
     let n = v.len();
     let k = n / 2;
@@ -359,6 +366,11 @@ pub fn merge_ramps(z: &[f64], cps: &[usize]) -> Vec<Change> {
 
 /// The detector as the Explorer runs it: centre, scale by max(σ̂, floor · range), DUST, then ramps merged.
 ///
+/// A series has no change when it has fewer than 3 values or a value that is not finite, and also when its noise
+/// estimate σ̂ is not finite ([`noise_sd`]: two consecutive values whose difference overflows), its scale is 0 or not
+/// finite (a range that overflows), or a centred and scaled value is not finite (a sum that overflows): finite values
+/// near ±`f64::MAX` give no change, never a panic.
+///
 /// # Panics
 /// If `y` has more than `i32::MAX` points.
 pub fn detect(y: &[f64], pen: Penalty, floor: f64) -> Vec<Change> {
@@ -382,14 +394,22 @@ pub fn detect_isa(
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| {
             (a.min(v), b.max(v))
         });
-    let sd = noise_sd(y).max(floor * (hi - lo));
+    // a noise estimate that is not finite: no change (f64::max would drop a NaN in favour of the floor)
+    let noise = noise_sd(y);
+    if !noise.is_finite() {
+        return Ok(Vec::new());
+    }
+    let sd = noise.max(floor * (hi - lo));
     // copied code; the negation also takes a NaN
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
-    if !(sd > 0.0) {
+    if !(sd > 0.0) || !sd.is_finite() {
         return Ok(Vec::new());
     }
     let mean = y.iter().sum::<f64>() / n as f64;
     let z: Vec<f64> = y.iter().map(|v| (v - mean) / sd).collect();
+    if z.iter().any(|v| !v.is_finite()) {
+        return Ok(Vec::new());
+    }
     Ok(merge_ramps(&z, &dust_isa(&z, pen, isa)?.changepoints))
 }
 

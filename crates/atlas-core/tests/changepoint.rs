@@ -168,6 +168,54 @@ mod changepoint {
         }
     }
 
+    #[test]
+    fn huge_finite_series_have_no_changes_and_do_not_panic() {
+        use atlas_core::changepoint::noise_sd;
+        let m = f64::MAX;
+        // finite values whose differences overflow (the noise estimate is not finite), whose range overflows, or
+        // whose sum does (the mean is not finite): no change, on every instruction set, and no panic
+        let cases: [&[f64]; 6] = [
+            &[1e308, -1e308, 1e308, -1e308],
+            &[m, -m, m, -m, m, -m, m],
+            &[-1e308, 0.0, 1e308],
+            &[-1e308, -5e307, 0.0, 5e307, 1e308, 1e308, 1e308],
+            &[1e308, 1.7e308, 1e308, 1.7e308, 1e308, 1.7e308],
+            &[0.0, 0.0, 0.0, m, -m, 0.0, 0.0, 0.0],
+        ];
+        assert!(
+            noise_sd(cases[0]).is_nan(),
+            "a difference overflows: the estimate is not finite"
+        );
+        assert!(noise_sd(cases[1]).is_nan());
+        let mut isas = vec![Isa::Scalar];
+        isas.extend(simd_isas());
+        for y in cases {
+            for pen in [Penalty::Mbic, Penalty::Bic] {
+                for &isa in &isas {
+                    assert_eq!(
+                        detect_isa(y, pen, FLOOR, isa).unwrap(),
+                        vec![],
+                        "{y:?} {pen:?} {isa}"
+                    );
+                    assert_eq!(
+                        detect_isa(y, pen, 0.0, isa).unwrap(),
+                        vec![],
+                        "{y:?} {pen:?} {isa} floor 0"
+                    );
+                }
+                // in a batch, beside a series with a change: that one is found, the huge one has none
+                let mut ys: Vec<f64> = (0..y.len())
+                    .map(|i| if 2 * i < y.len() { 0.0 } else { 1.0 })
+                    .collect();
+                ys.extend_from_slice(y);
+                let (mut out, mut counts) = (Vec::new(), Vec::new());
+                detect_batch(&ys, y.len(), pen, FLOOR, &mut out, &mut counts);
+                assert_eq!(counts[1], 0, "{y:?} {pen:?}");
+                assert_eq!(out.len(), counts[0] as usize);
+            }
+        }
+    }
+
     // ------------------------------------------------------------ the instruction sets, bit for bit
 
     /// The lengths of the parity series, in turn: of 1 000 series, 300 of 3 points, 300 of 7, 200 of 60, 150 of 241 and
