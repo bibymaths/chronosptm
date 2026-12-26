@@ -94,8 +94,10 @@
     simMs = performance.now() - start
   }
 
-  /** aborted when the page goes (another model, another page): its load and its fitted simulation stop there, and
-   *  write nothing; the model is no longer held */
+  /** aborted when the page goes (another model, another page): nothing its load or its fitted simulation brings after
+   *  that is written, the fitted simulation is aborted (simulateHeld passes the signal to the engine), and the model is
+   *  no longer held. The load itself is not stopped: loadModel and openSafely take no signal, so the files' reads and
+   *  the model's fetch and compile run to their end, and what they bring is dropped */
   const life = new AbortController()
   function open() {
     const { signal } = life
