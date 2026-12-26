@@ -51,7 +51,7 @@ snapshot (`atlas/FORMAT.md`):
 - ptmweave networks whose licences allow redistribution;
 - public runs of phoskintime-models, through pktmodels' own `licence.load`, `licence.may_publish_bundle` and
   `register.verify`, and only when the run's study is in the public export. For each, the fitted SBML is lifted
-  (the parameters the Explore page sets are added, at defaults that leave it as fitted), compiled with sbmlsim-core
+  (the parameters the Explorer sets are added, at defaults that leave it as fitted), compiled with sbmlsim-core
   in Node.js (`atlas/web/scripts/compile-model.mjs`) and simulated once, and the result is compared with the run's own
   stored trajectories (`runs/<run_id>/engine/parity.json`). Without Node.js or sbmlsim-core the gather still
   finishes: it warns in one line, and each run's `parity.json` gives the reason;
@@ -60,7 +60,7 @@ snapshot (`atlas/FORMAT.md`):
 Whatever a licence keeps out is counted in `atlas.json` (`left_out`), without its name. Whatever does not join is
 listed there (`joins`) with its reason. A source with nothing in it is an empty section with a sentence.
 
-## 3. Precompute the similarity
+## 3. Precompute the similarity, change points and distances
 
 ```bash
 cargo run --release --locked -p atlas-build -- precompute ~/atlas-work/atlas-YYYY-MM-DD
@@ -73,7 +73,9 @@ cargo run --release --locked -p atlas-build -- precompute ~/atlas-work/atlas-YYY
 nearest neighbours (`topk.i32`, `topk.f32`), and `similarity/index.json`: the method in words, the pools, the
 curves left out and why (flat, one time, times not increasing), the versions and the instruction set used. The same
 snapshot gives the same bytes with any thread count and on every instruction set; only the `isa` field of
-`index.json` names the one used. `atlas-build bench SNAPSHOT` times the kernels on one thread per instruction set.
+`index.json` names the one used. The same command also writes each run's change points (`engine/changepoints.json`),
+the runs' distances to the measured data (`runs/distances.json`) and, where a run reproduces, its `engine/sigma.json`
+(all in `atlas/FORMAT.md`). `atlas-build bench SNAPSHOT` times the kernels on one thread per instruction set.
 
 ## 4. Seal and check
 
@@ -91,7 +93,6 @@ library.
 
 ```bash
 bash scripts/build-atlas-wasm.sh
-PTMCURVE_REPO=~/atlas-work/ptmcurve bash atlas/web/scripts/build-ptmcurve-wasm.sh
 cd atlas/web && npm ci && npm run snapshot -- ~/atlas-work/atlas-YYYY-MM-DD && npm run build && npm run preview
 ```
 
@@ -116,8 +117,7 @@ echo atlas-YYYY-MM-DD > atlas/RELEASE
 ```
 
 Every push to `main` then runs the Pages workflow (`.github/workflows/docs-deploy.yml`). It downloads the release,
-checks `SHA256SUMS` and then every file against `atlas.json`, builds the WebAssembly modules (atlas-core, and ptmcurve's
-posterior from its v0.6.0 tag) and the site, and deploys the documentation with the atlas under `/atlas/`. A manual
+checks `SHA256SUMS` and then every file against `atlas.json`, builds atlas-core's WebAssembly modules and the site, and deploys the documentation with the atlas under `/atlas/`. A manual
 run on `main` takes another release name: `gh workflow run docs-deploy.yml -f atlas_release=atlas-YYYY-MM-DD`.
 
 ## An invented snapshot
@@ -160,5 +160,6 @@ The browser tests run six Playwright projects, `<browser>-isolated` (the server 
 - WebKit needs libmanette, libbacktrace and libhidapi-hidraw. `npx playwright install --with-deps webkit` installs
   them; without root, `PW_WEBKIT_EXECUTABLE` may name a launcher script that loads them from another folder.
 
-`node scripts/measure.mjs --curves 100000` (in `atlas/web`) measures first paint, one site page, the similarity over
-every curve and a posterior update on a scaled invented snapshot, in each browser, isolated and plain.
+`node scripts/measure.mjs` (in `atlas/web`, after `npm run build` over the snapshot it holds) measures Home, a study
+and the Explorer of a run, each cold, in each browser, isolated and plain. The options are `--runs`, `--browsers`,
+`--study`, `--run` (by default the invented demo snapshot's) and `--out`.
