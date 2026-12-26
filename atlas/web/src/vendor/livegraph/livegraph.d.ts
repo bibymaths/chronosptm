@@ -192,6 +192,9 @@ export interface View {
   /** (atlas patch) new values for the same nodes and links: series, fitted, data, words, time and meta; the layout,
    *  the camera, the playhead and the open card stay */
   setValues(graph: Graph): void
+  /** (atlas patch) new meta alone: the panel's words (title, subtitle, note) are set in place; its lists (groups, key)
+   *  are rebuilt only when more than its words changed */
+  setMeta(meta: Meta): void
   destroy(): void
 }
 
@@ -201,4 +204,6 @@ export interface LiveGraphApi {
   SHAPES: Shape[]
   THEMES: Theme[]
   version: string
+  /** (atlas patch) a sprite's size in device pixels for the size wanted: to the pixel up to 48, then in 6 % steps */
+  spriteSize(px: number): number
 }

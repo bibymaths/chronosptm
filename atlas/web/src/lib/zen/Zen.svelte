@@ -16,7 +16,7 @@
   import type { Graph } from '../explore/graph'
   import { DEFAULT_SIZES, PANEL } from '../explore/panels'
   import Splitter from '../explore/Splitter.svelte'
-  import type { LayoutInput, LiveGraphApi, View } from '../../vendor/livegraph/livegraph'
+  import type { Graph as Doc, LayoutInput, LiveGraphApi, View } from '../../vendor/livegraph/livegraph'
   import { replicateMeans, zenGraph, type MeasuredByNode } from './graph'
   import { zenLayout } from './layout'
   import { loadLiveGraph } from './load'
@@ -100,7 +100,10 @@
   })
   /** as fitted and your change on fold change, as the band puts them: once per result */
   const scaled = $derived(fitted && knobs ? scaledCurves(fitted, changed, { knobs, parity: measuredOf.parity, units: measuredOf.units, fittedFrom, scale: 'fc' }) : null)
-  const doc = $derived(scaled && graph ? zenGraph(graph, scaled.fitted, scaled.changed, measured, { title, subtitle, fittedFrom, timeUnit, why: scaled.why, words: scaled.words, same }) : null)
+  /** the network's values, without its subtitle (the knobs' words): a knob moved changes the words at once, and the
+   *  values only with its result, so the viewer is given the words alone until then (setMeta) */
+  const values = $derived(scaled && graph ? zenGraph(graph, scaled.fitted, scaled.changed, measured, { title, subtitle: '', fittedFrom, timeUnit, why: scaled.why, words: scaled.words, same }) : null)
+  const doc = $derived(values ? { ...values, meta: { ...values.meta, subtitle } } : null)
   const ready = $derived(doc !== null)
 
   // ---------------------------------------------------------------- the viewer
@@ -121,6 +124,7 @@
     const a = api, el = host
     if (!a || !el || !ready) return
     const d = untrack(() => doc!)
+    sent = untrack(() => values)
     const layout = zenLayout()
     const kernel = (input: LayoutInput) => layout.run(input).finally(() => (laid = true))
     const v = a.mount(el, d, { theme: 'midnight', lockTheme: true, mode: 'orbit', labels: 'tap', narrowBelow: NARROW, layoutKernel: kernel })
@@ -132,9 +136,16 @@
       layout.close()
     }
   })
+  /** the values the viewer has: a new doc with the same values (its subtitle changed) gives the viewer new words only */
+  let sent: Doc | null = null
   $effect(() => {
     const d = doc
-    if (d && view) untrack(() => view!.setValues(d))
+    if (!d || !view) return
+    untrack(() => {
+      if (values === sent) view!.setMeta(d.meta ?? {})
+      else view!.setValues(d)
+      sent = values
+    })
   })
 
   /** the heading, which has the focus when Zen opens (the button that opened it is gone with the Explorer) */

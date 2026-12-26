@@ -187,8 +187,15 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
   interface OnCanvas {
     /** runs one frame of the network at time t (ms) */
     frame: (t: number) => void
-    /** each sprite drawn (a node's glow, a group title's): its x, y, width and height */
+    /** each sprite drawn (a node's glow, a group title's): its x, y, width and height, and whether it was drawn as it is
+     *  (a copy at its size, at whole pixels) */
     sprites: number[][]
+    /** the sprites drawn scaled */
+    scaled: number
+    /** the panel's element for a selector, kept once asked for */
+    el: (sel: string) => any
+    /** the elements made, by tag */
+    made: Record<string, number>
     /** the canvas's listeners, by event */
     on: Record<string, Listener[]>
     /** the hover tip */
@@ -203,8 +210,13 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
     vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => ((step = f), 1))
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     vi.stubGlobal('Path2D', class { moveTo() {} quadraticCurveTo() {} })
-    const c: OnCanvas = { frame: (t) => step!(t), sprites: [], on: {}, tip: { innerHTML: '', hidden: true }, plotText: [] }
-    const ctx = new Proxy(domStub(), { get: (t, k) => (k === 'drawImage' ? (_img: unknown, ...a: number[]) => void c.sprites.push(a) : t[k]) })
+    const kept: Record<string, any> = {}
+    const c: OnCanvas = { frame: (t) => step!(t), sprites: [], scaled: 0, el: (sel) => (kept[sel] ??= domStub()), made: {}, tip: { innerHTML: '', hidden: true }, plotText: [], on: {} }
+    const draw = (img: { width: number; height: number }, ...a: number[]) => {
+      if (a.length === 2) c.sprites.push([a[0], a[1], img.width, img.height])
+      else (c.scaled++, c.sprites.push(a))
+    }
+    const ctx = new Proxy(domStub(), { get: (t, k) => (k === 'drawImage' ? draw : t[k]) })
     const canvas = domStub()
     canvas.getContext = () => ctx
     canvas.addEventListener = (type: string, fn: Listener) => void (c.on[type] ??= []).push(fn)
@@ -215,10 +227,10 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
     card.querySelector = (sel: string) => (sel === 'canvas' ? plot : sel === '.val' ? val : domStub())
     const tip = Object.assign(c.tip, { style: {}, offsetWidth: 0, offsetHeight: 0 })
     const root = domStub()
-    root.querySelector = (sel: string) => (sel === '.lg-cv' ? canvas : sel === '.lg-tip' ? tip : sel === '.lg-card' ? card : domStub())
+    root.querySelector = (sel: string) => (sel === '.lg-cv' ? canvas : sel === '.lg-tip' ? tip : sel === '.lg-card' ? card : c.el(sel))
     const doc = document as unknown as { createElement: unknown; hidden: unknown }
     const [make, hidden] = [doc.createElement, doc.hidden]
-    doc.createElement = (tag: string) => (tag === 'div' ? root : domStub())
+    doc.createElement = (tag: string) => ((c.made[tag] = (c.made[tag] ?? 0) + 1), tag === 'div' ? root : domStub())
     doc.hidden = false
     try {
       body(c)
@@ -273,6 +285,56 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
       expect(plotText.length).toBeGreaterThan(0)
       expect(plotText).toContain('0')
       expect(plotText.join(' ')).not.toMatch(/e-1\d/)
+      view.destroy()
+    })
+  })
+
+  it('a sprite size is to the pixel up to 48 px, then in steps under 4 % off, and never smaller for a larger size', () => {
+    for (let px = 1; px <= 48; px++) expect(api.spriteSize(px)).toBe(px)
+    expect(api.spriteSize(0.2)).toBe(1)
+    let last = 0
+    const sizes = new Set<number>()
+    for (let px = 48; px <= 400; px += 0.25) {
+      const d = api.spriteSize(px)
+      expect(Math.abs(d - px) / px).toBeLessThan(0.04)
+      expect(d).toBeGreaterThanOrEqual(last)
+      last = d
+      if (px <= 128) sizes.add(d)
+    }
+    // the copies a sprite may have from 48 to 128 px: few
+    expect(sizes.size).toBeLessThanOrEqual(20)
+  })
+
+  it('in zen, every glow is a copy of its sprite at its size, drawn as it is at whole pixels', () => {
+    onCanvas(({ frame, sprites, scaled }) => {
+      const view = api.mount(domStub(), zenGraph(graph, fitted, null, new Map(), OPTS), { theme: 'midnight', lockTheme: true, mode: 'orbit' })
+      for (const t of [16, 32, 48, 64]) frame(t)
+      expect(sprites.length).toBeGreaterThan(0)
+      expect(scaled).toBe(0)
+      for (const [x, y, w, h] of sprites) {
+        expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true)
+        expect(w).toBe(h)
+        expect(api.spriteSize(w)).toBe(w)
+      }
+      view.destroy()
+    })
+  })
+
+  it('new words alone (setMeta) set the panel\'s words in place; more than words rebuild its lists', () => {
+    onCanvas(({ frame, el, made }) => {
+      const d = zenGraph(graph, fitted, null, new Map(), OPTS)
+      const view = api.mount(domStub(), d, { theme: 'midnight', lockTheme: true, mode: 'orbit' })
+      frame(16)
+      const buttons = made.button ?? 0
+      view.setMeta({ ...d.meta, subtitle: 'Inhibit K1 · 60 %' })
+      expect(el('.lg-sub').textContent).toBe('Inhibit K1 · 60 %')
+      expect(made.button ?? 0).toBe(buttons)
+      // the same words again: nothing to do
+      view.setMeta({ ...d.meta, subtitle: 'Inhibit K1 · 60 %' })
+      expect(made.button ?? 0).toBe(buttons)
+      // a legend of its own: the key and the groups are rebuilt (a button a group)
+      view.setMeta({ ...d.meta, subtitle: 'Inhibit K1 · 60 %', legend: 'another legend' })
+      expect((made.button ?? 0) - buttons).toBe(d.groups!.length)
       view.destroy()
     })
   })

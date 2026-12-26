@@ -299,7 +299,13 @@ function mount(el, graph, opts = {}) {
   function zenLoad(d) {
     words = typeof d.words === "function" ? d.words : null;
     for (const n of N) { n.fit = null; n.peak = 0; }
-    for (const [id, s] of Object.entries(d.fitted || {})) { const n = byId.get(id); if (n) { n.fit = s.slice(); n.peak = s.reduce((m, v) => (isNum(v) && v > m ? v : m), 0); } }
+    for (const [id, s] of Object.entries(d.fitted || {})) { const n = byId.get(id); if (n) { n.fit = s.slice(); let m = 0; for (let i = 0; i < s.length; i++) { const v = s[i]; if (isNum(v) && v > m) m = v; } n.peak = m; } }
+  }
+  /** seen() for every value of s, in one loop (atlas patch: setValues runs once a result) */
+  function seenAll(n, s) {
+    let max = n.max, min = n.min;
+    for (let i = 0; i < s.length; i++) { const v = s[i]; if (!isNum(v)) continue; const a = Math.abs(v); if (a > max) max = a; if (v < min) min = v; }
+    n.max = max; n.min = min; if (max > n.g.max) n.g.max = max; if (max > globalMax) globalMax = max;
   }
   function strict(s) { const a = s[idx]; if (!frac) return isNum(a) ? a : null; const b = s[idx + 1]; return isNum(a) && isNum(b) ? a + (b - a) * frac : null; }
   const zlevel = (n, v) => (isNum(v) && n.peak > 0 ? clamp(v / n.peak, 0, zcap()) : null);
@@ -484,6 +490,28 @@ function mount(el, graph, opts = {}) {
     else { gr.addColorStop(0, c + "cc"); gr.addColorStop(0.25, c + "40"); gr.addColorStop(0.6, c + "10"); gr.addColorStop(1, c + "00"); }
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); map.set(c, s); return s;
   }
+  /* atlas patch: a sprite is drawn pre-scaled to its size in device pixels (to the pixel up to 48 px, in 6 % steps above:
+     under 4 % off) and unscaled at whole pixels, a plain copy where a scaled draw filters every pixel. Above 128 px it
+     is drawn scaled, as before, so the copies kept stay small */
+  const SCALED = new Map(), BLIT_MAX = 128;
+  function blit(img, x, y, r) {   // img centred on (x, y), r its half size, in CSS pixels
+    if (!(r > 0)) return;
+    const d = spriteSize(2 * r * DPR);
+    if (d > BLIT_MAX) { ctx.drawImage(img, x - r, y - r, r * 2, r * 2); return; }
+    let m = SCALED.get(img); if (!m) SCALED.set(img, m = new Map());
+    let c = m.get(d); if (!c) { c = document.createElement("canvas"); c.width = c.height = d; c.getContext("2d").drawImage(img, 0, 0, d, d); m.set(d, c); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(x * DPR - d / 2), Math.round(y * DPR - d / 2)); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  /** Zen's halo (atlas patch): the halo's gradient to 0.7 of its radius, where it ends, so it is drawn at 0.7 of the size:
+   *  half the pixels painted, the faint outer tail (under 5 % of the colour) left out */
+  const ZEN_HALO = 0.7, ZHALO = new Map();
+  function zenHalo(c) {
+    if (ZHALO.has(c)) return ZHALO.get(c);
+    const s = document.createElement("canvas"); s.width = s.height = 128;
+    const g = s.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, c + "cc"); gr.addColorStop(0.25 / ZEN_HALO, c + "40"); gr.addColorStop(0.6 / ZEN_HALO, c + "10"); gr.addColorStop(1, c + "00");
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); ZHALO.set(c, s); return s;
+  }
   function theme() {
     const cs = getComputedStyle(root), v = (n) => cs.getPropertyValue(n).trim();
     C = {glow: parseFloat(v("--glow")) || 1, blend: v("--blend") || "lighter", light: v("--blend") === "source-over", card: v("--card"), t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), line: v("--line2"),
@@ -599,14 +627,14 @@ function mount(el, graph, opts = {}) {
         project(x, y, z, tmp);
         const s = b.r * tmp[3] * (1.05 + (reduce ? 0 : 0.1 * Math.sin(now / 2800 + b.ph)) + 0.25 * g.act);
         ctx.globalAlpha = (0.05 + 0.05 * g.base + 0.12 * g.act) * vis * (C.light ? 0.6 : 1) * (focus ? 0.4 : 1);
-        ctx.drawImage(sprite(g.col, false), tmp[0] - s, tmp[1] - s, s * 2, s * 2);
+        blit(sprite(g.col, false), tmp[0], tmp[1], s);   // atlas patch: blit
       }
     }
     // heartbeat glow and ring
     if (flowOn) {
       project(0, 0, 0, tmp);
       const R0 = RADIUS * K * 1.25, s = R0 * (1 + 0.08 * pulse);
-      ctx.globalAlpha = (0.05 + 0.11 * pulse) * still * (C.light ? 0.55 : 1); ctx.drawImage(sprite(C.accent, false), tmp[0] - s, tmp[1] - s, s * 2, s * 2);
+      ctx.globalAlpha = (0.05 + 0.11 * pulse) * still * (C.light ? 0.55 : 1); blit(sprite(C.accent, false), tmp[0], tmp[1], s);   // atlas patch: blit
       const age = (now - beat.ring) / 1500;
       if (!reduce && age < 1) {
         ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = (1 - age) ** 2 * 0.28 * still; ctx.strokeStyle = C.accent; ctx.lineWidth = 1.5;
@@ -617,7 +645,7 @@ function mount(el, graph, opts = {}) {
     ctx.globalCompositeOperation = add;
     for (const g of G) {
       ctx.fillStyle = g.col; ctx.globalAlpha = (focus ? 0.05 : 0.2) * (C.light ? 0.7 : 1) * (1 - 0.45 * still);
-      for (const d of g.dust) { project(g.head.rx + d.x, g.head.ry + d.y, g.head.rz + d.z, tmp); const s = d.s * Math.min(2, tmp[3] / K + 0.2); ctx.fillRect(tmp[0], tmp[1], s, s); }
+      ctx.beginPath(); for (const d of g.dust) { project(g.head.rx + d.x, g.head.ry + d.y, g.head.rz + d.z, tmp); const s = d.s * Math.min(2, tmp[3] / K + 0.2); ctx.rect(tmp[0], tmp[1], s, s); } ctx.fill();   // atlas patch: one fill a group
     }
 
     // links, one path per colour, strength and sign. Brighter = more active source.
@@ -655,7 +683,7 @@ function mount(el, graph, opts = {}) {
       for (let q = pulses.length - 1; q >= 0; q--) {
         const p = pulses[q], t = (now - p.t0) / p.dur; if (t < 0) continue; if (t >= 1 || !p.l.q) { pulses.splice(q, 1); continue; }
         along(p.l, p.rev ? 1 - t : t); const s = 7 * Math.min(2, tmp[3] / K) * uiK() * (1 - Math.abs(t - 0.5));
-        ctx.globalAlpha = (dim(p.l.a) || dim(p.l.b) ? 0.08 : 0.9) * C.glow; ctx.drawImage(sprite(p.l.a.g.col, true), tmp[0] - s, tmp[1] - s, s * 2, s * 2);
+        ctx.globalAlpha = (dim(p.l.a) || dim(p.l.b) ? 0.08 : 0.9) * C.glow; blit(sprite(p.l.a.g.col, true), tmp[0], tmp[1], s);   // atlas patch: blit
       }
     }
     // flow mode: currents along the links, each particle with a short tail
@@ -693,8 +721,8 @@ function mount(el, graph, opts = {}) {
         const br = (big || n.has) && !reduce ? 1 + 0.12 * Math.sin(now / 900 + n.ph) * (1 - still) + 0.12 * pulse : 1;
         const g = (radius(n, n.nv) * 5 + (big ? 14 : 4)) * sc * uiK() * br * (hot ? 1.5 : 1) * (1 + fl);
         ctx.globalCompositeOperation = add; ctx.globalAlpha = Math.min(1, f * C.glow * (n.mover ? 0.45 : title ? 0.5 : 0.15 + 0.85 * lvl) * (1 + fl));
-        ctx.drawImage(sprite(col, false), x - g, y - g, g * 2, g * 2);
-        if (n.role === "hub" && !n.has) { const h = g * 0.42; ctx.drawImage(sprite(col, true), x - h, y - h, h * 2, h * 2); }
+        if (zen()) blit(zenHalo(col), x, y, g * ZEN_HALO); else blit(sprite(col, false), x, y, g);   // atlas patch: Zen's halo, blit
+        if (n.role === "hub" && !n.has) blit(sprite(col, true), x, y, g * 0.42);
         if (title) {   // slow dashed ring marks the centre of each constellation
           ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = f * 0.35; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([2, 6]); ctx.lineDashOffset = reduce ? 0 : -now / 90;
           ctx.beginPath(); ctx.ellipse(x, y, g * 0.6, g * 0.6 * (0.35 + 0.65 * Math.abs(cp)), 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]); continue;
@@ -751,9 +779,12 @@ function mount(el, graph, opts = {}) {
   }
 
   /* ---------------- panels ---------------- */
-  function panel() {
+  function panelText() {   // atlas patch: the panel's words alone, without rebuilding its lists
     $(".lg-title").textContent = meta.title || "Network"; $(".lg-sub").textContent = meta.subtitle || ""; $(".lg-note").textContent = meta.note || ""; $(".lg-note").hidden = !meta.note;
     cv.setAttribute("aria-label", `3D network: ${meta.title || "graph"}, ${N.length} nodes in ${G.length} groups, ${L.length} links`);
+  }
+  function panel() {
+    panelText();
     const box = $(".lg-groups"); box.textContent = "";
     for (const g of G) {
       const b = document.createElement("button"), c = document.createElement("canvas"), x = c.getContext("2d"); b.type = "button"; c.width = c.height = 42;
@@ -932,12 +963,20 @@ function mount(el, graph, opts = {}) {
   function setValues(d) {
     T = (d.time || []).slice(); globalMax = 0; G.forEach((g) => { g.max = 0; });
     for (const n of N) { n.series = null; n.data = null; n.max = 0; n.min = Infinity; n.hi = undefined; }
-    for (const [id, s] of Object.entries(d.series || {})) { const n = byId.get(id); if (n) { n.series = s.slice(); s.forEach((v) => seen(n, v)); } }
-    for (const [id, s] of Object.entries(d.data || {})) { const n = byId.get(id); if (n) { n.data = s; s.y.forEach((v) => seen(n, v)); } }
+    for (const [id, s] of Object.entries(d.series || {})) { const n = byId.get(id); if (n) { n.series = s.slice(); seenAll(n, s); } }   // atlas patch: seenAll
+    for (const [id, s] of Object.entries(d.data || {})) { const n = byId.get(id); if (n) { n.data = s; seenAll(n, s.y); } }
     zenLoad(d);
-    const m = d.meta || {}; if (JSON.stringify(m) !== JSON.stringify(meta)) { meta = m; panel(); }
+    setMeta(d.meta || {});
     if (T.length) tplay = clamp(tplay, T[0], T[T.length - 1]);
     timebar(); wake();
+  }
+
+  /** new meta (atlas patch): the panel's lists (groups, key) are rebuilt only when more than its words (title, subtitle,
+   *  note) changed; words alone are set in place */
+  function setMeta(m) {
+    if (JSON.stringify(m) === JSON.stringify(meta)) return;
+    const rest = (x) => JSON.stringify({...x, title: null, subtitle: null, note: null}), lists = rest(m) !== rest(meta);
+    meta = m; if (lists) panel(); else panelText();
   }
 
   /* ---------------- live connection ---------------- */
@@ -972,10 +1011,13 @@ function mount(el, graph, opts = {}) {
     setTheme: (t) => set("theme", t), setMode: (m) => set("mode", m), setLabels: (l) => set("labels", l), resize,
     state: () => ({t: tplay, playing, live, follow, mode, nodes: N.length, links: L.length, frames: T.length, picked: picked && picked.id, activity, values: Object.fromEntries(N.map((n) => [n.id, n.v])),
       levels: zen() ? zenLevels() : null, card: picked && zen() ? zenRows(picked).map((r) => ({label: r.label, value: r.value})) : null}),   // atlas patch: levels, card
-    setValues,
+    setValues, setMeta,   // atlas patch: setMeta
     destroy() { dead = true; cancelAnimationFrame(raf); disconnect(); off.abort(); ro.disconnect(); io.disconnect(); root.remove(); },
   };
 }
 
-global.LiveGraph = {mount, SHAPES, THEMES, version: "1.0.0"};
+/** a sprite's size in device pixels, for px wanted (atlas patch): to the pixel up to 48, then in 6 % steps (under 4 % off) */
+function spriteSize(px) { return px <= 48 ? Math.max(1, Math.round(px)) : Math.round(48 * Math.pow(1.06, Math.round(Math.log(px / 48) / Math.log(1.06)))); }
+
+global.LiveGraph = {mount, SHAPES, THEMES, version: "1.0.0", spriteSize};   // atlas patch: spriteSize, for its test
 })(typeof window !== "undefined" ? window : globalThis);
