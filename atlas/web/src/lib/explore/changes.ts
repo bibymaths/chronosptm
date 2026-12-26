@@ -236,6 +236,14 @@ export function storedChangepoints(atlas: Atlas, engine: string): Promise<{ file
 }
 const inFlight = new WeakMap<Atlas, Map<string, Promise<{ file: StoredChangepoints | null; why: string | null }>>>()
 
+/** Whether the cards draw a change point: a mark within the run of a curve a card draws (as fitted, your change, or
+ *  measured where the card searches its series), as CurveCard.svelte draws them; the band's marks of nodes that are no
+ *  card's are not on the cards. */
+export function cardsDrawMarks(cards: readonly CardCurves[], marks: ReadonlyMap<string, readonly Mark[]>, t0: number, t1: number): boolean {
+  const drawn = (c: CardCurves, curve: CurveName) => (curve === 'measured' ? c.measuredSeries.length > 0 : c[curve] !== null)
+  return cards.some((c) => CURVES.some((curve) => drawn(c, curve) && (marks.get(cpKey(c.key, curve)) ?? []).some((m) => m.t >= t0 && m.t <= t1)))
+}
+
 /** The scrubber's marks: each time a card's curve changes (one per time and curve), within the run. */
 export function scrubberMarks(cards: CardCurves[], marks: ReadonlyMap<string, readonly Mark[]>, t0: number, t1: number): { t: number; curve: CurveName }[] {
   const seen = new Set<string>()

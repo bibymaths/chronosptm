@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { Measurement } from '../../src/lib/data/types'
 import type { Knobs, Parity, SimResult } from '../../src/lib/engine/types'
 import { cardCurves, type CardContext, type CardCurves, type MeasuredSeries } from '../../src/lib/explore/cards'
-import { changePoints, finiteRuns, hoverWords, legendWords, scrubberMarks, spanRowsOn, type Mark, type StoredChangepoints } from '../../src/lib/explore/changes'
+import { cardsDrawMarks, changePoints, finiteRuns, hoverWords, legendWords, scrubberMarks, spanRowsOn, type Mark, type StoredChangepoints } from '../../src/lib/explore/changes'
 import { buildGraph } from '../../src/lib/explore/graph'
 import type { Change } from '../../src/lib/wasm/changepoints'
 import { folderFetcher } from './helpers'
@@ -149,6 +149,23 @@ describe('the scrubber’s marks', () => {
     expect(scrubberMarks([card('A', 'x'), card('B', 'y')], marks, 0, 240)).toEqual([
       { t: 5, curve: 'fitted' }, { t: 15, curve: 'measured' }, { t: 30, curve: 'fitted' }, { t: 30, curve: 'changed' },
     ])
+  })
+})
+
+describe('whether the cards draw a change point (the CSV says so only then)', () => {
+  const mark = (t: number): Mark => ({ at: 0, from: 0, to: 0, t, after: t - 1, until: t, replicate: null, condition: null })
+  const c = (key: string, o: Partial<CardCurves>) => ({ key, fitted: null, changed: null, measuredSeries: [], ...o }) as unknown as CardCurves
+  const series = { replicate: 'r1', condition: null, times: [0, 10], values: [0, 1] }
+  it('only a mark of a curve a card draws, within the run', () => {
+    // marks of band nodes that are no card's: none drawn
+    expect(cardsDrawMarks([c('A', { fitted: [] })], new Map([['B:fitted', [mark(30)]]]), 0, 240)).toBe(false)
+    // a card's marks of a curve it does not draw (your change, measured): none drawn
+    expect(cardsDrawMarks([c('A', { fitted: [] })], new Map([['A:changed', [mark(30)]], ['A:measured', [mark(30)]]]), 0, 240)).toBe(false)
+    // outside the run: none
+    expect(cardsDrawMarks([c('A', { fitted: [] })], new Map([['A:fitted', [mark(500)]]]), 0, 240)).toBe(false)
+    expect(cardsDrawMarks([c('A', { fitted: [] })], new Map([['A:fitted', [mark(30)]]]), 0, 240)).toBe(true)
+    expect(cardsDrawMarks([c('A', { changed: [] })], new Map([['A:changed', [mark(30)]]]), 0, 240)).toBe(true)
+    expect(cardsDrawMarks([c('A', { measuredSeries: [series] })], new Map([['A:measured', [mark(5)]]]), 0, 240)).toBe(true)
   })
 })
 

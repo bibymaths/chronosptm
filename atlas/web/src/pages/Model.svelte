@@ -14,7 +14,7 @@
   import type { Knobs, ModelHandle, SimResult } from '../lib/engine/types'
   import { parseHash, router } from '../lib/route.svelte'
   import { cardCurves, cardNodes, csvSources, curvesCsv, ENTITY_KIND, modelEntities, nearestMeasured, nodeMeasured, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CardContext, type CurveView } from '../lib/explore/cards'
-  import { changePoints, scrubberMarks, storedChangepoints, type Mark, type StoredChangepoints } from '../lib/explore/changes'
+  import { cardsDrawMarks, changePoints, scrubberMarks, storedChangepoints, type Mark, type StoredChangepoints } from '../lib/explore/changes'
   import { spanAsync } from '../vendor/pkv/lib/perf/spans'
   import Curves from '../lib/explore/Curves.svelte'
   import { distance, entityDistance, simulatedRows, type Distances } from '../lib/explore/distance'
@@ -500,7 +500,7 @@
     if (!data || !knobs) return
     // the files whose values are in it; what the cards draw that it does not hold (similar curves, change points)
     const { files, kinds, notInFile } = csvSources(cards, {
-      fittedFrom, changed: !!changed, engine: data.run.engine ?? null, simulates, similar: s.sim !== null && simSources.length > 0, changePoints: s.cp && !delta && [...(marks?.values() ?? [])].some((m) => m.length > 0),
+      fittedFrom, changed: !!changed, engine: data.run.engine ?? null, simulates, similar: s.sim !== null && simSources.length > 0, changePoints: s.cp && !delta && !!marks && cardsDrawMarks(cards, marks, t0, t1),
     })
     const prov = await atlas.provenance(kinds, [data.run.study_key], files.filter((f) => atlas.snap.has(f)), [atlas.licenceLine('run', id)])
     const who = chosen.entity ? chosen.entity.name : id
