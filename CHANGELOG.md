@@ -6,7 +6,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
-- The site at <https://bibymaths.github.io/chronosptm/atlas/> shows the invented snapshot `atlas-2026-12-25`
+- The site at <https://bibymaths.github.io/chronosptm/atlas/> shows the invented snapshot `atlas-2026-12-26`
   (`atlas/RELEASE`), built from `atlas/tests/invented.py`: every study, value and record in it is invented.
 - A gather configuration takes `invented = true`; `atlas.json` then has `"invented": true`, and the site says so on
   every page and in every export, and the release's notes, `CITATION.cff` and `zenodo.json` say so first.
