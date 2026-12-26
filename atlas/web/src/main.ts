@@ -5,7 +5,7 @@ import './atlas.css'
 import { fontFaceCss } from './vendor/pkv/lib/export/fonts'
 import { site } from './lib/state.svelte'
 import { capabilities, validatedVariants } from './lib/platform/caps'
-import { registerServiceWorker, keepAtlasJson, precacheVariants } from './lib/platform/sw-register'
+import { registerServiceWorker, keepAtlasJson, precacheShell, precacheVariants } from './lib/platform/sw-register'
 
 // bundled UI/export font, PKV Sans (OFL; src/vendor/pkv/THIRD_PARTY.md): no network
 const style = document.createElement('style')
@@ -21,11 +21,13 @@ if (import.meta.env.PROD)
   registerServiceWorker().then(async (s) => {
     site.sw = s
     if (!s.registered) return
-    // offline after the first load: once the worker controls this page, it keeps the wasm variants this page
+    // offline after the first load: once the worker controls this page, on every load, it checks shell.json's
+    // version and, after a deploy, replaces every file it holds (public/sw.js); it keeps the wasm variants this page
     // validated, and atlas.json as this page read it unless it already saw it on its way in (it controlled the page
     // from the start). The data files this page reads are kept by the page itself, by sha256 (lib/data/opfs.ts), as
     // they are verified.
     const keep = () => {
+      void precacheShell()
       void precacheVariants(validatedVariants())
       if (!controlledAtStart) void loaded.then(() => site.atlas && keepAtlasJson(site.atlas.snap.atlasBytes))
     }

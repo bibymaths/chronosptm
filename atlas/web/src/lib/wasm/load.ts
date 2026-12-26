@@ -16,8 +16,11 @@ export interface WasmManifest {
 
 let manifest: Promise<WasmManifest> | null = null
 export type Fetcher = (url: string) => Promise<Response>
+/** The manifest and the modules are fetched past the HTTP cache (revalidated: a 304 costs a round trip, no bytes), so
+ *  after a deploy it cannot answer with another version's copy of a file whose name has no hash in it. */
+const fresh: Fetcher = (u) => fetch(u, { cache: 'no-cache' })
 
-export function wasmManifest(base = './', fetcher: Fetcher = (u) => fetch(u)): Promise<WasmManifest> {
+export function wasmManifest(base = './', fetcher: Fetcher = fresh): Promise<WasmManifest> {
   if (!manifest) {
     manifest = fetcher(`${base}wasm/manifest.json`).then(async (r) => {
       if (!r.ok) throw new Error(`wasm/manifest.json: HTTP ${r.status}`)
@@ -31,7 +34,7 @@ export function wasmManifest(base = './', fetcher: Fetcher = (u) => fetch(u)): P
 export class WasmRefused extends Error {}
 
 /** The verified bytes of a module (key "atlas/atlas-core-simd128.wasm"). */
-export async function wasmBytes(key: string, base = './', fetcher: Fetcher = (u) => fetch(u)): Promise<Uint8Array> {
+export async function wasmBytes(key: string, base = './', fetcher: Fetcher = fresh): Promise<Uint8Array> {
   const m = await wasmManifest(base, fetcher)
   const e = m.modules[key]
   if (!e || e.missing || !e.path) throw new WasmRefused(`${key} is not built into this site (scripts/copy-assets.mjs lists it as missing).`)

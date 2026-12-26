@@ -76,7 +76,8 @@ export function precacheVariants(files: string[]): Promise<{ held: number; total
   return ask({ type: 'precache-variants', files }, { held: 0, total: files.length })
 }
 
-/** Ask the worker to cache the app shell (dist/shell.json); resolves when done. */
+/** Ask the worker to check dist/shell.json's version and hold every file it lists (after a deploy, the new version's
+ *  files in place of the old ones: public/sw.js); the page asks on every load. Resolves when done. */
 export function precacheShell(): Promise<{ held: number; total: number }> {
   return ask({ type: 'precache-shell' }, { held: 0, total: 0 })
 }

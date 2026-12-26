@@ -127,12 +127,24 @@ function serviceWorker(caches: MemCaches, network: (url: string) => Promise<Resp
   }
   g.self = g
   vm.runInNewContext(readFileSync(join(web, 'public/sw.js'), 'utf8'), g, { filename: 'sw.js' })
+  // every promise an event handed to waitUntil, so a test can wait until the worker has nothing left to do
+  const pending: Promise<unknown>[] = []
+  const waitUntil = (p: Promise<unknown>) => void pending.push(p.catch(() => {}))
+  const request = (url: string, mode?: 'navigate') => {
+    const r = new Request(url)
+    // Node's Request cannot be made with mode "navigate"; the worker reads only the property
+    if (mode) Object.defineProperty(r, 'mode', { value: mode })
+    return r
+  }
+  const fetchEvent = async (r: Request): Promise<Response> => {
+    let answer: Promise<Response> | undefined
+    for (const f of on.fetch ?? []) f({ request: r, respondWith: (p: Promise<Response>) => (answer = p), waitUntil })
+    return answer ? await answer : network(r.url)
+  }
   return {
-    async fetch(url: string): Promise<Response> {
-      let answer: Promise<Response> | undefined
-      for (const f of on.fetch ?? []) f({ request: new Request(url), respondWith: (p: Promise<Response>) => (answer = p) })
-      return answer ? await answer : network(url)
-    },
+    fetch: (url: string) => fetchEvent(request(url)),
+    /** a page load: the navigation request for `url` */
+    navigate: (url: string) => fetchEvent(request(url, 'navigate')),
     async message(data: Record<string, unknown>): Promise<unknown> {
       let wait: Promise<unknown> | undefined
       let reply: unknown
@@ -144,6 +156,15 @@ function serviceWorker(caches: MemCaches, network: (url: string) => Promise<Resp
       let wait: Promise<unknown> | undefined
       for (const f of on.install ?? []) f({ waitUntil: (p: Promise<unknown>) => (wait = p) })
       await wait
+    },
+    async activate() {
+      let wait: Promise<unknown> | undefined
+      for (const f of on.activate ?? []) f({ waitUntil: (p: Promise<unknown>) => (wait = p) })
+      await wait
+    },
+    /** resolves once every waitUntil handed to the worker so far has settled */
+    async idle() {
+      while (pending.length) await pending.shift()
     },
   }
 }
@@ -269,8 +290,142 @@ describe('the service worker precaches only the wasm variants the page validated
     expect(mine).toHaveLength(1)
     expect(mine[0]).toMatch(/^wasm\/atlas\/atlas-core-(relaxed|simd128|scalar)\.wasm$/)
     await sw.message({ type: 'precache-variants', files: [...mine, 'wasm/atlas/atlas-core-not-built.wasm', 'data/atlas.json'] })
-    const kept = [...caches.c.get('atlas-shell')!.m.keys()].map((u) => u.slice(SCOPE.length)).filter((f) => f.endsWith('.wasm')).sort()
+    const kept = [...caches.c.get('atlas-shell-v1')!.m.keys()].map((u) => u.slice(SCOPE.length)).filter((f) => f.endsWith('.wasm')).sort()
     expect(kept).toEqual(['wasm/sbmlsim/engine.wasm', ...mine.filter((f) => files.includes(f))].sort())
+  })
+})
+
+// A deploy changes the site's files but not sw.js, so the browser installs no new worker: the worker that holds the
+// last version's files checks shell.json's version on every page load (the navigation, and the page's precache-shell).
+describe('a deploy replaces the shell the service worker holds', () => {
+  const VARIANTS = ['wasm/atlas/atlas-core-relaxed.wasm', 'wasm/atlas/atlas-core-scalar.wasm', 'wasm/atlas/atlas-core-simd128.wasm']
+  const LICENCE = 'THIRD_PARTY-LICENSES.txt'
+  /** A built site: dist's files (shell.json lists them) and their bytes, each saying which version it is. */
+  const deploy = (version: string) => {
+    const files = ['index.html', `assets/index-${version}.js`, `assets/only-in-${version}.js`, LICENCE, 'wasm/manifest.json', 'wasm/sbmlsim/engine.wasm', ...VARIANTS]
+    const shell = shellManifest(files, version)
+    const body = (rel: string) => (rel === '' ? 'index.html' : rel) + ' of ' + version
+    return { version, shell, files: ['', ...files], body }
+  }
+  type Deploy = ReturnType<typeof deploy>
+  /** The host: serves one deploy at a time; `hold` keeps a file's answer back until it is released; offline throws. */
+  const host = () => {
+    const h = {
+      live: deploy('v1') as Deploy,
+      offline: false,
+      held: new Map<string, () => void>(),
+      asked: [] as string[],
+      hold(rel: string) {
+        let release!: () => void
+        const gate = new Promise<void>((r) => (release = r))
+        h.gates.set(rel, gate)
+        h.held.set(rel, release)
+      },
+      gates: new Map<string, Promise<void>>(),
+      async fetch(url: string): Promise<Response> {
+        if (h.offline) throw new TypeError('offline')
+        const rel = url.slice(SCOPE.length).split('?')[0]
+        h.asked.push(rel)
+        const site = h.live
+        await h.gates.get(rel)
+        if (h.offline) throw new TypeError('offline')
+        if (rel === 'shell.json') return new Response(JSON.stringify(site.shell))
+        return site.files.includes(rel) ? new Response(site.body(rel)) : new Response('not found', { status: 404 })
+      },
+    }
+    return h
+  }
+  const text = async (r: Response) => (r.ok ? r.text() : `HTTP ${r.status}`)
+  const shellCaches = (caches: MemCaches) => [...caches.c.keys()].filter((n) => n.startsWith('atlas-shell')).sort()
+  const held = (caches: MemCaches, name: string) => [...(caches.c.get(name)?.m.keys() ?? [])].map((u) => u.slice(SCOPE.length)).sort()
+  const MINE = 'wasm/atlas/atlas-core-simd128.wasm'
+  /** First visit: the worker installs, activates, and the page that it then controls names the variant it validated. */
+  async function firstVisit(caches: MemCaches, h: ReturnType<typeof host>) {
+    const sw = serviceWorker(caches, h.fetch)
+    await sw.install()
+    await sw.activate()
+    await sw.message({ type: 'precache-shell' })
+    await sw.message({ type: 'precache-variants', files: [MINE] })
+    await sw.idle()
+    return sw
+  }
+  const PAGE = ['wasm/manifest.json', 'wasm/sbmlsim/engine.wasm', MINE, LICENCE, 'assets/index-v2.js']
+
+  it('installs v1, then v2 over the same Cache Storage (sw.js unchanged): v2’s bytes, and v1’s unlisted files gone', async () => {
+    const caches = new MemCaches()
+    const h = host()
+    const sw = await firstVisit(caches, h)
+    expect(await text(await sw.fetch(`${SCOPE}wasm/manifest.json`))).toBe('wasm/manifest.json of v1')
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v1'])
+    // the deploy: every file changes, sw.js does not (no install); the page loads again
+    h.live = deploy('v2')
+    expect(await text(await sw.navigate(`${SCOPE}?coi=0`))).toBe('index.html of v2')
+    for (const f of PAGE) expect(await text(await sw.fetch(SCOPE + f)), f).toBe(`${f} of v2`)
+    expect(await sw.message({ type: 'precache-shell' })).toEqual({ held: h.live.shell.files.length, total: h.live.shell.files.length })
+    await sw.message({ type: 'precache-variants', files: [MINE] })
+    await sw.idle()
+    // one cache, v2's: every file it lists, the one variant the page validated, and nothing of v1
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v2'])
+    expect(held(caches, 'atlas-shell-v2')).toEqual([...h.live.shell.files.map((f) => (f === './' ? '' : f)), MINE, 'shell.json'].sort())
+    // offline, a restarted worker answers v2 alone
+    h.offline = true
+    const again = serviceWorker(caches, h.fetch)
+    expect(await text(await again.navigate(SCOPE))).toBe('index.html of v2')
+    for (const f of PAGE) expect(await text(await again.fetch(SCOPE + f)), f).toBe(`${f} of v2`)
+    expect(await text(await again.fetch(`${SCOPE}assets/only-in-v1.js`))).toBe('HTTP 504')
+  })
+
+  it('a restarted worker checks too, when the page posts precache-shell on its load', async () => {
+    const caches = new MemCaches()
+    const h = host()
+    await firstVisit(caches, h)
+    h.live = deploy('v2')
+    const sw = serviceWorker(caches, h.fetch) // the browser stopped the worker; a new one starts, with no install
+    await sw.message({ type: 'precache-shell' })
+    for (const f of PAGE) expect(await text(await sw.fetch(SCOPE + f)), f).toBe(`${f} of v2`)
+    await sw.idle()
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v2'])
+  })
+
+  it('never answers a page with two versions’ files: v1 is served until v2 is complete, v2 from the moment it is seen', async () => {
+    const caches = new MemCaches()
+    const h = host()
+    const sw = await firstVisit(caches, h)
+    h.live = deploy('v2')
+    h.hold('wasm/sbmlsim/engine.wasm') // v2's engine is slow to arrive
+    expect(await text(await sw.navigate(SCOPE))).toBe('index.html of v2')
+    // a file asked for while v2 is still being fetched: v2's, though v1's copy is in Cache Storage
+    expect(await text(await sw.fetch(`${SCOPE}wasm/manifest.json`))).toBe('wasm/manifest.json of v2')
+    expect(await text(await sw.fetch(`${SCOPE}${MINE}`))).toBe(`${MINE} of v2`)
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v1', 'atlas-shell-v2'])
+    // the network goes away before v2 is complete: offline, a restarted worker serves v1, whole
+    h.offline = true
+    h.held.get('wasm/sbmlsim/engine.wasm')!()
+    await sw.idle()
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v1', 'atlas-shell-v2'])
+    const offline = serviceWorker(caches, h.fetch)
+    expect(await text(await offline.navigate(SCOPE))).toBe('index.html of v1')
+    for (const f of ['wasm/manifest.json', 'wasm/sbmlsim/engine.wasm', MINE, LICENCE]) expect(await text(await offline.fetch(SCOPE + f)), f).toBe(`${f} of v1`)
+    // back online, the next load completes v2 and drops v1
+    h.offline = false
+    expect(await text(await offline.navigate(SCOPE))).toBe('index.html of v2')
+    await offline.message({ type: 'precache-shell' })
+    await offline.idle()
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v2'])
+    expect(await text(await offline.fetch(`${SCOPE}wasm/sbmlsim/engine.wasm`))).toBe('wasm/sbmlsim/engine.wasm of v2')
+  })
+
+  it('an install from before G5 (one cache, every wasm variant) is pruned once the new worker holds its version', async () => {
+    const caches = new MemCaches()
+    const old = (await caches.open('atlas-shell')) as unknown as MemCache
+    const legacy = ['', 'index.html', 'shell.json', 'wasm/manifest.json', 'wasm/sbmlsim/engine.wasm', ...VARIANTS, 'wasm/ptmcurve/ptmcurve-scalar.wasm', 'wasm/ptmcurve/ptmcurve-simd128.wasm', 'wasm/duckdb/duckdb-eh.wasm']
+    for (const f of legacy) await old.put(SCOPE + f, new Response(`${f} of v0.1.4`))
+    const h = host()
+    h.live = deploy('v2')
+    const sw = await firstVisit(caches, h)
+    expect(shellCaches(caches)).toEqual(['atlas-shell-v2'])
+    expect(held(caches, 'atlas-shell-v2').filter((f) => f.endsWith('.wasm'))).toEqual(['wasm/sbmlsim/engine.wasm', MINE].sort())
+    for (const f of PAGE) expect(await text(await sw.fetch(SCOPE + f)), f).toBe(`${f} of v2`)
   })
 })
 
