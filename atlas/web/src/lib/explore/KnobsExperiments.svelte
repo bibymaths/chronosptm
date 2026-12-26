@@ -3,13 +3,14 @@
   // The Experiments tab: PhosKinTime's experiments on the run's fitted model (knobrows.ts experimentGroups) in the
   // knob rows. An inhibition's ⋯ holds its time window (the boxes show the run's own window, 0 to its end, until one is
   // typed; an entry the model cannot take is refused in words and the box goes back) and the dose response with its Δ
-  // (each dose as its change from as fitted); a knockdown's, the dose response and Δ.
+  // (each dose as its change from as fitted); a knockdown's, the dose response and Δ. In Zen mode, which draws neither,
+  // both are shown as they are, off, with one sentence why.
   import type { Knobs } from '../engine/types'
   import KnobRows from './KnobRows.svelte'
   import { doseOf, editExperiment, experimentGroups, keyOf, windowRefusal, withDose, withWindow, type KnobRow } from './knobrows'
   import { toValues, type Experiment, type Scenario } from './scenario'
 
-  let { knobs, scenario, name, disabled = null, onscenario, delta = false, ondelta = () => {} }: {
+  let { knobs, scenario, name, disabled = null, onscenario, delta = false, ondelta = () => {}, zen = false }: {
     knobs: Knobs
     scenario: Scenario
     name: (id: string) => string
@@ -18,6 +19,8 @@
     /** the Δ view of the dose response (the link's dd=1) */
     delta?: boolean
     ondelta?: (on: boolean) => void
+    /** in Zen mode: the dose response and its Δ are the Explorer's cards', not changed or simulated there */
+    zen?: boolean
   } = $props()
   const DELTA = 'Δ: each dose as its change from the model as fitted'
 
@@ -79,15 +82,19 @@
     {#if !e}<p class="fan">Set how much first: the window is of the inhibition.</p>{/if}
   {/if}
   <div class="orow">
-    <Toggle on={dosed(r.id)} label="Dose response" onclick={() => onscenario(withDose(scenario, r.id, !dosed(r.id)), true)} />
+    <Toggle on={dosed(r.id)} label="Dose response" disabled={zen} onclick={() => onscenario(withDose(scenario, r.id, !dosed(r.id)), true)} />
     <span>Dose response</span>
     <!-- Δ: only while this row's dose response is on -->
     <label class="dd" title={DELTA}>
-      <input type="checkbox" checked={delta && dosed(r.id)} disabled={!dosed(r.id)} aria-label={DELTA} onchange={(ev) => ondelta(ev.currentTarget.checked)} />
+      <input type="checkbox" checked={delta && dosed(r.id)} disabled={zen || !dosed(r.id)} aria-label={DELTA} onchange={(ev) => ondelta(ev.currentTarget.checked)} />
       <span aria-hidden="true">Δ</span>
     </label>
   </div>
-  <p class="fan">This row alone on the model as fitted at 25, 50, 75 and 100 % (0 % is the model as fitted), each drawn on the cards as a dotted line, light to full, labelled at its end; one dose response at a time.</p>
+  {#if zen}
+    <p class="fan" data-testid="dose-zen">Not in Zen mode: the dose response and its Δ are drawn on the Explorer's cards, so Zen neither changes nor simulates them.</p>
+  {:else}
+    <p class="fan">This row alone on the model as fitted at 25, 50, 75 and 100 % (0 % is the model as fitted), each drawn on the cards as a dotted line, light to full, labelled at its end; one dose response at a time.</p>
+  {/if}
 {/snippet}
 
 <KnobRows

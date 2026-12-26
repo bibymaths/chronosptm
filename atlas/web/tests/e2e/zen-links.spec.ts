@@ -6,6 +6,7 @@ import { PANEL } from '../../src/lib/explore/panels'
 import { test, expect } from './fixtures'
 
 const MODEL = '/model/run-open-1'
+const x = (...items: unknown[]) => encodeURIComponent(JSON.stringify(items))
 const hash = (page: Page) => decodeURIComponent(new URL(page.url()).hash)
 const width = async (page: Page, testid: string) => Math.round((await page.getByTestId(testid).boundingBox())!.width)
 /** the first layout has landed: the network is shown */
@@ -46,6 +47,54 @@ test.describe("Zen's link", () => {
     await expect.poll(() => width(page, 'knobs')).toBe(PANEL.rail)
     await expect(page.getByTestId('knobs').getByRole('tab')).toHaveCount(0)
     await expect(page.getByTestId('notice')).toHaveCount(0)
+  })
+})
+
+/** Every simulatePrepared job posted to a worker (as model.spec.ts counts them): the simulations the page asked for. */
+async function countJobs(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { jobs: number[] }
+    w.jobs = []
+    const post = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, m: unknown, t?: Transferable[] | StructuredSerializeOptions) {
+      if ((m as { type?: string } | null)?.type === 'simulatePrepared') w.jobs.push((m as { id: number }).id)
+      return post.call(this, m, t as StructuredSerializeOptions)
+    } as typeof post
+  })
+  return () => page.evaluate(() => (window as unknown as { jobs: number[] }).jobs.length)
+}
+
+test.describe('the dose response in Zen', () => {
+  test("the dose response and its Δ are not Zen's: their controls are off, with one sentence, and no dose is simulated there", async ({ page, go }) => {
+    const jobs = await countJobs(page)
+    await go(`${MODEL}?zen=1&dd=1&x=${x(['dose', ['inhibit', 'K10001', 0.8]])}`)
+    await laidOut(page)
+    await expect(page.locator('.lg-left .lg-sub')).toContainText('Inhibit K10001')
+    // as fitted and your change, and no dose
+    await expect.poll(jobs).toBe(2)
+    await page.waitForTimeout(500)
+    expect(await jobs()).toBe(2)
+    const knobs = page.getByTestId('knobs')
+    await knobs.getByRole('button', { name: 'Options of Inhibit K10001' }).click()
+    const options = knobs.getByTestId('knob-options')
+    // as they are, and off: Zen draws neither
+    const dose = options.getByRole('switch', { name: 'Dose response' })
+    await expect(dose).toBeDisabled()
+    await expect(dose).toHaveAttribute('aria-checked', 'true')
+    const dd = options.getByRole('checkbox', { name: 'Δ: each dose as its change from the model as fitted' })
+    await expect(dd).toBeDisabled()
+    await expect(dd).toBeChecked()
+    await expect(options.getByTestId('dose-zen')).toHaveText("Not in Zen mode: the dose response and its Δ are drawn on the Explorer's cards, so Zen neither changes nor simulates them.")
+    // they are the Explorer's: back there, its four doses are simulated and drawn, in its Δ view
+    await page.getByTestId('zen-exit').click()
+    const card = page.getByTestId('card').first()
+    await expect(card.locator('path.dose')).toHaveCount(4)
+    await expect(card.getByTestId('delta-axis')).toBeVisible()
+    expect(await jobs()).toBe(6)
+    // in the Explorer they are live
+    await knobs.getByRole('button', { name: 'Options of Inhibit K10001' }).click()
+    await expect(knobs.getByTestId('knob-options').getByRole('switch', { name: 'Dose response' })).toBeEnabled()
+    await expect(knobs.getByTestId('dose-zen')).toHaveCount(0)
   })
 })
 

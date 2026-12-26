@@ -160,9 +160,10 @@
   const simulates = $derived(phase === 'runs')
 
   // your change, then its dose response: a newer change aborts the older (its result is never drawn); a solver stop
-  // keeps the last curve it finished
+  // keeps the last curve it finished. Zen draws no dose response, so in Zen none is simulated; leaving it, your change
+  // is the engine's from its cache and the dose response is simulated then
   $effect(() => {
-    const k = key
+    const k = key, inZen = zen
     if (!simulates || !held) return
     const sc = untrack(() => scenario)
     const kn = untrack(() => knobs)!
@@ -194,6 +195,7 @@
         doseSims = null
         return
       }
+      if (inZen) return
       // that row alone on the model as fitted at 25, 50, 75 and 100 % (0 % is the model as fitted: not simulated, not
       // drawn); one after another (a newer simulation of a run replaces the older). They depend on the row and its
       // window only: a change elsewhere, or of the row's own dose, keeps them
@@ -628,7 +630,7 @@
             {#if !knobs}
               <p class="muted">The run has no knobs.json, so nothing can be changed.</p>
             {:else if tab === 'experiments'}
-              <KnobsExperiments {knobs} {scenario} name={nameOf} disabled={knobsBusy} {onscenario} {delta} ondelta={(on) => setState({ dd: on })} />
+              <KnobsExperiments {knobs} {scenario} name={nameOf} disabled={knobsBusy} {onscenario} {delta} ondelta={(on) => setState({ dd: on })} zen={glass} />
             {:else if tab === 'parameters'}
               <KnobsParameters {knobs} {scenario} name={nameOf} disabled={knobsBusy} {onscenario} />
             {:else}
