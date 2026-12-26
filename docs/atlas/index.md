@@ -57,8 +57,9 @@ offers no knobs.
   A missing value is a gap, never zero.
 - **Network.** A band above the curves, closed to one bar until you open it, drawn as **Cascade** (lanes: Kinases,
   Sites, TF activity, mRNA, Protein) or **SBGN**. A changed node is marked ▲ or ▼. A node's hover card gives its
-  values as fitted, with your change and measured; an edge's gives its weight and the evidence rows of the snapshot's
-  networks, with source, licence and reference.
+  values as fitted and with your change, and the measured values nearest in time on the cards' scale, each with its
+  replicate (and condition) and its time; an edge's gives its weight and the evidence rows of the snapshot's
+  networks, with source, licence and reference; where the band has no room for them all, the card says how many more.
 - **Dose response.** On an inhibition or a knockdown, the ⋯ menu draws the model at 25, 50, 75 and 100 % of that row
   alone (0 % is the model as fitted). Its **Δ** tickbox draws each dose as its change from as fitted.
 - **Time.** Play, loop, scrubber with a tick at each measured time, speed, and linear or log time, at the foot.

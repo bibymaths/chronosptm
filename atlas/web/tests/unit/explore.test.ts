@@ -7,7 +7,7 @@ import type { Knobs, ModelHandle, Parity, SimResult } from '../../src/lib/engine
 import { buildGraph } from '../../src/lib/explore/graph'
 import { DEFAULT_STATE, readState, shareState, withDelta, writeState, type ExploreState } from '../../src/lib/explore/url'
 import { clampSizes, DEFAULT_SIZES, loadSizes, PANEL, saveSizes, shownPanels } from '../../src/lib/explore/panels'
-import { cardCurves, cardNodes, csvSources, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, resolveEntity, sampleWords, scaledCurves, solverAtol, storedResult, type CardContext, type CardCurves } from '../../src/lib/explore/cards'
+import { cardCurves, cardNodes, csvSources, curvesCsv, DELTA_NOTE, deltaLines, modelEntities, nearestMeasured, nodeMeasured, resolveEntity, sampleWords, scaledCurves, solverAtol, storedResult, type CardContext, type CardCurves } from '../../src/lib/explore/cards'
 import { deltaDomain } from '../../src/lib/explore/dosefan'
 import { nodeCard } from '../../src/lib/explore/netFrame'
 import { opensWords } from '../../src/lib/explore/opens'
@@ -636,6 +636,23 @@ describe('measured values of two conditions', () => {
     expect(sampleWords({ condition: null, replicate: null })).toBe('')
     expect(c.measuredSeries.map((m) => [m.condition, m.replicate, m.times, m.values])).toEqual([['A', 'r1', [0, 30], [0, 1.1]], ['B', 'r1', [0, 30, 30], [0, 0.4, 0.6]]])
   })
+  it('the band’s hover card: the values at the measured time nearest t, as the card draws them, each named', () => {
+    const ctx = { knobs: KNOBS, parity: PARITY, graph, entities: ENTITIES, studyKey: 'S1', measured: two, fitted: null, fittedFrom: 'simulated' as const, changed: null, units: {} }
+    const site = graph.nodes.find((n) => n.key === 'site:P1_S_5')!
+    // on log2 fold change, as stored (log2_fc): the card's label, plain
+    const log2 = nodeMeasured(site, { ...ctx, scale: 'log2' })
+    expect(nearestMeasured(log2, 20)).toEqual({ t: 30, label: 'measured', points: [{ value: 1.1, of: 'condition A, replicate r1' }, { value: 0.4, of: 'condition B, replicate r1' }, { value: 0.6, of: 'condition B, replicate r1' }] })
+    expect(nearestMeasured(log2, 10)).toEqual({ t: 0, label: 'measured', points: [{ value: 0, of: 'condition A, replicate r1' }, { value: 0, of: 'condition B, replicate r1' }] })
+    // half way: the earlier time
+    expect(nearestMeasured(log2, 15)!.t).toBe(0)
+    // on fold change: 2^value, under the card's label
+    const fc = nearestMeasured(nodeMeasured(site, { ...ctx, scale: 'fc' }), 30)!
+    expect(fc.label).toBe('measured, as fold change from its log2 values (computed by the atlas)')
+    expect(fc.points.map((p) => p.value)).toEqual([2 ** 1.1, 2 ** 0.4, 2 ** 0.6])
+    // a node with no measured value: none, never 0
+    expect(nearestMeasured(nodeMeasured(graph.nodes.find((n) => n.key === 'kinase:K1')!, ctx), 30)).toBeNull()
+  })
+
   it('the CSV: a column per condition and replicate, a value at a time another of them has taken in a column of its own', () => {
     const lines = curvesCsv([c], { timeUnit: 'min', header: [] }).trimEnd().split('\n')
     const cols = lines[1].split(/,(?=")/).slice(0, 4)

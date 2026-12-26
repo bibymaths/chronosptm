@@ -320,7 +320,7 @@ describe('applyFrame', () => {
 
 describe('the hover card', () => {
   const n = (k: string) => graph.nodes[key(k)]
-  const measuredAt = (k: string, t: number) => (k === 'mrna:P1' ? { t: t < 20 ? 10 : 30, value: 1.234567 } : null)
+  const measuredAt = (k: string, t: number) => (k === 'mrna:P1' ? { t: t < 20 ? 10 : 30, label: 'measured', points: [{ value: 1.234567, of: '' }] } : null)
 
   it('names as fitted, your change with ▲ or ▼, and the measured value nearest in time', () => {
     const changed = result({ ...Object.fromEntries(FITTED.series), R_P1: [0, 1.5, 2, 4] } as any)
@@ -332,13 +332,24 @@ describe('the hover card', () => {
         { label: 'measured, 10 min', value: '1.235' },
       ],
     })
+    // every value at that time, each named by its condition and replicate; the curve cards' label when it is not plain
+    const two = () => ({ t: 30, label: 'measured, as fold change from its log2 values (computed by the atlas)', points: [{ value: 2, of: 'condition A, replicate r1' }, { value: 0.5, of: 'condition B, replicate r1' }] })
+    expect(nodeCard(n('mrna:P1'), FITTED, null, 28, { tolerance: TOL, measuredAt: two, timeUnit: 'min' })).toEqual({
+      title: 'P1', kind: 'mRNA',
+      rows: [
+        { label: 'as fitted', value: '4' },
+        { label: 'measured, condition A, replicate r1, 30 min', value: '2', wrap: true },
+        { label: 'measured, condition B, replicate r1, 30 min', value: '0.5', wrap: true },
+      ],
+      measured: 'measured, as fold change from its log2 values (computed by the atlas)',
+    })
     // within the tolerance: no ▲ or ▼
     expect(nodeCard(n('mrna:P1'), FITTED, FITTED, 12, { tolerance: TOL, timeUnit: 'min' }).rows[1]).toEqual({ label: 'your change', value: '1' })
   })
 
   it('says "no value" where there is none, and has no your change row without one', () => {
     expect(nodeCard(n('site:P1_T_9'), FITTED, null, 10, { tolerance: TOL, measuredAt, timeUnit: 'min' })).toEqual({
-      title: 'P1 T_9', kind: 'site', rows: [{ label: 'as fitted', value: 'no value' }, { label: 'measured', value: 'no value' }],
+      title: 'P1 T_9', kind: 'site', rows: [{ label: 'as fitted', value: 'no value' }, { label: 'measured', value: 'no measured value' }],
     })
     // the run gives no time unit: none is invented
     expect(nodeCard(n('mrna:P1'), FITTED, null, 30, { tolerance: TOL, measuredAt, timeUnit: null }).rows).toEqual([

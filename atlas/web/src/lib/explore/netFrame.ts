@@ -47,6 +47,14 @@ export interface ScaledCurves {
 }
 
 /** The props of both renderers. */
+/** A node's measured values at one measured time: under the curve cards' label for them ("measured", or how the atlas
+ *  put them on the page's scale), each with its condition and replicate in words ("" where neither is stated). */
+export interface MeasuredNear {
+  t: number
+  label: string
+  points: { value: number; of: string }[]
+}
+
 export interface NetProps {
   graph: Graph
   /** cascadeLayout or sbgnLayout of `graph` (graph.ts); drawn 1 px to 1 px with a margin of PAD on every side */
@@ -65,9 +73,9 @@ export interface NetProps {
   changepoints?: ReadonlyMap<string, readonly Change[]>
   /** the curves on the page's scale; without it, the engine's amounts are drawn */
   scaled?: ScaledCurves | null
-  /** the measured value nearest t of a node, with its time; null where there is none. Shown as given: nothing here
-   *  converts it, so a caller gives it on the page's scale (no page gives one now) */
-  measuredAt?: (nodeKey: string, t: number) => { t: number; value: number } | null
+  /** a node's measured values at the measured time nearest t, on the page's scale as its card draws them (cards.ts
+   *  nodeMeasured, nearestMeasured); null where it has none. Shown as given: nothing here converts it */
+  measuredAt?: (nodeKey: string, t: number) => MeasuredNear | null
   onhover?: (h: NetHover) => void
   onpick?: (nodeKey: string) => void
 }
@@ -308,6 +316,8 @@ export interface CardRow {
   value: string
   /** ▲ or ▼ against as fitted; the difference itself is never shown */
   dir?: 1 | -1
+  /** a label that may wrap (a measured value's condition and replicate) */
+  wrap?: true
 }
 export interface NodeCard {
   title: string
@@ -315,11 +325,14 @@ export interface NodeCard {
   /** the numbers' scale in words, when the page gives its scale (ScaledCurves) */
   scale?: string
   rows: CardRow[]
+  /** the measured values' label where it is not plain "measured" (the atlas put them on the page's scale) */
+  measured?: string
 }
 
 /** The hover card of a node at t: as fitted, your change (when there is one), "constant" when both curves hold one
- *  value throughout, and the measured value nearest in time (when the page gives them); "no value" where there is
- *  none. With `scaled`, the numbers are on the page's scale, named; a value with none there says why, and one at the
+ *  value throughout, and the measured values nearest in time (when the page gives them: each a row naming its kind,
+ *  its condition and replicate, and its time; "no measured value" where there is none, never 0); "no value" where a
+ *  model value is missing. With `scaled`, the numbers are on the page's scale, named; a value with none there says why, and one at the
  *  solver's floor says so in place of its digits; ▲ or ▼ always compare the engine's amounts. */
 export function nodeCard(n: Node, fitted: SimResult, changed: SimResult | null, t: number,
   o: { tolerance: Tolerance; timeUnit: string | null; measuredAt?: NetProps['measuredAt']; scaled?: ScaledCurves | null }): NodeCard {
@@ -342,11 +355,16 @@ export function nodeCard(n: Node, fitted: SimResult, changed: SimResult | null, 
   }
   const range = curveRange(n, sc?.fitted ?? fitted, sc ? sc.changed : changed)
   if (range && range[0] === range[1]) rows.push({ label: 'over time', value: 'constant' })
-  if (o.measuredAt) {
-    const m = o.measuredAt(n.key, t)
-    rows.push(m ? { label: `measured, ${fmtNum(m.t)}${o.timeUnit ? ` ${o.timeUnit}` : ''}`, value: show(m.value) } : { label: 'measured', value: 'no value' })
+  const m = o.measuredAt ? o.measuredAt(n.key, t) : undefined
+  if (m === null) rows.push({ label: 'measured', value: 'no measured value' })
+  else if (m) {
+    const at = `${fmtNum(m.t)}${o.timeUnit ? ` ${o.timeUnit}` : ''}`
+    for (const p of m.points) rows.push(p.of ? { label: `measured, ${p.of}, ${at}`, value: show(p.value), wrap: true } : { label: `measured, ${at}`, value: show(p.value) })
   }
-  return { title: n.label ?? n.id, kind: KIND_WORD[n.kind], ...(sc && n.sbml_id !== null ? { scale: sc.words(n.sbml_id) } : {}), rows }
+  return {
+    title: n.label ?? n.id, kind: KIND_WORD[n.kind], ...(sc && n.sbml_id !== null ? { scale: sc.words(n.sbml_id) } : {}), rows,
+    ...(m && m.label !== 'measured' ? { measured: m.label } : {}),
+  }
 }
 
 /** Each path of a layout with the graph's edge it draws (layout and frame share the index j). */

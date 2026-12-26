@@ -12,7 +12,7 @@
   import type { EvidenceLookup } from './evidence'
   import { cascadeLayout, sbgnLayout, type Graph } from './graph'
   import NetCascade from './NetCascade.svelte'
-  import { PAD, type NetStyle, type ScaledCurves, type Tolerance } from './netFrame'
+  import { PAD, type NetProps, type NetStyle, type ScaledCurves, type Tolerance } from './netFrame'
   import NetSbgn from './NetSbgn.svelte'
   import { PANEL } from './panels'
 
@@ -36,7 +36,7 @@
     tolerance: Tolerance
     evidence: EvidenceLookup
     timeUnit: string | null
-    measuredAt?: (nodeKey: string, t: number) => { t: number; value: number } | null
+    measuredAt?: NetProps['measuredAt']
     /** why there is nothing to draw yet, or at all */
     waiting: string
     ontoggle: () => void

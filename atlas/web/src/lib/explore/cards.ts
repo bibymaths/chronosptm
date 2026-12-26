@@ -29,7 +29,7 @@ import type { Knobs, KnobSpecies, Parity, SimResult } from '../engine/types'
 import { toCsv } from '../../vendor/pkv/lib/transforms/table'
 import { entityIds } from './evidence'
 import type { Graph, Node } from './graph'
-import { direction, nearest, type ScaledCurves, type Tolerance } from './netFrame'
+import { direction, nearest, type MeasuredNear, type ScaledCurves, type Tolerance } from './netFrame'
 import { AT_FLOOR, atFloor, computedWords, converts, DEFAULT_SCALE, floorWords, kindOf, lineNote, lineWords, measuredLabel, NO_LOG2, noneWords, SCALE_NAME, toView, type ValueKind, type ViewScale } from './scale'
 
 export type CurveView = 'chosen' | 'changed' | 'all'
@@ -474,6 +474,104 @@ function onView(m: OnModel, kind: ValueKind | null, view: ViewScale, atol: numbe
 
 const toPts = (times: Float64Array, v: Float64Array): Pt[] => Array.from(times, (t, i) => ({ t, y: Number.isNaN(v[i]) ? null : v[i] }))
 
+/**
+ * A node's measured values in the run's study as its card draws them (on the page's scale, each with its condition and
+ * replicate; the rest left out and counted, by reason), the label they are drawn under and the axis words they set;
+ * the values as stored by condition and replicate where they are drawn. The card (cardCurves) and the band's hover card
+ * (measuredNear) say them alike.
+ */
+function measuredOn(n: Node, c: CardContext, entityId: string | null, ml: ModelLine, view: ViewScale) {
+  const left = new Map<string, number>()
+  const out = (reason: string) => left.set(reason, (left.get(reason) ?? 0) + 1)
+  const kind = ENTITY_KIND[n.kind]
+  let measured: CardCurves['measured'] = []
+  let valueType: string | null = null
+  /** the values as stored at the times the card places (minutes), by replicate: a null kept */
+  const series = new Map<string, MeasuredSeries & { at: [number, number | null][] }>()
+  if (entityId && kind) {
+    for (const m of c.measured) {
+      if (m.entity_id !== entityId || m.entity_kind !== kind || m.study_key !== c.studyKey) continue
+      if (isMinutes(m.time_unit) && isMinutes(c.knobs.time_unit)) {
+        const k = `${m.condition ?? ''}\u0000${m.replicate ?? ''}`
+        let one = series.get(k)
+        if (!one) series.set(k, (one = { replicate: m.replicate, condition: m.condition, times: [], values: [], at: [] }))
+        one.at.push([m.time, finite(m.value) ? m.value : null])
+      }
+      if (m.value === null) out('the measured value is null (missing)')
+      else if (!Number.isFinite(m.value)) out('the measured value is not finite')
+      else if (!isMinutes(m.time_unit)) out(`the measured time unit is ${m.time_unit ?? 'not stated'}, not minutes`)
+      else if (!isMinutes(c.knobs.time_unit)) out(`the run's time unit is ${c.knobs.time_unit ?? 'not stated'}, not minutes`)
+      else {
+        measured.push({ t: m.time, y: m.value, replicate: m.replicate, condition: m.condition ?? null })
+        valueType ??= m.value_type
+      }
+    }
+  }
+  let label = 'measured'
+  /** the card's axis in words where the measured values set it; null: the model lines' words */
+  let axis: string | null = null
+  let converted = false
+  /** the measured values are drawn (derived (ptmcurve) is drawn only then) */
+  let measuredDrawn = false
+  let notDrawn: string | null = null
+  if (measured.length) {
+    const sc = ml.unit === null ? null : comparisonScale(valueType, ml.unit)
+    if (sc?.ok) {
+      // where residuals.ts compares them with the model: put on the page's scale as the model lines are
+      measuredDrawn = true
+      const mk = kindOf(valueType)
+      if (mk !== null && converts(mk, view)) {
+        measured = measured.flatMap((m) => {
+          const o = toView(m.y, mk, view, null)
+          if (o.v === null) {
+            out(`the measured value ${o.why ?? 'is null (missing)'}`)
+            return []
+          }
+          return [{ ...m, y: o.v }]
+        })
+        converted = true
+      }
+      label = measuredLabel(mk, view)
+      // drawn as stored: the axis is their value type; put on the page's scale: the model lines' words
+      axis = converts(mk, view) ? null : mk !== null ? SCALE_NAME[view] : (valueType ?? 'value type not stated')
+    } else {
+      const why = sc?.reason ?? "the model's own amounts are on no measured scale"
+      for (let i = 0; i < measured.length; i++) out(why)
+      measured = []
+      notDrawn = `measured not drawn: ${why}`
+    }
+  }
+  // the values as stored, where the card draws measured values at all (whatever the page's scale drops of them)
+  const measuredSeries: MeasuredSeries[] = measuredDrawn
+    ? [...series.values()].map(({ at, ...one }) => {
+      at.sort((a, b) => a[0] - b[0])
+      return { ...one, times: at.map((p) => p[0]), values: at.map((p) => p[1]) }
+    })
+    : []
+
+  return { left, measured, valueType, measuredDrawn, notDrawn, measuredSeries, label, axis, converted }
+}
+
+/** A node's measured values as its card draws them (on the page's scale, under its card's label), for the band's
+ *  hover card: once per node and view, then nearestMeasured at each time. */
+export function nodeMeasured(n: Node, c: CardContext): { label: string; measured: MeasuredPoint[] } {
+  const view = c.scale ?? DEFAULT_SCALE
+  const mo = measuredOn(n, c, entityIds(c.graph, c.knobs).get(n.key) ?? null, modelLine(n.sbml_id, c), view)
+  return { label: mo.label, measured: mo.measured }
+}
+
+/** The measured values at the measured time nearest t (the earlier of two as near), each named by its condition and
+ *  replicate; null where the node has none drawn. Nothing is interpolated. */
+export function nearestMeasured(m: { label: string; measured: readonly MeasuredPoint[] }, t: number): MeasuredNear | null {
+  if (!m.measured.length) return null
+  let at = m.measured[0].t
+  for (const p of m.measured) {
+    const d = Math.abs(p.t - t), best = Math.abs(at - t)
+    if (d < best || (d === best && p.t < at)) at = p.t
+  }
+  return { t: at, label: m.label, points: m.measured.filter((p) => p.t === at).map((p) => ({ value: p.y, of: sampleWords(p) })) }
+}
+
 /** The values one card draws, on the page's scale. */
 export function cardCurves(n: Node, c: CardContext): CardCurves {
   const view = c.scale ?? DEFAULT_SCALE
@@ -524,72 +622,14 @@ export function cardCurves(n: Node, c: CardContext): CardCurves {
   const modelNote = fitted || changed || doses?.length ? lineNote(ml.words, ml.kind, view) : null
   if (modelNote) computed.push(computedWords(view, 'model'))
 
-  // the measured values of this species in the run's study
-  const left = new Map<string, number>()
-  const out = (reason: string) => left.set(reason, (left.get(reason) ?? 0) + 1)
+  // the measured values of this species in the run's study (measuredOn: the hover card of the band says them alike)
+  const mo = measuredOn(n, c, entityId, ml, view)
+  const { left, measured, valueType, measuredDrawn, notDrawn, measuredSeries } = mo
   const kind = ENTITY_KIND[n.kind]
-  let measured: CardCurves['measured'] = []
-  let valueType: string | null = null
-  /** the values as stored at the times the card places (minutes), by replicate: a null kept */
-  const series = new Map<string, MeasuredSeries & { at: [number, number | null][] }>()
-  if (entityId && kind) {
-    for (const m of c.measured) {
-      if (m.entity_id !== entityId || m.entity_kind !== kind || m.study_key !== c.studyKey) continue
-      if (isMinutes(m.time_unit) && isMinutes(c.knobs.time_unit)) {
-        const k = `${m.condition ?? ''}\u0000${m.replicate ?? ''}`
-        let one = series.get(k)
-        if (!one) series.set(k, (one = { replicate: m.replicate, condition: m.condition, times: [], values: [], at: [] }))
-        one.at.push([m.time, finite(m.value) ? m.value : null])
-      }
-      if (m.value === null) out('the measured value is null (missing)')
-      else if (!Number.isFinite(m.value)) out('the measured value is not finite')
-      else if (!isMinutes(m.time_unit)) out(`the measured time unit is ${m.time_unit ?? 'not stated'}, not minutes`)
-      else if (!isMinutes(c.knobs.time_unit)) out(`the run's time unit is ${c.knobs.time_unit ?? 'not stated'}, not minutes`)
-      else {
-        measured.push({ t: m.time, y: m.value, replicate: m.replicate, condition: m.condition ?? null })
-        valueType ??= m.value_type
-      }
-    }
-  }
-  let scale = lineScale
-  /** the measured values are drawn (derived (ptmcurve) is drawn only then) */
-  let measuredDrawn = false
-  let notDrawn: string | null = null
-  if (measured.length) {
-    const sc = ml.unit === null ? null : comparisonScale(valueType, ml.unit)
-    if (sc?.ok) {
-      // where residuals.ts compares them with the model: put on the page's scale as the model lines are
-      measuredDrawn = true
-      const mk = kindOf(valueType)
-      if (mk !== null && converts(mk, view)) {
-        measured = measured.flatMap((m) => {
-          const o = toView(m.y, mk, view, null)
-          if (o.v === null) {
-            out(`the measured value ${o.why ?? 'is null (missing)'}`)
-            return []
-          }
-          return [{ ...m, y: o.v }]
-        })
-        computed.push(computedWords(view, 'measured'))
-      }
-      labels.measured = measuredLabel(mk, view)
-      // drawn as stored: the axis is their value type; put on the page's scale: the model lines' words
-      scale = converts(mk, view) ? lineScale : mk !== null ? SCALE_NAME[view] : (valueType ?? 'value type not stated')
-    } else {
-      const why = sc?.reason ?? "the model's own amounts are on no measured scale"
-      for (let i = 0; i < measured.length; i++) out(why)
-      measured = []
-      notDrawn = `measured not drawn: ${why}`
-    }
-  }
+  labels.measured = mo.label
+  if (mo.converted) computed.push(computedWords(view, 'measured'))
+  const scale = mo.axis ?? lineScale
   const note = [modelNote, notDrawn].filter(Boolean).join(' · ') || null
-  // the values as stored, where the card draws measured values at all (whatever the page's scale drops of them)
-  const measuredSeries: MeasuredSeries[] = measuredDrawn
-    ? [...series.values()].map(({ at, ...one }) => {
-      at.sort((a, b) => a[0] - b[0])
-      return { ...one, times: at.map((p) => p[0]), values: at.map((p) => p[1]) }
-    })
-    : []
 
   // derived (ptmcurve): where it is the measured values' quantity, on the page's scale as they are
   let derived: Pt[] | null = null

@@ -1033,6 +1033,23 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   expect(await changeRow.locator('.nb').evaluate((e) => e.getClientRects().length)).toBe(1)
   const fcRows = await hover.locator('td.num').allTextContents()
   expect(fcRows.length).toBeGreaterThan(1)
+  // the measured values nearest in time: one row each, naming its kind, replicate and time, with the number the card
+  // draws for it (its circle's title), on the same scale and under the same label
+  const measuredRows = async () =>
+    hover.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? '')).filter(([l]) => l.startsWith('measured')))
+  const sameAsCard = async (label: string) => {
+    const rows = await measuredRows()
+    expect(rows.length).toBeGreaterThan(0)
+    const titles = await card.locator('circle.meas title').allTextContents()
+    for (const [l, v] of rows) {
+      const m = /^measured, (replicate \S+), ([0-9.]+) min$/.exec(l)
+      expect(m, l).not.toBeNull()
+      expect(v).toMatch(/^-?[0-9.e+-]+$/)
+      expect(titles).toContain(`${label}, ${m![1]}: ${v} at ${m![2]} min`)
+    }
+  }
+  await sameAsCard('measured, as fold change from its log2 values (computed by the atlas)')
+  await expect(hover.getByTestId('net-card-measured')).toHaveText('measured, as fold change from its log2 values (computed by the atlas)')
   await page.mouse.move(1, 1)
   // the CSV: on fold change, named so
   const header = async () => {
@@ -1061,6 +1078,12 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   await expect(hover.getByTestId('net-card-scale')).toHaveText('log2 of fold change over t = 0, computed by the atlas')
   await expect.poll(() => hover.locator('td.num').allTextContents()).not.toEqual(fcRows)
   await expect(changeRow.locator('td.num')).toHaveText("no log2: at or below the solver's tolerance (atol 1e-8)▼")
+  // the measured values as stored (log2 fold change): the plain label, no line about it
+  await sameAsCard('measured')
+  await expect(hover.getByTestId('net-card-measured')).toHaveCount(0)
+  // a node with no measured value says so, never 0
+  await page.locator('[data-testid=net-cascade] g.net-node[aria-label^="K10001"]').hover()
+  await expect(hover.locator('tr', { hasText: 'measured' }).locator('td.num')).toHaveText('no measured value')
   await page.mouse.move(1, 1)
   const two = await header()
   for (const name of ['GENEP1 S5 phospho · measured, replicate r1 · log2 fold change', `GENEP1 S5 phospho · as fitted, ${LABEL} · log2 of fold change over t = 0, computed by the atlas`])

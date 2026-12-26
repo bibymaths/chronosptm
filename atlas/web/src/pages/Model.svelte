@@ -13,7 +13,7 @@
   import type { CurveRow, DerivedSource, RunEntry } from '../lib/data/types'
   import type { Knobs, ModelHandle, SimResult } from '../lib/engine/types'
   import { parseHash, router } from '../lib/route.svelte'
-  import { cardCurves, cardNodes, csvSources, curvesCsv, ENTITY_KIND, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CurveView } from '../lib/explore/cards'
+  import { cardCurves, cardNodes, csvSources, curvesCsv, ENTITY_KIND, modelEntities, nearestMeasured, nodeMeasured, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CardContext, type CurveView } from '../lib/explore/cards'
   import { changePoints, scrubberMarks, storedChangepoints, type Mark, type StoredChangepoints } from '../lib/explore/changes'
   import { spanAsync } from '../vendor/pkv/lib/perf/spans'
   import Curves from '../lib/explore/Curves.svelte'
@@ -271,6 +271,23 @@
         )
       : [],
   )
+  /** the band's hover card's measured values nearest in time: each node's as its card draws them (the same rows, scale
+   *  and words), read once per node and scale */
+  const measuredAt = $derived.by(() => {
+    if (!data || !knobs || !graph || phase === 'opening') return undefined
+    const g = graph
+    const ctx: CardContext = { knobs, parity: data.parity, graph: g, entities: data.entities, studyKey: data.run.study_key, measured: data.measured, fitted: null, fittedFrom, changed: null, scale, units }
+    const byNode = new Map<string, ReturnType<typeof nodeMeasured>>()
+    return (key: string, at: number) => {
+      let m = byNode.get(key)
+      if (!m) {
+        const n = g.nodes.find((x) => x.key === key)
+        if (!n) return null
+        byNode.set(key, (m = nodeMeasured(n, ctx)))
+      }
+      return nearestMeasured(m, at)
+    }
+  })
   /** the band's curves on the page's scale: once per result, never per frame */
   const scaled = $derived(fitted && knobs && data && !zen ? scaledCurves(fitted, changed, { knobs, parity: data.parity, units, fittedFrom, scale }) : null)
   // ---------------------------------------------------------------- where the dynamics change (changes.ts)
@@ -549,7 +566,7 @@
     <div class="col" bind:clientHeight={colH}>
       <NetBand
         open={s.net === 'open'} height={bandShown} fill={s.plots === 'closed'} style={s.style} {changes}
-        {graph} {fitted} {fittedFrom} {changed} {scaled} {t} {tolerance} {evidence} {timeUnit} {waiting}
+        {graph} {fitted} {fittedFrom} {changed} {scaled} {t} {tolerance} {evidence} {timeUnit} {measuredAt} {waiting}
         ontoggle={() => togglePanel('net')} onstyle={(style) => setState({ style })} {cp} oncp={(on) => setState({ cp: on })} changepoints={marks}
         dim={simDim} dimWords={simDimWords}
       />
