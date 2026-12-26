@@ -25,16 +25,11 @@ export interface ModelIndex {
   unlisted: string[]
 }
 
-const DISTANCES = 'runs/distances.json'
-
 /** The index over a snapshot, each file read and checked by the snapshot: runs.json alone says which entities a run's
  *  model has (atlas/FORMAT.md); no knobs.json is read. A snapshot without runs/distances.json, or one whose copy is
  *  refused, gives no run a distance (that is not an error: atlas/FORMAT.md). */
 export async function modelIndex(atlas: Atlas): Promise<ModelIndex> {
-  const distances = atlas.snap.has(DISTANCES)
-    ? atlas.snap.json<{ runs?: { run_id: string; total?: { rss?: number | null } }[] }>(DISTANCES).catch(() => null)
-    : Promise.resolve(null)
-  const [studies, runs, d] = await Promise.all([atlas.studies(), atlas.runs(), distances])
+  const [studies, runs, d] = await Promise.all([atlas.studies(), atlas.runs(), atlas.distances().catch(() => null)])
   const rss = new Map<string, number | null>(runs.runs.map((r) => [r.run_id, null]))
   for (const r of d?.runs ?? []) {
     const v = r.total?.rss

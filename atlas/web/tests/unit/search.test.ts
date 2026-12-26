@@ -187,9 +187,21 @@ describe('a citation states only what CITATION.cff states', () => {
     const c = parseCff(["title: 'C:\\atlas ~ x^2 {set} 50% & a_b #1 $5'", 'authors:', "  - name: 'Invented {Lab} \\ Co'"].join('\n'))
     expect(c.title).toBe('C:\\atlas ~ x^2 {set} 50% & a_b #1 $5')
     expect(bibtex(c)).toBe(
-      '@misc{snapshot,\n  author = {Invented \\{Lab\\} \\textbackslash{} Co},\n' +
-        '  title = {{C:\\textbackslash{}atlas \\textasciitilde{} x\\textasciicircum{}2 \\{set\\} 50\\% \\& a\\_b \\#1 \\$5}}\n}\n',
+      '@misc{snapshot,\n  author = {Invented \\textbraceleft{}Lab\\textbraceright{} \\textbackslash{} Co},\n' +
+        '  title = {{C:\\textbackslash{}atlas \\textasciitilde{} x\\textasciicircum{}2 \\textbraceleft{}set\\textbraceright{} 50\\% \\& a\\_b \\#1 \\$5}}\n}\n',
     )
+  })
+  it('a brace without its pair leaves the entry’s braces balanced, in the url too', () => {
+    // BibTeX counts every brace, a backslash before it or not
+    const out = bibtex(parseCff(["title: 'An unbalanced } title {{'", "repository-code: 'https://example.invalid/a}b{c d\\e'"].join('\n')))
+    let depth = 0
+    for (const ch of out) {
+      depth += ch === '{' ? 1 : ch === '}' ? -1 : 0
+      expect(depth).toBeGreaterThanOrEqual(0)
+    }
+    expect(depth).toBe(0)
+    expect(out).toContain('title = {{An unbalanced \\textbraceright{} title \\textbraceleft{}\\textbraceleft{}}}')
+    expect(out).toContain('url = {https://example.invalid/a%7Db%7Bc%20d%5Ce}')
   })
   it('a value that is a bare word or quoted with single quotes', () => {
     expect(parseCff("title: 'It''s invented'\nversion: atlas-2026-01-01\n")).toMatchObject({ title: "It's invented", version: 'atlas-2026-01-01' })

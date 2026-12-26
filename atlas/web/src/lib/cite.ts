@@ -86,9 +86,12 @@ export function citation(c: Cff): string {
 }
 
 /** TeX's special characters escaped, in one pass over the text (so the braces an escape writes are never escaped
- *  again): a backslash, ~ and ^ as their text commands, & % $ # _ { } with a backslash before them */
-const TEX_WORDS: Record<string, string> = { '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' }
+ *  again): a backslash, ~, ^ and the two braces as their text commands (BibTeX counts every brace, so `\{` alone
+ *  would leave an entry unbalanced), & % $ # _ with a backslash before them */
+const TEX_WORDS: Record<string, string> = { '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '{': '\\textbraceleft{}', '}': '\\textbraceright{}' }
 const tex = (s: string) => s.replace(/[\\~^&%$#_{}]/g, (ch) => TEX_WORDS[ch] ?? `\\${ch}`)
+/** A URL as the url field takes it (it is not TeX text): what would break the entry, percent-encoded */
+const texUrl = (u: string) => u.replace(/[{}\\\s]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
 
 /** The citation as a BibTeX @misc entry, keyed by the version (the snapshot's name). */
 export function bibtex(c: Cff): string {
@@ -99,7 +102,7 @@ export function bibtex(c: Cff): string {
     ['title', c.title ? `{${tex(c.title)}}` : undefined],
     ['year', year],
     ['version', c.version ? tex(c.version) : undefined],
-    ['url', c['repository-code']],
+    ['url', c['repository-code'] === undefined ? undefined : texUrl(c['repository-code'])],
   ]
   const key = (c.version ?? 'snapshot').replace(/[^A-Za-z0-9_.:-]/g, '-')
   return `@misc{${key},\n${fields.filter(([, v]) => v).map(([k, v]) => `  ${k} = {${v}}`).join(',\n')}\n}\n`
