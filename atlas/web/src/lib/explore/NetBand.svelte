@@ -5,6 +5,7 @@
   // (changes.ts) tick Cascade's sparklines: as fitted's stand on the foot, your change's hang from the top. With Similar:
   // top k (the curves' SimilarTopK.svelte), the nodes it names stay bright and the rest is dimmed (`dim`), said in the
   // legend.
+  import Info from '../ui/Info.svelte'
   import { ENGINE_LABEL } from '../engine/engine'
   import type { SimResult } from '../engine/types'
   import type { Change } from '../wasm/changepoints'
@@ -75,9 +76,14 @@
     <span class="count" class:some={changes > 0} data-testid="net-changes">{count}</span>
     <!-- one tickbox for the page (the curves' line holds it); here only while the curves are hidden -->
     {#if fill}<label class="cp-toggle"><input type="checkbox" checked={cp} onchange={(e) => oncp(e.currentTarget.checked)} data-testid="net-cp-toggle" /> Show where the dynamics change</label>{/if}
-  </div>
-  {#if open}
-    <p class="legend" data-testid="net-legend">
+    {#if open}
+      <!-- the legend in short on the bar (each line named); in full, with the engine, the scale and the marks, under ⓘ -->
+      <span class="key" data-testid="net-key">
+        <span><svg width="16" height="8" aria-hidden="true"><line x1="1" x2="15" y1="4" y2="4" class="l-fit" /></svg>as fitted</span>
+        {#if fittedFrom === 'simulated'}<span><svg width="16" height="8" aria-hidden="true"><line x1="1" x2="15" y1="4" y2="4" class="l-chg" /></svg>your change</span>{/if}
+        {#if dim && dimWords}<span class="sim" data-testid="net-sim">{dimWords}</span>{/if}
+        <Info label="About the network's drawing" testid="net-info">
+          <span class="legend" data-testid="net-legend">
       <span><svg width="18" height="8" aria-hidden="true"><line x1="1" x2="17" y1="4" y2="4" class="l-fit" /></svg>as fitted{fittedFrom === 'stored' ? ', stored trajectories' : ''}</span>
       {#if fittedFrom === 'simulated'}
         <span><svg width="18" height="8" aria-hidden="true"><line x1="1" x2="17" y1="4" y2="4" class="l-chg" /></svg>your change</span>
@@ -92,9 +98,11 @@
       {:else if cp}
         <span class="muted">change points are ticked in Cascade</span>
       {/if}
-      {#if dim && dimWords}<span class="sim" data-testid="net-sim">{dimWords}</span>{/if}
-    </p>
-  {/if}
+    </span>
+        </Info>
+      </span>
+    {/if}
+  </div>
   {#if open}
     <div class="body" data-testid="net-scroll" data-scroll-panel bind:clientWidth={bodyW} bind:clientHeight={bodyH}>
       {#if layout && graph && fitted}
@@ -119,11 +127,13 @@
   .count { color: var(--atlas-ink-2); }
   .count.some { color: var(--atlas-change); font-weight: 700; }
   .bar > * { flex: none; white-space: nowrap; }
-  /* one line where it fits; where the band is narrow it wraps (no entry is cut), each entry whole */
-  .legend { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 22px; box-sizing: border-box; margin: 0; padding: 2px 14px; color: var(--atlas-ink-2); font-size: var(--pkv-text-xs); border-top: 1px solid var(--atlas-border); }
-  .legend > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-  /* the dimming's words wrap where the band is narrow: never cut */
-  .legend > span.sim { white-space: normal; }
+  /* the full legend, under ⓘ: one entry a line */
+  .legend { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+  .legend > :global(span) { display: inline-flex; align-items: center; gap: 4px; }
+  /* the short key, at the bar's end; the dimming's words wrap where the bar is narrow */
+  .bar > .key { margin-left: auto; flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; justify-content: flex-end; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); white-space: normal; }
+  .key > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .key > span.sim { white-space: normal; }
   /* in the small size: where the bar is narrow its words go on two lines, inside the bar, never cut */
   .bar > .cp-toggle { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--atlas-ink-2); font-size: var(--pkv-text-xs); white-space: normal; line-height: 1.15; }
   .l-base { stroke: var(--atlas-border-strong); stroke-width: 1; }

@@ -1932,7 +1932,7 @@ test.describe('change points', () => {
       // the band's tickbox is there only while the curves are hidden (the curves' line holds the page's one)
       const label = document.querySelector('[data-testid=net-band] .bar label')?.getBoundingClientRect() ?? bar
       if (label.top < bar.top - 0.5 || label.bottom > bar.bottom + 0.5 || label.right > bar.right + 0.5) out.push(`the bar's label (${Math.round(label.height)} px tall) leaves the bar (${Math.round(bar.height)} px)`)
-      for (const el of document.querySelectorAll('[data-testid=net-band] .bar label, [data-testid=net-cp-legend], [data-testid=cp-legend] li, [data-testid=curves] .line label')) {
+      for (const el of document.querySelectorAll('[data-testid=net-band] .bar label, [data-testid=cp-legend] li, [data-testid=curves] .line label')) {
         const box = el.getBoundingClientRect()
         const within = el.closest('.bar') ? bar : box
         const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)

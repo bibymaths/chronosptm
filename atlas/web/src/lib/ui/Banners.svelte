@@ -8,7 +8,14 @@
   import { router } from '../route.svelte'
   import { site } from '../state.svelte'
   import { SITE_UPDATED } from '../wasm/load'
+  import Info from './Info.svelte'
   let limitedOpen = $state(false)
+  const KEY = 'atlas.invented.dismissed'
+  let inventedHidden = $state(((): boolean => { try { return sessionStorage.getItem(KEY) === '1' } catch { return false } })())
+  function hideInvented() {
+    inventedHidden = true
+    try { sessionStorage.setItem(KEY, '1') } catch { /* storage refused: hidden for this page only */ }
+  }
 </script>
 
 <div class="banners">
@@ -18,9 +25,12 @@
       <button class="dismiss" onclick={() => (router.notice = null)}>Dismiss</button>
     </div>
   {/if}
-  {#if site.atlas?.json.invented}
-    <div class="warn" data-testid="invented" role="note">
-      <b>Invented data.</b> Every study, value, accession, citation and licence record in snapshot {site.atlas.json.snapshot} is invented, to show the atlas working. None is a measurement, a study or a model run.
+  {#if site.atlas?.json.invented && !inventedHidden}
+    <!-- one line, dismissed for the session; the top bar's "invented data" chip stays -->
+    <div class="warn one" data-testid="invented" role="note">
+      <span><b>Invented data.</b> Nothing in snapshot {site.atlas.json.snapshot} is measured or real.</span>
+      <Info label="About the invented data" align="start" testid="invented-info">Every study, value, accession, citation and licence record in snapshot {site.atlas.json.snapshot} is invented, to show the atlas working. None is a measurement, a study or a model run.</Info>
+      <button class="ghost dismiss" data-testid="invented-dismiss" onclick={hideInvented}>Dismiss</button>
     </div>
   {/if}
   {#if site.siteUpdated}
@@ -48,6 +58,8 @@
 
 <style>
   ul { margin: 6px 0 0; padding-left: 1.2em; }
+  .one { display: flex; align-items: center; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
+  .one .dismiss { margin-left: auto; }
   .dismiss { padding: 0 6px; font-size: var(--pkv-text-xs); }
   .moved { display: flex; align-items: baseline; gap: var(--pkv-space-3); background: var(--atlas-accent-soft); color: var(--atlas-accent); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; font-size: var(--pkv-text-sm); font-weight: 600; }
   .moved .dismiss { background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 2px; }

@@ -170,17 +170,15 @@
           </div>
         {/if}
       </span>
+      <span class="line">
+        <label class="chip-toggle"><input type="checkbox" checked={ptm} onchange={(e) => onptm(e.currentTarget.checked)} data-testid="derived-toggle" /> derived (ptmcurve)</label>
+        {#if similar}<SimilarControls sim={similar.sim} onsim={similar.onsim} />{/if}
+        <label class="cp-toggle"><input type="checkbox" checked={cp} onchange={(e) => oncp(e.currentTarget.checked)} data-testid="cp-toggle" /> Show where the dynamics change</label>
+      </span>
       <span class="seg views" role="group" aria-label="Cards">
         {#each [['chosen', 'Chosen'], ['changed', 'Changed'], ['all', 'All']] as const as [v, label] (v)}
           <button type="button" aria-pressed={view === v} onclick={() => onview(v)}>{label}</button>
         {/each}
-      </span>
-    </div>
-    <div class="line">
-      <label class="chip-toggle"><input type="checkbox" checked={ptm} onchange={(e) => onptm(e.currentTarget.checked)} data-testid="derived-toggle" /> derived (ptmcurve)</label>
-      <span class="later">
-        {#if similar}<SimilarControls sim={similar.sim} onsim={similar.onsim} />{/if}
-        <label class="cp-toggle"><input type="checkbox" checked={cp} onchange={(e) => oncp(e.currentTarget.checked)} data-testid="cp-toggle" /> Show where the dynamics change</label>
       </span>
     </div>
     {#if cpLegend.length}
@@ -216,7 +214,7 @@
   .curves.folded { flex: none; height: var(--bar); }
   .bar { display: flex; align-items: center; gap: 10px; height: var(--bar); box-sizing: border-box; padding: 0 12px; border-top: 1px solid var(--atlas-border); background: var(--atlas-surface); font-size: var(--pkv-text-sm); }
   .fold { padding: 2px 8px; font-weight: 700; color: var(--atlas-ink); }
-  .strip { display: flex; align-items: center; gap: 10px; margin: 10px 12px 0; padding: 6px 10px; background: var(--atlas-surface); border: 1px solid var(--atlas-border); border-radius: 12px; min-width: 0; }
+  .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 12px 0; padding: 6px 10px; background: var(--atlas-surface); border: 1px solid var(--atlas-border); border-radius: 12px; min-width: 0; }
   .name { font-size: 1.05rem; }
   .strip > .muted { font-size: var(--pkv-text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .pick { position: relative; }
@@ -230,12 +228,10 @@
   /* on the soft fill the third ink falls under 4.5:1 in Slate: the second */
   .popover li.active .muted, .popover li:hover .muted { color: var(--atlas-ink-2); }
   .popover .none { margin: 6px 8px; font-size: var(--pkv-text-sm); }
-  .views { margin-left: auto; }
   /* it wraps where the panel is narrow (no switch or word is cut) */
-  .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 12px 0; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); min-width: 0; }
+  .line { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); min-width: 0; }
   .line > label { white-space: nowrap; }
   .chip-toggle { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--atlas-border-strong); border-radius: 999px; padding: 1px 8px; }
-  .later { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .cp-toggle { display: inline-flex; align-items: center; gap: 4px; }
   .cp-legend { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 4px 12px 0; padding: 0; list-style: none; font-size: var(--pkv-text-xs); color: var(--atlas-ink-2); }
   .cp-legend li { display: inline-flex; align-items: center; gap: 5px; }

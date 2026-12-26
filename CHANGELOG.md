@@ -36,6 +36,10 @@ All notable changes to this project are documented here.
   ("σ = …", "σ ≥ …" for a lower bound, "missing") sits at the top right; a node's card gives its σ term.
 - One theme, Muted Pastels on dark grey (#2C2C2C, ink #E4E4E4): measured #A8DADC, as fitted #FFC1CC, network edges and
   highlights #B39CD0, your change peach #FFD6A5; greys for borders and axes. It replaces Slate and Midnight and the toggle.
+- The Explorer's header is one row: crumbs, the run, its switcher, who fitted it under ⓘ, and Zen mode, Model card,
+  Share, Export, with the external viewers in ⋯. The band's legend row becomes a short key on its bar (the full legend
+  under ⓘ); the curves' toggles join the entity row. The invented-data banner is one line, dismissed for the session,
+  and the top bar keeps an "invented data" chip.
 - Plot cards carry less text: a one-row legend ("measured · as fitted (model) · your change (model)"), the scale as the
   y axis's title, and the full legend, how the card is drawn and its notes under an ⓘ (marked when it holds notes).
   One "Show where the dynamics change" tickbox (the band's only while the curves are hidden); k and pool only while

@@ -101,9 +101,10 @@ the sha256 of each file the values came from.
 
 ### Model card, external viewers and Data sources
 
+- **The header** is one row; who fitted the run, when it was registered and its data are under its **ⓘ**.
 - **Model card**: the fit as the run card states it, provenance, how the model was checked, the run's bundle and
   files with their sha256, and its texts.
-- **sbml4humans** and **petab.de** open the run's fitted SBML and its PEtab problem in those sites. The buttons work
+- **sbml4humans** and **petab.de**, in the header's **⋯**, open the run's fitted SBML and its PEtab problem in those sites. The buttons work
   on the published site; elsewhere they are disabled and say why. The atlas does not draw either itself.
 - **Model 1 of n** switches to the study's other models, each with its distance to the measured data.
 - **Data sources**: the licences of what the page shows, where the snapshot comes from, how to cite it, and every
