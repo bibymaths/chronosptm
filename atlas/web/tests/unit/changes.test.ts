@@ -1,6 +1,8 @@
 // Change points of every curve of a card (src/lib/explore/changes.ts): found on the curve's own values (the engine's
 // amounts, the measured values as stored), never on the page's scale; measured runs split at nulls; the snapshot's
 // precomputed ones where the model does not run here. INVENTED names and values throughout.
+import type { Atlas } from '../../src/lib/data/atlas'
+import { legendCurves, skippedWords, storedChangepoints } from '../../src/lib/explore/changes'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import type { Measurement } from '../../src/lib/data/types'
@@ -170,5 +172,36 @@ describe.skipIf(!haveCore)('change points on the cards, with atlas-core', () => 
     expect(measured.map((m) => [m.replicate, m.after, m.until])).toEqual([['r2', 30, 40]])
     // the stored values, never the page's (2^value on fold change)
     expect(fc.measuredSeries.find((s) => s.replicate === 'r2')!.values).toEqual(steps)
+  })
+})
+
+describe('the legend and the notes of the marks', () => {
+  const card = (o: Partial<CardCurves>) => ({ fitted: null, changed: null, measured: [], measuredSeries: [], ...o }) as unknown as CardCurves
+  const series = (times: number[]) => ({ replicate: 'r1', condition: null, times, values: times.map(() => 1) })
+  it('names measured where a series is searched, though none of its values is drawn on this scale', () => {
+    expect(legendCurves([card({ fitted: [], measuredSeries: [series([0, 5, 15])] })])).toEqual(['fitted', 'measured'])
+    expect(legendCurves([card({ changed: [] })])).toEqual(['changed'])
+  })
+  it('says which measured series are not searched', () => {
+    expect(skippedWords([series([0, 5, 15])])).toEqual([])
+    expect(skippedWords([series([0, 5])])).toEqual(['measured runs of fewer than 3 values have no change point'])
+    expect(skippedWords([series([0, 5, 5])])).toEqual(['a measured series whose times do not strictly increase has no change point'])
+  })
+})
+
+describe('the stored change points (engine/changepoints.json)', () => {
+  const atlas = (has: boolean, read: () => Promise<unknown>) => ({ snap: { has: () => has, json: read } }) as unknown as Atlas
+  it('none where the snapshot has no such file', async () => {
+    expect(await storedChangepoints(atlas(false, () => Promise.reject(new Error('unused'))), 'runs/a/engine')).toEqual({ file: null, why: null })
+  })
+  it('a read that fails is said as such, not as a file the snapshot does not store, and tried again; one in flight is shared', async () => {
+    let reads = 0
+    const a = atlas(true, () => (++reads === 1 ? Promise.reject(new Error('HTTP 503')) : Promise.resolve({ series: [] })))
+    const [one, two] = await Promise.all([storedChangepoints(a, 'runs/a/engine'), storedChangepoints(a, 'runs/a/engine')])
+    expect(reads).toBe(1)
+    expect(one).toEqual({ file: null, why: 'The stored change points (engine/changepoints.json) could not be read (HTTP 503), so only the measured values have them.' })
+    expect(two).toEqual(one)
+    expect(await storedChangepoints(a, 'runs/a/engine')).toEqual({ file: { series: [] }, why: null })
+    expect(reads).toBe(2)
   })
 })

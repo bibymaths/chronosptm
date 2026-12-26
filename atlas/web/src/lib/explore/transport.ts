@@ -1,5 +1,6 @@
 // The Explorer's transport, the part without a page: playback's clock and speeds, the scrubber's linear or log time,
 // stepping between the measured times, and the engine's status in words. Times are in the run's unit, from t0 to t1.
+import { isMinutes } from '../compute/residuals'
 import { ENGINE_LABEL } from '../engine/engine'
 
 export const SPEEDS = [0.5, 1, 2, 4] as const
@@ -34,6 +35,29 @@ export function advance(p: number, elapsedMs: number, speed: number, loop: boole
   return loop ? { p: next % 1, done: false } : { p: 1, done: true }
 }
 
+/** A play's frames from the time it starts at: at each display frame (`now`, ms) the time to show and whether the play
+ *  is over, or null when the frame is too soon to draw. `read`: the page's time, the scrubber's axis, the speed and
+ *  loop as they are now; a time or an axis set elsewhere while it plays (back to the start, log time) is taken up. */
+export function player(read: () => { t: number; map: TimeMap; speed: number; loop: boolean }, start: number): (now: number) => { t: number; done: boolean } | null {
+  const clock = frameClock(start)
+  let { t: shown, map: on } = read()
+  // the place is kept here while it plays
+  let p = on.pos(shown)
+  return (now) => {
+    const elapsed = clock(now)
+    if (elapsed === null) return null
+    const s = read()
+    if (s.t !== shown || s.map !== on) {
+      on = s.map
+      p = on.pos(s.t)
+    }
+    const next = advance(p, elapsed, s.speed, s.loop)
+    p = next.p
+    shown = on.time(p)
+    return { t: shown, done: next.done }
+  }
+}
+
 export interface TimeMap {
   /** a time's place on the scrubber, 0 to 1 */
   pos: (t: number) => number
@@ -62,6 +86,14 @@ export function firstPositive(measured: ArrayLike<number>, simulated: ArrayLike<
     if (first < Infinity) return first
   }
   return null
+}
+
+/** The run's measured times within t0 to t1, ascending, in the run's unit: knobs.json's `measured_times`, else, on a
+ *  run in minutes only, the times of the study's values stated in minutes (on another unit, or none, a minute is no
+ *  time of the axis). */
+export function measuredTimesOf(knobs: { measured_times?: readonly number[] | null; time_unit: string | null } | null, measured: readonly { value: number | null; time: number; time_unit: string | null }[], t0: number, t1: number): number[] {
+  const all = knobs?.measured_times ?? (isMinutes(knobs?.time_unit) ? measured.flatMap((m) => (m.value !== null && isMinutes(m.time_unit) ? [m.time] : [])) : [])
+  return [...new Set(all)].filter((m) => m >= t0 && m <= t1).sort((a, b) => a - b)
 }
 
 /** The next (`dir` 1) or previous (−1) of the measured times (ascending) from t; null where there is none. A time

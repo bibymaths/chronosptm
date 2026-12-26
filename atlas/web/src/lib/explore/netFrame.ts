@@ -65,7 +65,8 @@ export interface NetProps {
   changepoints?: ReadonlyMap<string, readonly Change[]>
   /** the curves on the page's scale; without it, the engine's amounts are drawn */
   scaled?: ScaledCurves | null
-  /** the measured value nearest t of a node, with its time (on the page's scale); null where there is none */
+  /** the measured value nearest t of a node, with its time; null where there is none. Shown as given: nothing here
+   *  converts it, so a caller gives it on the page's scale (no page gives one now) */
   measuredAt?: (nodeKey: string, t: number) => { t: number; value: number } | null
   onhover?: (h: NetHover) => void
   onpick?: (nodeKey: string) => void

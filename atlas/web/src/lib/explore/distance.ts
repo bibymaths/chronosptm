@@ -14,12 +14,12 @@
 //
 // One rule more, for a simulation, as the cards draw it: an amount at or below the solver's absolute tolerance is the
 // solver's noise, so where it would be compared on the log2 scale it is left out, with its reason.
-import { fittedTrajectories, LAYER_KIND, residuals, type Baselines, type LeftOut } from '../compute/residuals'
+import { fittedTrajectories, isMinutes, LAYER_KIND, residuals, type Baselines, type LeftOut } from '../compute/residuals'
 import type { Measurement, Trajectory } from '../data/types'
 import type { Parity, SimResult } from '../engine/types'
 import { rssBatch } from '../wasm/rss'
 export { fmtDistance } from '../data/words'
-import { solverAtol } from './cards'
+import { noBaseline, solverAtol } from './cards'
 
 export interface Distance {
   /** Σ (measured − model)² over the points compared; null when none is (null is missing, never zero) */
@@ -55,6 +55,8 @@ export interface DistanceRun {
 export interface ModelRow extends Trajectory {
   /** the solver's absolute tolerance, when the simulated amount behind value_pred is at or below it */
   low?: number
+  /** why a simulation gives this row no value, in the cards' words */
+  why?: string
 }
 
 const finite = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -82,7 +84,8 @@ export function simulatedRows(sim: SimResult, stored: Trajectory[], parity: Pari
     const v = ps ? sim.series.get(ps.sbml_id) : undefined
     const i = at(r.time_min)
     if (!ps || !v || i < 0) {
-      out.push({ ...r, value_pred: null })
+      const why = !ps ? 'parity.json compared no stored curve of this series, so it has no simulated value' : 'the simulation has no value of this series at this time'
+      out.push({ ...r, value_pred: null, why })
       continue
     }
     const fold = /^fold change over t = (.+)$/.exec(ps.scale)
@@ -90,8 +93,9 @@ export function simulatedRows(sim: SimResult, stored: Trajectory[], parity: Pari
     if (fold) {
       const j = at(Number(fold[1]))
       const b = j < 0 ? NaN : v[j]
-      if (!finite(b) || b <= (atol ?? 0)) {
-        out.push({ ...r, value_pred: null })
+      const none = noBaseline(b, Number(fold[1]), atol)
+      if (none !== null) {
+        out.push({ ...r, value_pred: null, why: `the simulation has no fold change: ${none}` })
         continue
       }
       by = b
@@ -105,9 +109,17 @@ export function simulatedRows(sim: SimResult, stored: Trajectory[], parity: Pari
 }
 
 /** residuals() of some measured rows, less the points whose simulated amount is the solver's noise on a log2 scale. */
-function pair(measured: Measurement[], model: ModelRow[], run: DistanceRun, low: Map<string, number>) {
-  const r = residuals(run.runId, run.studyKey, measured, model, run.baselines)
-  const left = new Map(r.leftOut.map((l) => [l.reason, l.count]))
+function pair(measured: Measurement[], model: ModelRow[], run: DistanceRun, low: Map<string, number>, none: Map<string, string>) {
+  // a measured value whose point the simulation gives no value is left out here, with the simulation's own reason
+  const said = new Map<string, number>()
+  const compared = measured.filter((m) => {
+    const why = m.study_key === run.studyKey && finite(m.value) && isMinutes(m.time_unit) ? none.get(pointKey(m.entity_id, m.entity_kind, m.condition, m.time)) : undefined
+    if (why === undefined) return true
+    said.set(why, (said.get(why) ?? 0) + 1)
+    return false
+  })
+  const r = residuals(run.runId, run.studyKey, compared, model, run.baselines)
+  const left = new Map([...said, ...r.leftOut.map((l) => [l.reason, l.count] as const)])
   const points = r.points.filter((p) => {
     const atol = low.get(pointKey(p.entity_id, p.entity_kind, p.condition, p.time_min))
     // put on the log2 scale: log2(x) < x for every x > 0, so a converted value never equals the model's own
@@ -137,9 +149,12 @@ const of = (rss: number, n: number, reasons: LeftOut[]): Distance => ({ rss: n =
 export async function distance(measured: Measurement[], model: ModelRow[], run: DistanceRun): Promise<Distances> {
   const low = new Map<string, number>()
   const modelOf = new Map<string, ModelRow[]>()
+  /** by point: why the simulation gives it no value */
+  const none = new Map<string, string>()
   for (const r of model) {
     const kind = r.layer ? LAYER_KIND[r.layer] : undefined
     if (!r.entity_id || !kind) continue
+    if (r.why !== undefined) none.set(pointKey(r.entity_id, kind, r.condition, r.time_min), r.why)
     if (r.low !== undefined) low.set(pointKey(r.entity_id, kind, r.condition, r.time_min), r.low)
     const k = entityKey(r.entity_id, kind)
     const rows = modelOf.get(k)
@@ -161,8 +176,8 @@ export async function distance(measured: Measurement[], model: ModelRow[], run: 
     else measuredOf.set(k, [m])
   }
   const keys = [...measuredOf.keys()].filter((k) => held.has(k)).sort()
-  const per = keys.map((k) => pair(measuredOf.get(k)!, modelOf.get(k) ?? [], run, low))
-  const all = pair(measured, model, run, low)
+  const per = keys.map((k) => pair(measuredOf.get(k)!, modelOf.get(k) ?? [], run, low, none))
+  const all = pair(measured, model, run, low, none)
 
   const m = padded(per.map((p) => p.points.map((x) => x.measured)))
   const s = padded(per.map((p) => p.points.map((x) => x.model_on_measured_scale)))

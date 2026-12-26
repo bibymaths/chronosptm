@@ -5,14 +5,14 @@
   // engine's state, and the button of the page's Data sources (lib/ui/DataSources.svelte). Its height is fixed (PANEL):
   // one row of controls over a line of words; narrower than PANEL.transportWide, a second row for the speed, the time
   // axis, the state and the sources, the words then across its width. The time takes its words' width on one line
-  // (an unstated unit is long), its number a box wide enough for any label from 0.1 to 9999, so the scrubber stays
+  // (an unstated unit is long), its number a box wide enough for its longest label, so the scrubber stays
   // put while the time runs. `t` is the page's; a pause, a step, the
   // end of a drag or of a play commits it (to the link). Space and the arrows drive it while the focus is on the page
   // itself or in here, never in a knob, a field or a menu; on the page itself Up and Down stay the page's, to scroll.
   import { fmtNum } from '../plots/segments'
   import { CURVES, type CurveName } from './changes'
   import { PANEL } from './panels'
-  import { advance, frameClock, measuredStep, SPEEDS, timeMap } from './transport'
+  import { measuredStep, player, SPEEDS, timeMap } from './transport'
 
   let { t = $bindable(), t0, t1, timeUnit, measured, logUnit, status, oncommit, changes = [], onsources }: {
     t: number
@@ -60,19 +60,11 @@
   function play() {
     if (t >= t1) t = t0
     playing = true
-    const clock = frameClock(performance.now())
-    // the place is kept here while it plays; a time set elsewhere (back to the start) is taken up
-    let p = map.pos(t), shown = t, on = map
+    const step = player(() => ({ t, map, speed, loop }), performance.now())
     const tick = (now: number) => {
-      const elapsed = clock(now)
-      if (elapsed !== null) {
-        if (t !== shown || map !== on) {
-          p = map.pos(t)
-          on = map
-        }
-        const next = advance(p, elapsed, speed, loop)
-        p = next.p
-        t = shown = map.time(p)
+      const next = step(now)
+      if (next) {
+        t = next.t
         if (next.done) return pause()
       }
       frame = requestAnimationFrame(tick)
@@ -171,7 +163,7 @@
   .transport-box { container-type: inline-size; }
   .transport {
     box-sizing: border-box; height: var(--h-wide); display: grid; align-items: center; gap: 4px 10px; padding: 8px 14px; border-top: 1px solid var(--atlas-border); background: var(--atlas-surface);
-    grid-template-columns: 40px 36px 36px max-content minmax(160px, 1fr) auto auto auto; grid-template-rows: 34px 13px;
+    grid-template-columns: 40px 36px 36px max-content minmax(220px, 1fr) auto auto auto; grid-template-rows: 34px 13px;
     grid-template-areas: 'play back loop time scrub speed seg end' '. . . . words words words words';
   }
   .play { grid-area: play; }
@@ -187,9 +179,10 @@
   .icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px; padding: 0; color: var(--atlas-ink); }
   .icon svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   .loop[aria-pressed='true'] { background: var(--atlas-accent); color: var(--atlas-surface); }
-  /* one line whatever the unit; the number's box holds six figures (0.1234 to 9999), so the column keeps its width */
+  /* one line whatever the unit; the number's box holds its longest label (four figures of a small, negative or large
+     time, "-0.0001234", "1.234e+4"), so the column keeps its width */
   .time { min-width: 84px; white-space: nowrap; font-size: var(--pkv-text-sm); color: var(--atlas-ink-2); font-variant-numeric: tabular-nums; }
-  .time b { display: inline-block; min-width: 6ch; text-align: end; font-size: 1.2rem; color: var(--atlas-ink); }
+  .time b { display: inline-block; min-width: 8ch; text-align: end; font-size: 1.2rem; color: var(--atlas-ink); }
   /* the marks share the range's own travel: the thumb's centre runs from half a thumb in, to half a thumb from the end */
   .scrub-col { grid-area: scrub; min-width: 0; }
   .scrubber { --thumb: 18px; position: relative; height: 30px; }
@@ -198,8 +191,12 @@
   .done { height: 100%; background: var(--atlas-accent); }
   .marks { position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); top: 0; bottom: 0; }
   .mt { position: absolute; top: 8px; width: 3px; height: 14px; border-radius: 2px; background: var(--atlas-ink-3); transform: translateX(-50%); }
-  /* above the track, by curve: as fitted a filled ▼, your change a ◆ in the change colour, measured an open ▽ */
-  .cpm { position: absolute; top: 0; transform: translateX(-50%); overflow: visible; }
+  /* by curve, each in a height of its own so that two curves' marks never cover each other: as fitted a filled ▼ on
+     top, your change a ◆ in the change colour between it and the track, measured an open ▽ under the track */
+  .cpm { position: absolute; transform: translateX(-50%); overflow: visible; }
+  .cpm-fitted { top: -4px; }
+  .cpm-changed { top: 4px; }
+  .cpm-measured { top: 23px; }
   .cpm path { stroke-width: 1.2; stroke-linejoin: round; }
   .cpm-fitted path { fill: var(--atlas-ink-2); stroke: var(--atlas-ink-2); }
   .cpm-changed path { fill: var(--atlas-change); stroke: var(--atlas-change); }
@@ -218,7 +215,7 @@
   /* narrower than PANEL.transportWide (a container query cannot read a variable; tests/unit/explore.test.ts keeps the
      two the same): the speed, the time axis, the state and the sources on a row of their own, the words across. Last,
      so it overrides the rules above of the same weight */
-  @container (width < 1100px) {
+  @container (width < 1160px) {
     .transport {
       height: var(--h-narrow); grid-template-columns: 40px 36px 36px max-content minmax(0, 1fr); grid-template-rows: 34px 13px 32px;
       grid-template-areas: 'play back loop time scrub' 'words words words words words' 'tools tools tools tools tools';

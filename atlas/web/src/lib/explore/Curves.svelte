@@ -8,7 +8,7 @@
   import type { Entity } from '../data/types'
   import { ENGINE_LABEL } from '../engine/engine'
   import { searchEntities, type CardCurves, type CurveView, type ModelEntity } from './cards'
-  import { cpKey, legendWords, type CurveName, type Mark } from './changes'
+  import { cpKey, legendCurves, legendWords, type CurveName, type Mark } from './changes'
   import CurveCard from './CurveCard.svelte'
   import type { Distance } from './distance'
   import { PANEL } from './panels'
@@ -107,7 +107,7 @@
   const marksOf = (key: string) => (cp && marks ? { fitted: marks.get(cpKey(key, 'fitted')) ?? [], changed: marks.get(cpKey(key, 'changed')) ?? [], measured: marks.get(cpKey(key, 'measured')) ?? [] } : null)
   /** the legend of the marks: one entry per curve the cards draw (none in the Δ view) */
   const cpLegend = $derived<CurveName[]>(
-    cp && !delta ? (['fitted', 'changed', 'measured'] as const).filter((c) => cards.some((k) => (c === 'measured' ? k.measured.length > 0 : k[c] !== null))) : [],
+    cp && !delta ? legendCurves(cards) : [],
   )
 
   /** the model's phase in words. Its place on the header's line keeps the room of the longest of them (.phase): the

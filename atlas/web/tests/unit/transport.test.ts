@@ -1,21 +1,20 @@
 // The Explorer's transport (src/lib/explore/transport.ts): playback's clock and speeds, the scrubber's linear and log
 // time, and stepping between measured times. INVENTED numbers throughout.
 import { describe, expect, it } from 'vitest'
-import { advance, COURSE_MS, engineStatus, firstPositive, frameClock, MAX_FPS, measuredStep, SPEEDS, timeMap } from '../../src/lib/explore/transport'
+import { advance, COURSE_MS, engineStatus, firstPositive, frameClock, MAX_FPS, measuredStep, measuredTimesOf, player, SPEEDS, timeMap } from '../../src/lib/explore/transport'
 
-/** A play from t0 on a display of `hz`, as the transport runs it: the time at every frame drawn. */
+/** A play from t0 on a display of `hz`, by the transport's own loop (player): the time at every frame drawn. */
 function playAt(hz: number, speed: number, forMs: number, loop = false) {
   const map = timeMap(0, 240, null)
-  const clock = frameClock(0)
+  let t = 0
+  const frame = player(() => ({ t, map, speed, loop }), 0)
   const drawn: { ms: number; t: number }[] = []
-  let p = 0
   for (let i = 1; (i * 1000) / hz <= forMs + 1e-6; i++) {
     const ms = (i * 1000) / hz
-    const elapsed = clock(ms)
-    if (elapsed === null) continue
-    const next = advance(p, elapsed, speed, loop)
-    p = next.p
-    drawn.push({ ms, t: map.time(p) })
+    const next = frame(ms)
+    if (next === null) continue
+    t = next.t
+    drawn.push({ ms, t })
     if (next.done) break
   }
   return drawn
@@ -46,6 +45,31 @@ describe('playback', () => {
     // the usual displays reach the cap
     expect(playAt(60, 0.5, 8000).length).toBeGreaterThanOrEqual(8 * 30 - 1)
     expect(playAt(144, 0.5, 8000).length).toBeGreaterThanOrEqual(8 * 30 - 2)
+  })
+
+  it('a time or an axis set elsewhere while it plays is taken up', () => {
+    const linear = timeMap(0, 240, null)
+    let t = 120, map = linear
+    const frame = player(() => ({ t, map, speed: 1, loop: false }), 0)
+    t = frame(100)!.t
+    expect(t).toBeCloseTo(123, 6)
+    t = 0 // back to the start
+    t = frame(200)!.t
+    expect(t).toBeCloseTo(3, 6)
+    map = timeMap(0, 240, 0.5) // log time: from the same time on the new axis
+    const before = map.pos(t)
+    expect(map.pos(frame(300)!.t)).toBeCloseTo(before + 100 / COURSE_MS, 9)
+  })
+
+  it('the measured times in the run’s unit: knobs.json’s, else the study’s minutes on a run in minutes only', () => {
+    const measured = [{ time: 5, time_unit: 'minutes' }, { time: 5, time_unit: 'min' }, { time: 1, time_unit: 'hours' }, { time: 900, time_unit: 'minutes' }]
+    const rows = measured.map((m) => ({ ...m, value: 1 }))
+    expect(measuredTimesOf({ measured_times: [30, 0, 500], time_unit: 'hours' }, rows, 0, 240)).toEqual([0, 30])
+    expect(measuredTimesOf({ time_unit: 'minutes' }, rows, 0, 240)).toEqual([5])
+    expect(measuredTimesOf({ time_unit: null }, rows, 0, 240)).toEqual([])
+    expect(measuredTimesOf({ time_unit: 'hours' }, rows, 0, 240)).toEqual([])
+    expect(measuredTimesOf(null, rows, 0, 240)).toEqual([])
+    expect(measuredTimesOf({ time_unit: 'minutes' }, [{ time: 5, time_unit: 'minutes', value: null }], 0, 240)).toEqual([])
   })
 
   it('stops at the end, or loops to the start; a long stall does not jump', () => {

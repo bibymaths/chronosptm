@@ -9,6 +9,7 @@
 //   E4, found on the stored trajectories).
 // Nothing is imputed: a missing or non-finite value splits a series, each run of 3 or more finite values is searched on
 // its own (its indices mapped back), a shorter run has none, and no change spans a gap.
+import type { Atlas } from '../data/atlas'
 import type { SimResult } from '../engine/types'
 import { fmtNum } from '../plots/segments'
 import { detectBatch, type Change } from '../wasm/changepoints'
@@ -174,6 +175,40 @@ export async function changePoints(cards: CardCurves[], unavailable: boolean, in
 }
 
 const increasing = (m: MeasuredSeries) => m.times.every((t, i) => i === 0 || t > m.times[i - 1])
+
+/** A card's words for the measured series that are not searched, or not all of them. */
+export function skippedWords(series: readonly MeasuredSeries[]): string[] {
+  return [
+    ...(series.some((r) => increasing(r) && finiteRuns(r.values).some(([, n]) => n < MIN_RUN)) ? [`measured runs of fewer than ${MIN_RUN} values have no change point`] : []),
+    ...(series.some((r) => !increasing(r)) ? ['a measured series whose times do not strictly increase has no change point'] : []),
+  ]
+}
+
+/** The curves the legend of the marks names: each curve the cards draw, and measured where a card has a measured series
+ *  searched (its spans are of the values as stored, so they are drawn also where the page's scale drops every one). */
+export const legendCurves = (cards: readonly CardCurves[]): CurveName[] => CURVES.filter((c) => cards.some((k) => (c === 'measured' ? k.measuredSeries.length > 0 : k[c] !== null)))
+
+/** The snapshot's change points of an engine (engine/changepoints.json): the file, null where the snapshot has none; or
+ *  why it could not be read. One read at a time per file; a failed one is tried again when next asked. */
+export function storedChangepoints(atlas: Atlas, engine: string): Promise<{ file: StoredChangepoints | null; why: string | null }> {
+  const path = `${engine}/changepoints.json`
+  if (!atlas.snap.has(path)) return Promise.resolve({ file: null, why: null })
+  let reads = inFlight.get(atlas)
+  if (!reads) inFlight.set(atlas, (reads = new Map()))
+  let p = reads.get(path)
+  if (!p) {
+    p = atlas.snap.json<StoredChangepoints>(path).then(
+      (file) => ({ file, why: null }),
+      (e) => {
+        reads.delete(path)
+        return { file: null, why: `The stored change points (engine/changepoints.json) could not be read (${(e as Error).message}), so only the measured values have them.` }
+      },
+    )
+    reads.set(path, p)
+  }
+  return p
+}
+const inFlight = new WeakMap<Atlas, Map<string, Promise<{ file: StoredChangepoints | null; why: string | null }>>>()
 
 /** The scrubber's marks: each time a card's curve changes (one per time and curve), within the run. */
 export function scrubberMarks(cards: CardCurves[], marks: ReadonlyMap<string, readonly Mark[]>, t0: number, t1: number): { t: number; curve: CurveName }[] {

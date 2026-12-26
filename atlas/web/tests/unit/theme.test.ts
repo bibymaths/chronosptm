@@ -44,6 +44,11 @@ describe('theme tokens', () => {
     expect(MIDNIGHT).toEqual(SPEC_MIDNIGHT)
   })
 
+  // the transport's loop button, pressed: its icon in the surface colour on the accent (a graphic: WCAG 2.1 1.4.11, 3:1)
+  it('the pressed loop button’s icon stands out in both themes', () => {
+    for (const t of [SLATE, MIDNIGHT]) expect(contrast(t.surface, t.accent)).toBeGreaterThanOrEqual(3)
+  })
+
   it('atlas.css carries every token', () => {
     for (const [selector, tokens] of [[':root', SLATE], ["[data-theme='dark']", MIDNIGHT]] as const) {
       const declared = block(selector)

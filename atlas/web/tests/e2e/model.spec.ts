@@ -838,7 +838,7 @@ test('export downloads the cards’ curves as CSV, each column named in words wi
   expect(text).toContain('# empty field = null (missing value, never zero)')
   const header = lines.find((l) => l.startsWith('time (min),'))!
   const log2 = 'log2 of fold change over t = 0, computed by the atlas'
-  for (const name of ['GENEP1 S5 phospho · measured, replicate r1 · log2_fc', `GENEP1 S5 phospho · as fitted, ${LABEL} · ${log2}`, `GENEP1 Protein · as fitted, ${LABEL} · ${log2}`])
+  for (const name of ['GENEP1 S5 phospho · measured, replicate r1 · log2 fold change', `GENEP1 S5 phospho · as fitted, ${LABEL} · ${log2}`, `GENEP1 Protein · as fitted, ${LABEL} · ${log2}`])
     expect(header).toContain(`"${name}"`)
   expect(header).toMatch(new RegExp(`"GENEP1 S5 phospho · your change, simulated by the atlas \\(sbmlsim-core 0\\.106\\.0\\) · ${log2} · empty (from t ≈ [0-9.]+ min on|from t ≈ [0-9.]+ to [0-9.]+ min|at t ≈ [0-9.]+ min)[^"]*: at or below the solver's tolerance \\(atol 1e-8\\)"`))
   const rows = lines.slice(lines.indexOf(header) + 1)
@@ -898,7 +898,7 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   await lg.click()
   await expect.poll(link).toContain('scale=log2')
   await expect(lg).toHaveAttribute('aria-pressed', 'true')
-  await expect(card.locator('header .scale')).toHaveText('log2_fc')
+  await expect(card.locator('header .scale')).toHaveText('log2 fold change')
   await expect(card.getByTestId('legend')).not.toContainText('as fold change from its log2 values')
   await expect(card.getByTestId('card-note')).toContainText(/your change is at or below the solver's tolerance \(atol 1e-8\) .*: no log2 drawn there/)
   expect(await card.locator('path.changed').getAttribute('d')).not.toBe(fcPath)
@@ -911,7 +911,7 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   await expect(changeRow.locator('td.num')).toHaveText("no log2: at or below the solver's tolerance (atol 1e-8)▼")
   await page.mouse.move(1, 1)
   const two = await header()
-  for (const name of ['GENEP1 S5 phospho · measured, replicate r1 · log2_fc', `GENEP1 S5 phospho · as fitted, ${LABEL} · log2 of fold change over t = 0, computed by the atlas`])
+  for (const name of ['GENEP1 S5 phospho · measured, replicate r1 · log2 fold change', `GENEP1 S5 phospho · as fitted, ${LABEL} · log2 of fold change over t = 0, computed by the atlas`])
     expect(two.header).toContain(`"${name}"`)
   // back to fold change: it leaves the link
   await fc.click()
@@ -1210,7 +1210,7 @@ test.describe('the transport with the time unit not stated', () => {
       await go(`${MODEL}?cp=1&x=${KNOCKOUT}`)
       await answered(page)
       await expect(page.getByTestId('time')).toContainText('(time unit not stated)')
-      // the transport's own width picks its form (at 1100 px, exactly PANEL.transportWide: one row); its height is the token
+      // the transport's own width picks its form (narrower than PANEL.transportWide: two rows); its height is the token
       const form = async () => {
         const b = await box(page, 'transport')
         return { height: b.height, token: b.width < PANEL.transportWide ? PANEL.transportNarrow : PANEL.transport }
@@ -1243,6 +1243,7 @@ test.describe('the transport with the time unit not stated', () => {
     expect(w).toBeLessThanOrEqual(PANEL.transportWide + 12)
     const l = await sound(page, `transport ${Math.round(w)} px`)
     expect(l.height).toBe(PANEL.transport)
+    expect((await box(page, 'scrubber')).width, 'the scrubber').toBeGreaterThanOrEqual(220)
   })
 
   test('the time keeps its width, and the scrubber its place, while the time runs', async ({ page, go }) => {
@@ -1251,9 +1252,10 @@ test.describe('the transport with the time unit not stated', () => {
     await go(`${MODEL}?t=0`)
     await answered(page)
     const seen: { t: string; width: number; scrubLeft: number }[] = []
-    for (const t of ['0', '0.6123', '5', '12.34', '123.4', '240']) {
+    // (the last two are the longest a time of the run can read: more than six characters)
+    for (const t of ['0', '0.6123', '5', '12.34', '123.4', '240', '0.001234', '0.0001234']) {
       await page.evaluate((h) => (location.hash = h), `#${MODEL}?t=${t}`)
-      await expect(page.getByTestId('time').locator('b')).toHaveText(t)
+      await expect(page.getByTestId('time').locator('b')).toHaveText(t === '0.0001234' ? '1.234e-4' : t)
       const l = await sound(page, `t = ${t}`)
       seen.push({ t, width: Math.round(l.width * 2) / 2, scrubLeft: Math.round(l.scrubLeft * 2) / 2 })
     }
@@ -1464,6 +1466,17 @@ test.describe('change points', () => {
       }), await c.locator('h3').textContent() ?? '').toBe(true)
     // in words in the plot's label
     await expect(card.getByRole('img')).toHaveAttribute('aria-label', /; change points \(computed by the atlas, cpdust\): as fitted at t = [\d., ]+; your change at t = [\d., ]+; measured at t = [\d., ]+$/)
+    // no two curves' scrubber marks cover each other: each curve's are in a height of their own
+    const lanes = await page.getByTestId('cp-tick').evaluateAll((els) => {
+      const by: Record<string, [number, number]> = {}
+      for (const e of els) {
+        const r = e.getBoundingClientRect(), c = e.getAttribute('data-curve')!
+        by[c] = [Math.min(by[c]?.[0] ?? r.top, r.top), Math.max(by[c]?.[1] ?? r.bottom, r.bottom)]
+      }
+      return Object.values(by).sort((a, b) => a[0] - b[0])
+    })
+    expect(lanes.length).toBe(3)
+    for (let i = 1; i < lanes.length; i++) expect(lanes[i][0], JSON.stringify(lanes)).toBeGreaterThanOrEqual(lanes[i - 1][1] - 0.5)
     // the scrubber marks each time a card's curve changes, and names them
     const cardTimes = await page.getByTestId('cp-mark').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-curve')}@${e.getAttribute('data-t')}`))
     const scrub = await page.getByTestId('cp-tick').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-curve')}@${e.getAttribute('data-t')}`))

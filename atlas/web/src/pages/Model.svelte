@@ -13,7 +13,7 @@
   import type { Knobs, ModelHandle, SimResult } from '../lib/engine/types'
   import { parseHash, router } from '../lib/route.svelte'
   import { cardCurves, cardNodes, curvesCsv, ENTITY_KIND, modelEntities, resolveEntity, scaledCurves, solverAtol, storedResult, storedUnits, type CurveView } from '../lib/explore/cards'
-  import { changePoints, scrubberMarks, type Mark, type StoredChangepoints } from '../lib/explore/changes'
+  import { changePoints, scrubberMarks, storedChangepoints, type Mark, type StoredChangepoints } from '../lib/explore/changes'
   import { spanAsync } from '../vendor/pkv/lib/perf/spans'
   import Curves from '../lib/explore/Curves.svelte'
   import { distance, entityDistance, simulatedRows, type Distances } from '../lib/explore/distance'
@@ -33,10 +33,9 @@
   import { SCALES } from '../lib/explore/scale'
   import { decode, encode, type Scenario } from '../lib/explore/scenario'
   import Splitter from '../lib/explore/Splitter.svelte'
-  import { engineStatus, firstPositive } from '../lib/explore/transport'
+  import { engineStatus, firstPositive, measuredTimesOf } from '../lib/explore/transport'
   import Transport from '../lib/explore/Transport.svelte'
   import { readState, withDelta, writeState, type ExploreState } from '../lib/explore/url'
-  import { isMinutes } from '../lib/compute/residuals'
   import { atlasProvenanceLines } from '../vendor/pkv/lib/export/settings'
   import { app } from '../vendor/pkv/lib/ui/state.svelte'
 
@@ -259,17 +258,14 @@
   const scaled = $derived(fitted && knobs && data ? scaledCurves(fitted, changed, { knobs, parity: data.parity, units, fittedFrom, scale }) : null)
   // ---------------------------------------------------------------- where the dynamics change (changes.ts)
   const cp = $derived(s.cp)
-  /** engine/changepoints.json of the run's engine, read where the model does not run here (file null: it has none) */
-  let storedCp = $state.raw<{ engine: string; file: StoredChangepoints | null } | null>(null)
+  /** engine/changepoints.json of the run's engine, read where the model does not run here (changes.ts) */
+  let storedCp = $state.raw<{ engine: string; file: StoredChangepoints | null; why: string | null } | null>(null)
   $effect(() => {
     const engine = data?.run.engine ?? null
-    if (!cp || phase !== 'unavailable' || !engine || storedCp?.engine === engine) return
-    const path = `${engine}/changepoints.json`
-    if (!atlas.snap.has(path)) {
-      storedCp = { engine, file: null }
-      return
-    }
-    atlas.snap.json<StoredChangepoints>(path).then((file) => (storedCp = { engine, file }), () => (storedCp = { engine, file: null }))
+    // a read that failed is tried again when the marks are next asked for
+    if (!cp) return void (untrack(() => storedCp)?.why && (storedCp = null))
+    if (phase !== 'unavailable' || !engine || storedCp?.engine === engine) return
+    storedChangepoints(atlas, engine).then((r) => (storedCp = { engine, ...r }))
   })
   let marks = $state.raw<Map<string, Mark[]> | null>(null)
   let cpWhy = $state<string | null>(null)
@@ -279,6 +275,7 @@
   $effect(() => {
     const on = cp, cs = cards, f = fitted, c = changed, unav = phase === 'unavailable', engine = data?.run.engine ?? null
     const st = !engine ? null : storedCp && storedCp.engine === engine ? storedCp.file : undefined
+    const failed = storedCp?.why ?? null
     const band = bandCascade && graph ? graph.nodes : []
     if (!on || phase === 'opening' || (unav && st === undefined)) {
       marks = null
@@ -288,7 +285,7 @@
     let gone = false
     // a span of the page's opt-in timing (vendor/pkv/lib/perf/spans.ts): how often they are searched for can be counted
     spanAsync('changepoints', 'change points of the cards and the band', () => changePoints(cs, unav, { fitted: f, changed: c, stored: st, nodes: band }))
-      .then((m) => !gone && ((marks = m), (cpWhy = unav && !st ? 'The snapshot stores no change points of this model (engine/changepoints.json), so only the measured values have them.' : null)))
+      .then((m) => !gone && ((marks = m), (cpWhy = unav && !st ? (failed ?? 'The snapshot stores no change points of this model (engine/changepoints.json), so only the measured values have them.') : null)))
       .catch((e) => !gone && ((marks = null), (cpWhy = `The change points could not be found in this browser: ${(e as Error).message}`)))
     return () => (gone = true)
   })
@@ -370,12 +367,7 @@
   let t = $derived(tUrl === null ? t1 : Math.min(Math.max(tUrl, t0), t1))
   const commitT = (v: number) => setState({ t: v === t1 ? null : +v.toPrecision(6) })
   const timeUnit = $derived(knobs?.time_unit ?? null)
-  /** the run's measured times: knobs.json's, else those of the study's values stated in minutes */
-  const measuredTimes = $derived(
-    [...new Set(knobs?.measured_times ?? data?.measured.flatMap((m) => (m.value !== null && isMinutes(m.time_unit) ? [m.time] : [])) ?? [])]
-      .filter((m) => m >= t0 && m <= t1)
-      .sort((a, b) => a - b),
-  )
+  const measuredTimes = $derived(measuredTimesOf(knobs, data?.measured ?? [], t0, t1))
   const logUnit = $derived(firstPositive(measuredTimes, fitted?.times ?? null))
   /** the scrubber's marks: the cards' change points, not in the Δ view (whose cards draw none) */
   const scrubCps = $derived(cp && marks && !delta ? scrubberMarks(cards, marks, t0, t1) : [])

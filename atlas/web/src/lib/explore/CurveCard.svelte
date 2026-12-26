@@ -14,7 +14,7 @@
   // Δ view.
   import { fmtNum } from '../plots/segments'
   import type { CardCurves, Pt } from './cards'
-  import { finiteRuns, hoverWords, MIN_RUN, type Mark } from './changes'
+  import { hoverWords, skippedWords, type Mark } from './changes'
   import { fmtDistance, type Distance } from './distance'
   import { deltaDomain, fanDomain, fitLabels, flatPad, leaderOf, offWords, placeLabels, shareLabels } from './dosefan'
   import SimilarLines from './SimilarLines.svelte'
@@ -185,7 +185,7 @@
   })
   const xTicks = $derived([t0, (t0 + t1) / 2, t1])
   /** a y tick: round values, so an exponent needs two digits (it fits the axis) */
-  const tick = (v: number) => (v !== 0 && (Math.abs(v) >= 1e4 || Math.abs(v) < 1e-3) ? v.toExponential(1) : fmtNum(v))
+  const tick = (v: number) => (v !== 0 && (Math.abs(v) >= 1e4 || Math.abs(v) < 1e-3) ? v.toExponential(1) : fmtNum(v)).replaceAll('-', '−')
   const rss = (d: Distance | null) => (d ? fmtDistance(d.rss) : '–')
   const chipTitle = $derived.by(() => {
     if (!chip?.fitted) return ''
@@ -255,7 +255,7 @@
     if (!cpOn || !domain) return []
     const out: string[] = []
     if (!ruleMarks.length && !spanMarks.length) out.push('no change point on this card’s curves (computed by the atlas, cpdust)')
-    if (card.measuredSeries.some((r) => finiteRuns(r.values).some(([, n]) => n < MIN_RUN))) out.push(`measured runs of fewer than ${MIN_RUN} values have no change point`)
+    out.push(...skippedWords(card.measuredSeries))
     return out
   })
   let article: HTMLElement | undefined = $state()

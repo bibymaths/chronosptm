@@ -30,7 +30,7 @@ export const PANEL = {
   transport: 68,
   /** narrower than this, the transport puts its speed, time axis, state and sources on a row of their own: chosen by
    *  its width, never by how wide its words come out */
-  transportWide: 1100,
+  transportWide: 1160,
   /** the transport then */
   transportNarrow: 104,
 } as const

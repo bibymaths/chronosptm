@@ -262,7 +262,7 @@ describe('the curve cards', () => {
     // replicates kept apart; the null and the value in hours are left out and counted; another study's is not this run's
     expect(c.measured).toEqual([{ t: 0, y: 0, replicate: 'r1' }, { t: 30, y: 1.1, replicate: 'r1' }, { t: 30, y: 0.9, replicate: 'r2' }])
     expect(c.measuredLeftOut).toEqual([{ reason: 'the measured value is null (missing)', count: 1 }, { reason: 'the measured time unit is hours, not minutes', count: 1 }])
-    expect(c.scale).toBe('log2_fc')
+    expect(c.scale).toBe('log2 fold change')
     expect(c.note).toBe('model lines: log2 of their fold change over t = 0 (computed by the atlas)')
     // as fitted 0.5, 1, 2 over its value at t = 0 → 1, 2, 4 → log2 → 0, 1, 2
     expect(c.fitted).toEqual([{ t: 0, y: 0 }, { t: 30, y: 1 }, { t: 60, y: 2 }])
@@ -327,7 +327,7 @@ describe('the curve cards', () => {
     expect(t9.fitted!.map((p) => p.y)).toEqual([1, null, 0.5])
     // with measured values: the stored fold change on their log2 scale
     const s5 = cardCurves(node('site:P1_S_5'), ctx({ scale: 'log2', parity: null, fitted: stored, fittedFrom: 'stored', units }))
-    expect(s5.scale).toBe('log2_fc')
+    expect(s5.scale).toBe('log2 fold change')
     expect(s5.fitted!.map((p) => p.y)).toEqual([0, 1, 2])
   })
 
@@ -463,7 +463,7 @@ describe('the curve cards', () => {
 
   it('a missing value on either side is a gap in Δ', () => {
     const fitted = [{ t: 0, y: 0 }, { t: 30, y: null }, { t: 60, y: 1 }, { t: 90, y: 2 }]
-    const dose = { label: 'your change, dose 50 %', pct: 50, pts: [{ t: 0, y: 0 }, { t: 30, y: 0.5 }, { t: 60, y: null }, { t: 90, y: 2 }], below: [], atFloor: [], noFold: null }
+    const dose = { label: 'your change, dose 50 %', pct: 50, pts: [{ t: 0, y: 0 }, { t: 30, y: 0.5 }, { t: 60, y: null }, { t: 90, y: 2 }], below: [], atFloor: [], noLog: [], noFold: null }
     expect(deltaLines(fitted, [dose])[0].pts).toEqual([{ t: 0, y: 0 }, { t: 30, y: null }, { t: 60, y: null }, { t: 90, y: 0 }])
     // a time as fitted does not have, or a value that is not finite: a gap, never zero
     expect(deltaLines([{ t: 0, y: 1 }], [{ ...dose, pts: [{ t: 0, y: Infinity }, { t: 5, y: 1 }] }])[0].pts).toEqual([{ t: 0, y: null }, { t: 5, y: null }])
@@ -473,7 +473,7 @@ describe('the curve cards', () => {
   it('Δ on fold change is FC_dose − FC_fitted', () => {
     // on a card whose lines are fold changes: the difference of the fold changes, at each time
     const fitted = [{ t: 0, y: 1 }, { t: 30, y: 2 }, { t: 60, y: 4 }]
-    const dose = (pct: number, ys: number[]) => ({ label: `your change, dose ${pct} %`, pct, pts: ys.map((y, i) => ({ t: fitted[i].t, y })), below: [], atFloor: [], noFold: null })
+    const dose = (pct: number, ys: number[]) => ({ label: `your change, dose ${pct} %`, pct, pts: ys.map((y, i) => ({ t: fitted[i].t, y })), below: [], atFloor: [], noLog: [], noFold: null })
     const d = deltaLines(fitted, [dose(25, [1, 1.75, 3.5]), dose(100, [1, 1, 1.5])])
     expect(d.map((x) => x.pts.map((p) => p.y))).toEqual([[0, -0.25, -0.5], [0, -1, -2.5]])
     // on log2 fold change the same arithmetic is the difference of the log2 values
@@ -528,12 +528,12 @@ describe('the curve cards', () => {
     expect(lines.slice(0, 3)).toEqual(['# chronosptm atlas export: curves', '# INVENTED DATA', '# empty field = null (missing value, never zero)'])
     // a name with a comma is quoted
     const fields = (line: string) => [...line.matchAll(/"((?:[^"]|"")*)"|([^,]*)/g)].filter((m, i, all) => m.index !== all[i - 1]?.index || i === 0).map((m) => m[1] ?? m[2])
-    expect(lines[3]).toContain('"GENEA S5 phospho · measured, replicate r1 · log2_fc"')
+    expect(lines[3]).toContain('"GENEA S5 phospho · measured, replicate r1 · log2 fold change"')
     // each column says its scale; a model line the atlas put on the measured scale says the atlas computed it
     const log2 = 'log2 of fold change over t = 0, computed by the atlas'
     expect(fields(lines[3]).filter((f) => f !== '')).toEqual([
       'time (min)',
-      'GENEA S5 phospho · measured, replicate r1 · log2_fc', 'GENEA S5 phospho · measured, replicate r2 · log2_fc',
+      'GENEA S5 phospho · measured, replicate r1 · log2 fold change', 'GENEA S5 phospho · measured, replicate r2 · log2 fold change',
       `GENEA S5 phospho · as fitted, simulated by the atlas (sbmlsim-core 0.106.0) · ${log2}`,
       `GENEA S5 phospho · your change, simulated by the atlas (sbmlsim-core 0.106.0) · ${log2} · empty at t ≈ 30 min: at or below the solver's tolerance (atol 1e-8)`,
       'GENEA T9 phospho · as fitted, simulated by the atlas (sbmlsim-core 0.106.0) · fold change over t = 0', 'GENEA T9 phospho · derived (ptmcurve) · fold change over t = 0',
@@ -555,6 +555,15 @@ describe('the curve cards on a scale', () => {
     fittedFrom: 'simulated', changed: null, units: { Ptotal_P1: 'invented unit' }, doseRow: 'K1 inhibited', ...o,
   })
   const node = (k: string) => graph.nodes.find((n) => n.key === k)!
+
+  // every value with no log2 is said, never a silent gap
+  it('a stored fold change ≤ 0, and a simulated one where no tolerance is stated', () => {
+    const c = cardCurves(node('site:P1_S_5'), ctx({ scale: 'log2', parity: null, fittedFrom: 'stored', fitted: sim({ X_P1_S_5: [1, 0, -2] }), units: { X_P1_S_5: 'fold change' } }))
+    expect(c.fitted!.map((p) => p.y)).toEqual([0, null, null])
+    expect(c.floorNotes).toEqual([expect.stringMatching(/^as fitted: the value is ≤ 0, so it has no log2 (from|at) t ≈ .+: not drawn there$/)])
+    const csv = curvesCsv([c], { timeUnit: 'min', header: [] })
+    expect(csv).toMatch(/as fitted, stored trajectories · [^"\n]*empty [^"\n]*: ≤ 0, so no log2/)
+  })
   const header = (c: ReturnType<typeof cardCurves>) => curvesCsv([c], { timeUnit: 'min', header: [] }).trimEnd().split('\n')[1]
 
   it('fold change is the default and every line is positive', () => {
@@ -588,7 +597,7 @@ describe('the curve cards on a scale', () => {
     expect(log2.measured.map((p) => p.y)).toEqual([0, 1.1, 0.9])
     expect(log2.labels.measured).toBe('measured')
     expect(log2.computed).toEqual(['log2 of the model’s fold change'])
-    expect(header(log2)).toContain('"GENEA S5 phospho · measured, replicate r1 · log2_fc"')
+    expect(header(log2)).toContain('"GENEA S5 phospho · measured, replicate r1 · log2 fold change"')
   })
 
   it('on log2 a value at or below atol is a gap with its note, on fold change it is drawn', () => {

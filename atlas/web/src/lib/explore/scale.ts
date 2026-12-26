@@ -86,6 +86,13 @@ export function measuredLabel(from: ValueKind | null, to: ViewScale, name = 'mea
   return to === 'fc' ? `${name}, as fold change from its log2 values (computed by the atlas)` : `${name}, as log2 of its fold change values (computed by the atlas)`
 }
 
+/** What the atlas computed to put a value of one of these on the scale, as a CSV's provenance names it. */
+export function computedWords(to: ViewScale, of: 'model' | 'measured' | 'derived'): string {
+  if (of === 'model') return to === 'log2' ? 'log2 of the model’s fold change' : 'fold change from the model’s log2 values'
+  if (of === 'measured') return to === 'fc' ? 'fold change from the measured log2 values' : 'log2 of the measured fold change'
+  return to === 'fc' ? 'fold change from the derived (ptmcurve) log2 values' : 'log2 of the derived (ptmcurve) fold change'
+}
+
 /** A model line's scale in words on the view scale (`words`: its own, "fold change over t = 0"), as an axis and a CSV
  *  column say it. */
 export function lineWords(words: string, from: ValueKind | null, to: ViewScale): string {
