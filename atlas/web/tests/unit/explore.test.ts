@@ -653,6 +653,25 @@ describe('measured values of two conditions', () => {
     expect(nearestMeasured(nodeMeasured(graph.nodes.find((n) => n.key === 'kinase:K1')!, ctx), 30)).toBeNull()
   })
 
+  it('the band’s hover card: measured values the card does not draw are said not drawn, with the card’s reason, never "no measured value"', () => {
+    const ctx = { knobs: KNOBS, parity: PARITY, graph, entities: ENTITIES, studyKey: 'S1', fitted: null, fittedFrom: 'simulated' as const, changed: null, units: {}, scale: 'log2' as const }
+    const site = graph.nodes.find((n) => n.key === 'site:P1_S_5')!
+    // on a scale the model is not on: the card's note says why
+    const other = [0, 30].map((t) => ({ ...meas('P1-S-5-phospho', 'ptm_site', t, 2), value_type: 'intensity_raw' }))
+    const card = cardCurves(site, { ...ctx, measured: other })
+    expect(card.note).toMatch(/measured not drawn: /)
+    const why = /measured not drawn: (.*?)(?: · |$)/.exec(card.note!)![1]
+    expect(nearestMeasured(nodeMeasured(site, { ...ctx, measured: other }), 30)).toEqual({ notDrawn: `not drawn: ${why}` })
+    // fold change values with no log2 (≤ 0), on log2: every one left out, with the card's reason
+    const fc = [0, 30].map((t) => ({ ...meas('P1-S-5-phospho', 'ptm_site', t, t ? -1 : 0), value_type: 'fold change' }))
+    const left = cardCurves(site, { ...ctx, measured: fc }).measuredLeftOut
+    expect(left.length).toBeGreaterThan(0)
+    expect(nearestMeasured(nodeMeasured(site, { ...ctx, measured: fc }), 30)).toEqual({ notDrawn: `not drawn: ${left.map((l) => l.reason).join('; ')}` })
+    // some drawn: the nearest drawn ones, as before
+    const some = [...fc, { ...meas('P1-S-5-phospho', 'ptm_site', 60, 2), value_type: 'fold change' }]
+    expect(nearestMeasured(nodeMeasured(site, { ...ctx, measured: some }), 30)).toMatchObject({ t: 60, points: [{ value: 1 }] })
+  })
+
   it('the CSV: a column per condition and replicate, a value at a time another of them has taken in a column of its own', () => {
     const lines = curvesCsv([c], { timeUnit: 'min', header: [] }).trimEnd().split('\n')
     const cols = lines[1].split(/,(?=")/).slice(0, 4)

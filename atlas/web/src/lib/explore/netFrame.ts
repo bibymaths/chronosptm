@@ -55,6 +55,10 @@ export interface MeasuredNear {
   points: { value: number; of: string }[]
 }
 
+/** What the hover card says of a node's measured values: those nearest in time, or why the card draws none of them
+ *  ("not drawn: …", the card's own reason). */
+export type MeasuredAt = MeasuredNear | { notDrawn: string }
+
 export interface NetProps {
   graph: Graph
   /** cascadeLayout or sbgnLayout of `graph` (graph.ts); drawn 1 px to 1 px with a margin of PAD on every side */
@@ -74,8 +78,9 @@ export interface NetProps {
   /** the curves on the page's scale; without it, the engine's amounts are drawn */
   scaled?: ScaledCurves | null
   /** a node's measured values at the measured time nearest t, on the page's scale as its card draws them (cards.ts
-   *  nodeMeasured, nearestMeasured); null where it has none. Shown as given: nothing here converts it */
-  measuredAt?: (nodeKey: string, t: number) => MeasuredNear | null
+   *  nodeMeasured, nearestMeasured), or why its card draws none; null where it has none. Shown as given: nothing here
+   *  converts it */
+  measuredAt?: (nodeKey: string, t: number) => MeasuredAt | null
   onhover?: (h: NetHover) => void
   onpick?: (nodeKey: string) => void
 }
@@ -357,13 +362,14 @@ export function nodeCard(n: Node, fitted: SimResult, changed: SimResult | null, 
   if (range && range[0] === range[1]) rows.push({ label: 'over time', value: 'constant' })
   const m = o.measuredAt ? o.measuredAt(n.key, t) : undefined
   if (m === null) rows.push({ label: 'measured', value: 'no measured value' })
+  else if (m && 'notDrawn' in m) rows.push({ label: 'measured', value: m.notDrawn })
   else if (m) {
     const at = `${fmtNum(m.t)}${o.timeUnit ? ` ${o.timeUnit}` : ''}`
     for (const p of m.points) rows.push(p.of ? { label: `measured, ${p.of}, ${at}`, value: show(p.value), wrap: true } : { label: `measured, ${at}`, value: show(p.value) })
   }
   return {
     title: n.label ?? n.id, kind: KIND_WORD[n.kind], ...(sc && n.sbml_id !== null ? { scale: sc.words(n.sbml_id) } : {}), rows,
-    ...(m && m.label !== 'measured' ? { measured: m.label } : {}),
+    ...(m && 'points' in m && m.label !== 'measured' ? { measured: m.label } : {}),
   }
 }
 

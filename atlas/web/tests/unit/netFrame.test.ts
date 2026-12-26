@@ -351,6 +351,9 @@ describe('the hover card', () => {
     expect(nodeCard(n('site:P1_T_9'), FITTED, null, 10, { tolerance: TOL, measuredAt, timeUnit: 'min' })).toEqual({
       title: 'P1 T_9', kind: 'site', rows: [{ label: 'as fitted', value: 'no value' }, { label: 'measured', value: 'no measured value' }],
     })
+    // measured values the card does not draw: why, as the card says it
+    const notDrawn = () => ({ notDrawn: 'not drawn: the measured value has no log2 (≤ 0)' })
+    expect(nodeCard(n('site:P1_T_9'), FITTED, null, 28, { tolerance: TOL, measuredAt: notDrawn, timeUnit: 'min' }).rows.at(-1)).toEqual({ label: 'measured', value: 'not drawn: the measured value has no log2 (≤ 0)' })
     // the run gives no time unit: none is invented
     expect(nodeCard(n('mrna:P1'), FITTED, null, 30, { tolerance: TOL, measuredAt, timeUnit: null }).rows).toEqual([
       { label: 'as fitted', value: '4' }, { label: 'measured, 30', value: '1.235' },

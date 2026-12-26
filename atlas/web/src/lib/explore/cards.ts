@@ -29,7 +29,7 @@ import type { Knobs, KnobSpecies, Parity, SimResult } from '../engine/types'
 import { toCsv } from '../../vendor/pkv/lib/transforms/table'
 import { entityIds } from './evidence'
 import type { Graph, Node } from './graph'
-import { direction, nearest, type MeasuredNear, type ScaledCurves, type Tolerance } from './netFrame'
+import { direction, nearest, type MeasuredAt, type ScaledCurves, type Tolerance } from './netFrame'
 import { AT_FLOOR, atFloor, computedWords, converts, DEFAULT_SCALE, floorWords, kindOf, lineNote, lineWords, measuredLabel, NO_LOG2, noneWords, SCALE_NAME, toView, type ValueKind, type ViewScale } from './scale'
 
 export type CurveView = 'chosen' | 'changed' | 'all'
@@ -514,6 +514,8 @@ function measuredOn(n: Node, c: CardContext, entityId: string | null, ml: ModelL
   /** the measured values are drawn (derived (ptmcurve) is drawn only then) */
   let measuredDrawn = false
   let notDrawn: string | null = null
+  /** why none is drawn, where the card's scale or unit cannot be compared with the model's */
+  let whyNot: string | null = null
   if (measured.length) {
     const sc = ml.unit === null ? null : comparisonScale(valueType, ml.unit)
     if (sc?.ok) {
@@ -538,6 +540,7 @@ function measuredOn(n: Node, c: CardContext, entityId: string | null, ml: ModelL
       const why = sc?.reason ?? "the model's own amounts are on no measured scale"
       for (let i = 0; i < measured.length; i++) out(why)
       measured = []
+      whyNot = why
       notDrawn = `measured not drawn: ${why}`
     }
   }
@@ -549,21 +552,23 @@ function measuredOn(n: Node, c: CardContext, entityId: string | null, ml: ModelL
     })
     : []
 
-  return { left, measured, valueType, measuredDrawn, notDrawn, measuredSeries, label, axis, converted }
+  return { left, measured, valueType, measuredDrawn, notDrawn, whyNot, measuredSeries, label, axis, converted }
 }
 
 /** A node's measured values as its card draws them (on the page's scale, under its card's label), for the band's
- *  hover card: once per node and view, then nearestMeasured at each time. */
-export function nodeMeasured(n: Node, c: CardContext): { label: string; measured: MeasuredPoint[] } {
+ *  hover card: once per node and view, then nearestMeasured at each time. `notDrawn`: where it has measured values and
+ *  the card draws none of them, why, as the card says it (its note, or the reasons it counts them left out under). */
+export function nodeMeasured(n: Node, c: CardContext): { label: string; measured: MeasuredPoint[]; notDrawn: string | null } {
   const view = c.scale ?? DEFAULT_SCALE
   const mo = measuredOn(n, c, entityIds(c.graph, c.knobs).get(n.key) ?? null, modelLine(n.sbml_id, c), view)
-  return { label: mo.label, measured: mo.measured }
+  const notDrawn = mo.measured.length ? null : (mo.whyNot ?? (mo.left.size ? [...mo.left.keys()].join('; ') : null))
+  return { label: mo.label, measured: mo.measured, notDrawn }
 }
 
 /** The measured values at the measured time nearest t (the earlier of two as near), each named by its condition and
- *  replicate; null where the node has none drawn. Nothing is interpolated. */
-export function nearestMeasured(m: { label: string; measured: readonly MeasuredPoint[] }, t: number): MeasuredNear | null {
-  if (!m.measured.length) return null
+ *  replicate; where none is drawn, why ("not drawn: …"), or null where the node has none. Nothing is interpolated. */
+export function nearestMeasured(m: { label: string; measured: readonly MeasuredPoint[]; notDrawn?: string | null }, t: number): MeasuredAt | null {
+  if (!m.measured.length) return m.notDrawn ? { notDrawn: `not drawn: ${m.notDrawn}` } : null
   let at = m.measured[0].t
   for (const p of m.measured) {
     const d = Math.abs(p.t - t), best = Math.abs(at - t)
