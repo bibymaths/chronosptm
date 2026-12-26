@@ -118,6 +118,23 @@ test.describe('a model the atlas cannot run, a model without a distance', () => 
     await expect(cards.nth(1).getByTestId('model-distance')).toHaveText(/^distance to measured: \d/)
     await clean(page)
   })
+  test('a model whose parity failed: its stored curves with the reason, and the same Explorer', async ({ page, go }) => {
+    await patchJson(page, {
+      [`runs/${ours[1].run_id}/engine/parity.json`]: (p) => Object.assign(p, { reproduces: false, reason: '3 of 69 stored points differ beyond the tolerance (invented for this test).' }),
+    })
+    await go(ROUTE)
+    const cards = page.getByTestId('model')
+    await expect(cards.nth(0).getByTestId('explore')).toHaveAttribute('href', `#/model/${ours[0].run_id}`)
+    await expect(cards.nth(1).getByTestId('explore')).toHaveCount(0)
+    await expect(cards.nth(1).getByTestId('stored-only')).toHaveText(
+      'stored curves only: the atlas’s compiled model did not reproduce the run’s stored trajectories (engine/parity.json): 3 of 69 stored points differ beyond the tolerance (invented for this test). Its stored curves',
+    )
+    await cards.nth(1).getByRole('link', { name: 'Its stored curves' }).click()
+    await expect.poll(() => hash(page)).toBe(`#/model/${ours[1].run_id}`)
+    await settled(page)
+    await expect(page.locator('main h1')).toHaveText(ours[1].run_id)
+    await clean(page)
+  })
 })
 
 test('the entities measured: the study’s measured entities only, each with its values and how many are missing', async ({ page, go }) => {

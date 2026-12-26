@@ -1,8 +1,9 @@
 <script lang="ts">
   // The Study page (#/study/<key>, v3 screen 04): the study's citation, licence and design (export/studies.parquet, its
   // conditions and its measured values); its models (runs.json), each with its distance to measured (computed by the
-  // atlas, runs/distances.json; null is "no distance", never 0) and "Explore the model" when the atlas can run it
-  // (runs.json gives it an engine), else "stored curves only" in words; the entities it measured (measured values only;
+  // atlas, runs/distances.json; null is "no distance", never 0) and "Explore the model" when the atlas can run it (the
+  // snapshot holds its engine's files and parity reproduced: explore/runnable.ts), else "stored curves only" with the
+  // reason, a link to the same Explorer; the entities it measured (measured values only;
   // lib/study.ts); its files, each with its sha256 and a download; and its Data sources drawer: the study's provenance,
   // the files the page's values come from, and the ChronosForge record the gather configuration linked to it.
   import type { Atlas } from '../lib/data/atlas'
@@ -12,6 +13,8 @@
   import { modelIndex } from '../lib/search'
   import { entityModels, fmtSize, kindWords, linkedReleases, measuredEntities, replicateWords, studyFiles, unitsApart } from '../lib/study'
   import { DISTANCE_WORDS, distanceLine, fitWords } from '../lib/data/words'
+  import type { Parity } from '../lib/engine/types'
+  import { exploreChoice } from '../lib/explore/runnable'
   import DataSources from '../lib/ui/DataSources.svelte'
 
   let { atlas, key }: { atlas: Atlas; key: string } = $props()
@@ -28,11 +31,13 @@
   async function load() {
     const [study, conds, meas, ents, runs] = await Promise.all([atlas.study(key), atlas.conditions(), atlas.measurementsOfStudy(key), atlas.entities(), atlas.runs()])
     const models = runs.runs.filter((r) => r.study_key === key)
-    const [distances, forge, derived, idx] = await Promise.all([
+    const [distances, forge, derived, idx, parities] = await Promise.all([
       models.length ? optional(P.distances, () => atlas.distances()) : Promise.resolve(null),
       optional(P.forge, () => atlas.forge()),
       optional(P.derivedSources, () => atlas.derivedSources()),
       models.length ? modelIndex(atlas).catch(() => null) : Promise.resolve(null),
+      // each model's engine/parity.json, where it has one: whether the Explorer runs it
+      Promise.all(models.map((r) => (r.engine ? optional(`${r.engine}/parity.json`, () => atlas.snap.json<Parity>(`${r.engine}/parity.json`)) : Promise.resolve(null)))),
     ])
     const sources = ok(derived)?.sources.filter((s) => s.study_key === key) ?? []
     const releases = linkedReleases(ok(forge)?.releases ?? [], key)
@@ -46,6 +51,8 @@
       timeUnits: [...new Set(meas.map((m) => m.time_unit ?? 'not stated'))],
       entities: measuredEntities(meas, ents),
       models,
+      /** by model: the primary Explore, or its stored curves and why */
+      choices: models.map((r, i) => exploreChoice(r, (p) => atlas.snap.has(p), parities[i])),
       distances,
       forge,
       releases,
@@ -68,6 +75,7 @@
   const imputation = (s: Study) => (s.impute === true ? `the source imputed values; ${s.imputed_left_out ?? 'an unstated number of'} imputed values were left out of the export` : s.impute === false ? 'none' : 'not stated')
 
   // ---------------------------------------------------------------- a model, as runs.json states it
+  const whyNot = (c: ReturnType<typeof exploreChoice>) => ('why' in c ? c.why : '')
   const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
   function described(r: RunEntry): string {
     const m = (r.card?.bundle?.model ?? {}) as Record<string, unknown>
@@ -221,7 +229,7 @@
         {#if d.models.length}
           <p class="how">
             {DISTANCE_WORDS}, from the run’s stored trajectories (runs/distances.json{d.distances instanceof Error ? `, which could not be read: ${d.distances.message}` : ''}); the points compared in brackets; the smaller, the closer.
-            A model opens in the Explorer when the atlas can run it (runs.json gives it an engine).
+            “Explore the model” runs it in your browser where the snapshot holds its engine’s files and the atlas’s compiled model reproduced the run’s stored trajectories (engine/parity.json); otherwise its stored curves open in the Explorer.
           </p>
           <div class="mcards">
             {#each d.models as r, i (r.run_id)}
@@ -232,10 +240,10 @@
                 <p class="line" data-testid="model-distance">{distanceLine(d.distances, r.run_id)}</p>
                 {#if r.entities}<p class="line soft">fits {r.entities.length} measured entity {r.entities.length === 1 ? 'id' : 'ids'}</p>{/if}
                 <div class="act">
-                  {#if r.engine}
+                  {#if d.choices[i].runs}
                     <a class="button primary" href={href('model', r.run_id)} aria-describedby="model-{i}" data-testid="explore">Explore the model <span aria-hidden="true">→</span></a>
                   {:else}
-                    <p class="stored" data-testid="stored-only"><b>stored curves only</b>: the atlas cannot run this model (runs.json gives it no engine). <a href={href('model', r.run_id)} aria-describedby="model-{i}">Its stored curves</a></p>
+                    <p class="stored" data-testid="stored-only"><b>stored curves only</b>: {whyNot(d.choices[i])}. <a href={href('model', r.run_id)} aria-describedby="model-{i}">Its stored curves</a></p>
                   {/if}
                 </div>
               </article>
