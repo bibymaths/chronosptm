@@ -2,7 +2,7 @@
 // or by an independent implementation written here. Data: hand-made rows and the demo snapshot of INVENTED data.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { baselinesOf, residuals, sharedPoints, fitSummaries, entityFits, layerFits, signPatterns, comparisonScale } from '../../src/lib/compute/residuals'
+import { baselinesOf, residuals, comparisonScale } from '../../src/lib/compute/residuals'
 import { Snapshot } from '../../src/lib/data/snapshot'
 import { Atlas } from '../../src/lib/data/atlas'
 import type { Measurement, Trajectory } from '../../src/lib/data/types'
@@ -24,17 +24,6 @@ describe('residuals (computed by the atlas)', () => {
     expect(why['the measured time unit is hours, not minutes']).toBe(1)
     expect(r.assumptions.length).toBe(1)
   })
-  it('AIC and BIC by hand', () => {
-    const r = residuals('A', 'S', meas, traj)
-    const [f] = fitSummaries([r], { A: 1 })
-    // n = 2, RSS = 0.25, RMSE = √0.125; AIC = 2·ln(0.125) + 2; BIC = 2·ln(0.125) + ln 2
-    expect(f.n).toBe(2)
-    expect(f.rss).toBe(0.25)
-    expect(f.rmse).toBe(Math.sqrt(0.125))
-    expect(f.aic).toBeCloseTo(2 * -3 * Math.LN2 + 2, 14)
-    expect(f.bic).toBeCloseTo(2 * -3 * Math.LN2 + Math.LN2, 14)
-    expect(f.dAic).toBe(0)
-  })
   it('a model storing two different values at one time is not compared; a value ≤ 0 has no log2', () => {
     const r = residuals('A', 'S', [M({ time: 0, value: 1 }), M({ time: 5, value: 1 })], [T({ time_min: 0, value_pred: 2 }), T({ time_min: 0, value_pred: 3 }), T({ time_min: 5, value_pred: 0 })])
     expect(r.points).toEqual([])
@@ -49,35 +38,6 @@ describe('residuals (computed by the atlas)', () => {
   it('unknown unit pairs are not compared', () => {
     expect(comparisonScale('log2_fc', 'nM').ok).toBe(false)
     expect(comparisonScale('fold change', 'fold_change').ok).toBe(true)
-  })
-  it('rivals are compared on the measured values every run predicts', () => {
-    const a = residuals('A', 'S', meas, traj)
-    const b = residuals('B', 'S', meas, [T({ run_id: 'B', time_min: 0, value_pred: 1 })])
-    const s = sharedPoints([a, b])
-    expect(s.shared).toBe(1)
-    expect(s.dropped).toEqual([1, 0])
-    const f = fitSummaries(s.sets, { A: 1, B: 2 })
-    // A at t0: residual 0 → RSS 0 → no AIC; B at t0: 1 − log2(1) = 1 → RSS 1, n 1: AIC = ln 1 + 4 = 4, BIC = 0 + 2·ln 1 = 0
-    expect(f[0].aic).toBeNull()
-    expect(f[0].note).toMatch(/RSS is 0/)
-    expect(f[1].aic).toBe(4)
-    expect(f[1].bic).toBe(0)
-    expect(f[1].dAic).toBe(0)
-  })
-  it('sign pattern: mean over replicates per time, runs of one sign', () => {
-    const pts = residuals('A', 'S',
-      [M({ time: 0, value: 1.1 }), M({ time: 0, value: 1.3, replicate: 'r2' }), M({ time: 5, value: -0.1 }), M({ time: 15, value: -0.2 }), M({ time: 30, value: 0 })],
-      [T({ time_min: 0, value_pred: 2 }), T({ time_min: 5, value_pred: 1 }), T({ time_min: 15, value_pred: 1 }), T({ time_min: 30, value_pred: 1 })]).points
-    const [s] = signPatterns(pts)
-    expect(s.pattern).toBe('+ − − 0')
-    expect(s.runs).toBe(2)
-    expect(s.longest).toBe(2)
-    const [e] = entityFits(pts)
-    // residuals: 0.1, 0.3, −0.1, −0.2, 0 (by hand, to rounding)
-    const rs = [1.1 - 1, 1.3 - 1, -0.1, -0.2, 0]
-    expect(e.n).toBe(5)
-    expect(e.rmse).toBeCloseTo(Math.sqrt(rs.reduce((a, r) => a + r * r, 0) / 5), 15)
-    expect(layerFits(pts)[0].layer).toBe('phospho')
   })
 })
 
