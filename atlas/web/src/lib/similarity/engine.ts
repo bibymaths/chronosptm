@@ -1,6 +1,7 @@
 // The similarity engine of the page: the page's atlas-core instance (../wasm/atlas-core.ts, atlasCore()); distances
 // run over a worker pool when there are workers and cores, over one SharedArrayBuffer when the page is cross-origin
-// isolated.
+// isolated. A worker that fails is dropped and its work goes to the others; once every one has failed, the page's
+// thread answers (pool.ts).
 import { atlasCore, type AtlasCore, type Isa } from '../wasm/atlas-core'
 import { InlineDistancer, type Distancer } from './search'
 import { WorkerPool, WorkerDistancer } from './pool'
@@ -19,14 +20,18 @@ export async function loadEngine(data: SimilarityData, opts: { workers: boolean;
   const loaded = await atlasCore()
   const { core, isa, isaCode: code } = loaded
   const notes = [...loaded.notes]
-  let distancer: Distancer = new InlineDistancer(core)
+  const inline = new InlineDistancer(core)
+  let distancer: Distancer = inline
   const size = Math.min(8, Math.max(0, opts.cores - 1))
   if (opts.workers && size >= 2) {
+    let pool: WorkerPool | null = null
     try {
-      const pool = new WorkerPool(size, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }))
+      pool = new WorkerPool(size, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }))
       await pool.broadcast({ type: 'init', module: core.module, isa, isaCode: code })
-      distancer = new WorkerDistancer(pool, opts.shared, `${isa}${code !== core.isaCode ? ` (kernels ${code})` : ''}`)
+      distancer = new WorkerDistancer(pool, opts.shared, `${isa}${code !== core.isaCode ? ` (kernels ${code})` : ''}`, inline)
     } catch (e) {
+      // the workers that did start are not left running
+      pool?.terminate()
       notes.push(`Workers could not start (${(e as Error).message}); the search runs on this page’s thread.`)
     }
   }
