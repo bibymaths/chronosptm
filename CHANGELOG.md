@@ -23,6 +23,14 @@ All notable changes to this project are documented here.
   - the Model card and Data sources drawers;
   - the run's published `model.xml`, PEtab and engine files, with links that open them in sbml4humans and petab.de;
   - a network band, curves and a knobs panel that each hide and resize.
+- Zen mode in the Model Explorer (the Zen mode button, or `zen=1`): the model's network alone, in Orbit, the orbital
+  view of livegraph 1.0.0 (MIT, Copyright (c) 2026 Aditya Mishra), vendored with its licence and patched for the
+  atlas (`atlas/web/src/vendor/livegraph/CHANGES.md`), always dark, with the Explorer's knobs beside it. Each node is
+  drawn in three layers against its own as-fitted peak, "ring: as fitted · fill: your change · dashed: measured", the
+  fill capped at 1.5×; livegraph's own time bar, node labels and node card; its layout is atlas-core's force-layout
+  kernel, in a worker.
+- Flow and the entropy production rate σ, "σ, opposite reactions paired (computed by the atlas)": to be completed
+  when Flow lands.
 - The atlas's Slate (light) and Midnight (dark) themes.
 - The atlas's Home and Study pages, rebuilt: Home's one search over studies, models and entities, the snapshot's
   studies and how to cite it; a study's design, its models with their distance to measured, and the entities it
