@@ -214,7 +214,10 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
     const c: OnCanvas = { frame: (t) => step!(t), sprites: [], scaled: 0, el: (sel) => (kept[sel] ??= domStub()), made: {}, tip: { innerHTML: '', hidden: true }, plotText: [], on: {} }
     const draw = (img: { width: number; height: number }, ...a: number[]) => {
       if (a.length === 2) c.sprites.push([a[0], a[1], img.width, img.height])
-      else (c.scaled++, c.sprites.push(a))
+      else {
+        c.scaled++
+        c.sprites.push(a)
+      }
     }
     const ctx = new Proxy(domStub(), { get: (t, k) => (k === 'drawImage' ? draw : t[k]) })
     const canvas = domStub()
