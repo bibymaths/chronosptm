@@ -28,7 +28,8 @@ nav = [
     { "Data licensing" = "data-licensing.md" },
   ] },
   { "Atlas" = [
-    { "The atlas" = "atlas/index.md" },
+    { "Open the atlas" = "https://bibymaths.github.io/chronosptm/atlas/" },
+    { "The atlas" = "atlas/guide.md" },
     { "Citing a snapshot" = "atlas/citing.md" },
     { "Building the atlas" = "atlas/building.md" },
     { "Gaps" = "atlas/GAPS.md" },

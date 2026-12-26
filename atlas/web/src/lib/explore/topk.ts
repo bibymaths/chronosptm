@@ -1,5 +1,5 @@
 // Similar: top k in the Explorer's curves (the spec's "Similar: top k"). The pool picks which of a card's curves is the
-// query, and so the kind of its matches: the comparison rules (FORMAT.md "similarity/", docs/atlas/index.md "Similar
+// query, and so the kind of its matches: the comparison rules (FORMAT.md "similarity/", docs/atlas/guide.md "Similar
 // curves") never put a model curve in a pool with a measured one, so a model query can only find model curves.
 // - model: the card's model curve. Your change, when there is one: its knots taken as atlas-build takes a curve's
 //   (liveKnots), resampled onto the index's R points (similarity/index.json `resolution`) and searched live with

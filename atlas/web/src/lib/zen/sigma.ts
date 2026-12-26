@@ -7,7 +7,7 @@
 //   σ = Σ over the pairs of (J⁺ − J⁻) · ln(J⁺ / J⁻)
 //
 // the form Rao and Esposito 2016 (eq. 55) give for reversible elementary mass-action reactions, applied here to the
-// opposite pairs (docs/atlas/index.md "Definition" and "Pairs")
+// opposite pairs (docs/atlas/guide.md "Definition" and "Pairs")
 //
 // with J⁺ the rate of a pair's forward reaction and J⁻ that of its reverse: the engine's fluxes (SimResult.fluxes) on
 // the simulated grid. Phospho-decay has no opposite and is left out (knobs.json unpaired). A term whose one side is at
