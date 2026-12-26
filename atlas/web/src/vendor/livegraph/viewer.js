@@ -331,8 +331,9 @@ function mount(el, graph, opts = {}) {
       n.sig = sig && sig.nodes ? sig.nodes[n.id] || null : null;
       n.ssw = n.sig ? (n.ssw || Array.from({length: Math.max(1, Math.round(SIG_DOTS * k))}, () => { const rad = n.r * 2 + 5 + Math.pow(rnd(), 0.6) * (12 + n.r * 3); return {ang: rnd() * TAU, rad, b: basis(), sp: (0.00007 + rnd() * 0.0002) * (rnd() < 0.5 ? -1 : 1) * (60 / rad)}; })) : null;
     }
-    set("mode", mode); panel(); wake();
+    const key = sig ? sig.dots + "|" + (sig.legend || []).join("|") : ""; set("mode", mode); if (key !== sigKey) { sigKey = key; panel(); } wake();   // the legend is rebuilt only when its words change, never per result
   }
+  let sigKey = "";
   /** a node's card: each layer's value at the playhead, in words where words() has them, "no value" where it has none */
   function zenRows(n) {
     locate(tplay);
@@ -360,7 +361,7 @@ function mount(el, graph, opts = {}) {
     let c = ZSHAPE.get(key);
     if (!c) {
       if (ZSHAPE.size > 4000) ZSHAPE.clear();
-      const w = Math.ceil(2 * (rd * 1.35 + lw * DPR) + 4); c = document.createElement("canvas"); c.width = c.height = w;
+      const w = Math.ceil(2 * (rd * 1.35 + lw * DPR) + 4); c = document.createElement("canvas"); c.width = c.height = w; c.zshape = how;
       const g = c.getContext("2d"); shapePath(g, shp, w / 2, w / 2, rd);
       if (how === "fill") { g.fillStyle = col; g.fill(); } else { g.strokeStyle = col; g.lineWidth = lw * DPR; if (how === "dash") g.setLineDash([3 * DPR, 2.5 * DPR]); g.stroke(); }
       ZSHAPE.set(key, c);

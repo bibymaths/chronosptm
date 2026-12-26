@@ -297,6 +297,15 @@ test.describe('Zen mode', () => {
     await expect(c).toContainText('stored trajectories')
   })
 
+  test("zen=flow on an unavailable model draws engine/sigma.json's σ as fitted, and says so", async ({ page, go }) => {
+    await patchJson(page, 'runs/run-open-1/engine/parity.json', (p) => Object.assign(p, { reproduces: false, n_failed: 3, reason: 'invented for this test' }))
+    await go(`${MODEL}?zen=flow`)
+    await laidOut(page)
+    await expect(page.locator('.lg-key')).toContainText('σ as fitted, from engine/sigma.json: the model does not run here')
+    await pauseAt(page, 250)
+    await expect(page.locator('.lg-pulse b')).toHaveText(/^(σ [=≥] [0-9.e+−]+ k_B\/min.*|missing)$/)
+  })
+
   /** The fixture's model widened to 200 species, laid out in its worker, its frames timed while a slider is dragged:
    *  as the page draws it, or (valuedAll) with every node given a value. */
   async function twoHundred(page: Page, go: (hash: string) => Promise<void>, info: TestInfo, valuedAll: boolean) {

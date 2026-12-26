@@ -190,6 +190,8 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
     /** each sprite drawn (a node's glow, a group title's): its x, y, width and height, and whether it was drawn as it is
      *  (a copy at its size, at whole pixels) */
     sprites: number[][]
+    /** the node layers drawn from a shape's copy (zenShape), by how: fill, line or dash */
+    shapes: string[]
     /** the sprites drawn scaled */
     scaled: number
     /** the panel's element for a selector, kept once asked for */
@@ -211,9 +213,10 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     vi.stubGlobal('Path2D', class { moveTo() {} quadraticCurveTo() {} })
     const kept: Record<string, any> = {}
-    const c: OnCanvas = { frame: (t) => step!(t), sprites: [], scaled: 0, el: (sel) => (kept[sel] ??= domStub()), made: {}, tip: { innerHTML: '', hidden: true }, plotText: [], on: {} }
-    const draw = (img: { width: number; height: number }, ...a: number[]) => {
-      if (a.length === 2) c.sprites.push([a[0], a[1], img.width, img.height])
+    const c: OnCanvas = { frame: (t) => step!(t), sprites: [], shapes: [], scaled: 0, el: (sel) => (kept[sel] ??= domStub()), made: {}, tip: { innerHTML: '', hidden: true }, plotText: [], on: {} }
+    const draw = (img: { width: number; height: number; zshape?: string }, ...a: number[]) => {
+      if (typeof img.zshape === 'string') c.shapes.push(img.zshape)
+      else if (a.length === 2) c.sprites.push([a[0], a[1], img.width, img.height])
       else {
         c.scaled++
         c.sprites.push(a)
@@ -246,16 +249,19 @@ describe('the patched viewer draws a node in three layers on one scale', () => {
   }
 
   it('a node with no value in any layer draws no glow, as it draws no fill', () => {
-    onCanvas(({ frame, sprites }) => {
+    onCanvas(({ frame, sprites, shapes }) => {
       // as fitted for the kinase and its two sites; none for the TF, the mRNAs and the proteins
       const d = zenGraph(graph, fitted, null, new Map(), OPTS)
       expect(d.nodes.length).toBe(8)
       const view = api.mount(domStub(), d, { theme: 'midnight', lockTheme: true, mode: 'orbit' })
       for (const t of [16, 32, 48]) frame(t)
       sprites.length = 0
+      shapes.length = 0
       frame(64)
       // a glow for each group's title and for the three nodes with a value; none for the five without
       expect(sprites.length).toBe(d.groups!.length + 3)
+      // the three with a value drawn from their shape's copies: the ground and the fill filled, as fitted outlined
+      expect(shapes.slice().sort()).toEqual(['fill', 'fill', 'fill', 'fill', 'fill', 'fill', 'line', 'line', 'line'])
       view.destroy()
     })
   })
