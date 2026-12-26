@@ -2,7 +2,7 @@
 // t (netFrame.ts), and the hover and pick of a node or an edge with the data of its card. Made once in a renderer's
 // script, from a getter of its props (read live, so every derived value follows the props).
 import type { Box, Edge, Node } from './graph'
-import { applyFrame, cardStyle, drawnEdges, drawnNodes, frameAttrs, nodeCard, PAD, type NetProps, type NetStyle, type NodeCard } from './netFrame'
+import { applyFrame, cardStyle, drawnEdges, drawnNodes, frameAttrs, nodeCard, PAD, type Area, type NetProps, type NetStyle, type NodeCard } from './netFrame'
 
 type Hover = { node: number } | { edge: number; x: number; y: number }
 
@@ -30,6 +30,15 @@ export class NetView {
   /** the hovered edge, its ends and evidence, and where its card goes (at the pointer) */
   readonly edgeHover: { edge: Edge; from: Node | undefined; to: Node | undefined; rows: ReturnType<NetProps['evidence']>; place: string } | null
 
+  /** where a card goes: beside its area (in the drawing), placed in the window (the card is position: fixed), so the
+   *  band's scrolling body, as short as 160 px, never cuts it; never taller than the window has room for on that side
+   *  (cardStyle), and where its rows need more, it shows those that fit and says how many more */
+  #place(a: Area): string {
+    const r = this.stage?.getBoundingClientRect()
+    const doc = typeof document === 'undefined' ? null : document.documentElement
+    return cardStyle({ ...a, x: a.x + (r?.left ?? 0), y: a.y + (r?.top ?? 0) }, doc?.clientWidth ?? this.W, doc?.clientHeight ?? this.H)
+  }
+
   /** the renderer's props, as they are now */
   get props(): NetProps {
     return this.#props()
@@ -54,7 +63,7 @@ export class NetView {
       if (!box) return null
       return {
         card: nodeCard(n, fitted, changed, t, { tolerance, timeUnit, measuredAt, scaled }),
-        place: cardStyle({ ...box, x: box.x + PAD, y: box.y + PAD }, this.W, this.H),
+        place: this.#place({ ...box, x: box.x + PAD, y: box.y + PAD }),
       }
     })
     this.edgeHover = $derived.by(() => {
@@ -62,7 +71,7 @@ export class NetView {
       if (!h || !('edge' in h)) return null
       const edge = this.edges[h.edge]?.edge
       if (!edge) return null
-      return { edge, from: this.byKey.get(edge.from), to: this.byKey.get(edge.to), rows: this.props.evidence(edge), place: cardStyle({ x: h.x, y: h.y, w: 0, h: 0 }, this.W, this.H) }
+      return { edge, from: this.byKey.get(edge.from), to: this.byKey.get(edge.to), rows: this.props.evidence(edge), place: this.#place({ x: h.x, y: h.y, w: 0, h: 0 }) }
     })
     // every t: attributes only, in place
     $effect(() => {

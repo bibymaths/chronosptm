@@ -12,7 +12,7 @@ import { scaledCurves } from '../../src/lib/explore/cards'
 import type { ViewScale } from '../../src/lib/explore/scale'
 import { buildGraph, cascadeLayout, sbgnLayout, type Graph, type Layout } from '../../src/lib/explore/graph'
 import {
-  applyFrame, cardStyle, DIM, EDGE_DIM, edgeId, frameAttrs, levelBar, nearest, nodeCard, nodeId, rowsThatFit, SPARK_SCALE, sparkArea, sparkPath, tickXs, tickY,
+  applyFrame, cardStyle, DIM, EDGE_DIM, edgeId, frameAttrs, levelBar, nearest, isMeasuredRow, nodeCard, nodeId, nodeRowsThatFit, rowsThatFit, SPARK_SCALE, sparkArea, sparkPath, tickXs, tickY,
   type Frame, type FrameOptions,
 } from '../../src/lib/explore/netFrame'
 import { entityIds, evidenceLookup, evidenceOf, indexEvidence } from '../../src/lib/explore/evidence'
@@ -537,5 +537,28 @@ describe('an edge card cut at the band’s edge says how many rows it leaves out
     expect(rowsThatFit([100, 180, 260], 190, 16)).toBe(1)
     // no row fits with it: none, the card says only how many there are
     expect(rowsThatFit([100, 180], 90, 16)).toBe(0)
+  })
+})
+
+describe('a node card’s rows that fit (nodeRowsThatFit)', () => {
+  // rows 20 px tall from 40 (as fitted, then measured); "N more" 20 px; the measured values' label line 30 px
+  const bottoms = [60, 80, 100, 120, 140]
+  it('shows every row, with the label line, where they fit', () => {
+    expect(nodeRowsThatFit(bottoms, 170, 20, 30, 1)).toBe(5)
+  })
+  it('else the rows that leave room for "N more" and the label line under them', () => {
+    // 100 + 20 + 30 = 150 ≤ 155; 120 + 50 > 155
+    expect(nodeRowsThatFit(bottoms, 155, 20, 30, 1)).toBe(3)
+  })
+  it('the label line only with a measured row: where none fits with it, neither is shown, and the model rows stay', () => {
+    // 80 + 20 + 30 = 130 > 110: no measured row; as fitted with "N more": 60 + 20 = 80 ≤ 110
+    expect(nodeRowsThatFit(bottoms, 110, 20, 30, 1)).toBe(1)
+    // no label line (the values as stored): the rows that leave room for "N more"
+    expect(nodeRowsThatFit(bottoms, 110, 20, 0, 1)).toBe(2)
+    // no measured row at all: as rowsThatFit
+    expect(nodeRowsThatFit([60, 80], 70, 20, 0, -1)).toBe(0)
+  })
+  it('names the measured rows by their label', () => {
+    expect([{ label: 'as fitted', value: '1' }, { label: 'measured', value: 'no measured value' }, { label: 'measured, replicate r1, 30 min', value: '2' }].map(isMeasuredRow)).toEqual([false, true, true])
   })
 })

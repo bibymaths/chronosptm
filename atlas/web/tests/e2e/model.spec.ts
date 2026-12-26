@@ -919,10 +919,11 @@ test.describe('the network band', () => {
       await expect(card).toContainText('weight')
       await expect(card).toContainText('a model parameter, not a fold change: the same on both scales')
       await expect(card).toContainText('no evidence row in this snapshot')
-      // the card fits inside the open band
-      const c = (await card.boundingBox())!, b = await box(page, 'net-scroll')
-      expect(c.y, style).toBeGreaterThanOrEqual(b.y - 1)
-      expect(c.y + c.height, style).toBeLessThanOrEqual(b.y + b.height + 1)
+      // the card is whole, and in the window (placed there, the band's scrolling body never cuts it)
+      const c = (await card.boundingBox())!
+      expect(await card.evaluate((e) => e.scrollHeight <= e.clientHeight + 1), style).toBe(true)
+      expect(c.y, style).toBeGreaterThanOrEqual(-1)
+      expect(c.y + c.height, style).toBeLessThanOrEqual(await page.evaluate(() => innerHeight) + 1)
     }
   })
 
@@ -1094,8 +1095,93 @@ test('the scale control at the foot of the knobs panel switches the cards, the b
   await expect(card.locator('header .scale')).toHaveText('fold change over t = 0')
 })
 
-// An edge with more evidence rows than the band has room for: the card shows those that fit, whole, and says how many
-// more. The snapshot's network gets 12 invented rows for K10001 → P10001 S_5 (knobs.json then gives the kinase its
+// A node with many measured values at the nearest time, in a band at its least height (160 px): its hover card is never
+// cut, by the band's scrolling body or by its own edge. It is placed in the window, beside the node, so it shows every
+// row where the window has room, and else the rows that fit, whole, and how many more, keeping the line that names how
+// the atlas put the values on the page's scale. The study's measured values of P10001 S_5 get invented replicates in
+// invented conditions, sealed into atlas.json as a snapshot holding them would be.
+test.describe('a node card with many measured values', () => {
+  test.use({ serviceWorkers: 'block' })
+  const withReplicates = async (page: Page, conditions: string[], replicates: number) => {
+    const { parquetReadObjects } = await import('hyparquet')
+    const { parquetWriteBuffer } = await import('hyparquet-writer')
+    const { decompress } = await import('fzstd')
+    const raw = readFileSync('dist/data/export/measurements.parquet')
+    const rows = (await parquetReadObjects({ file: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, compressors: { ZSTD: (b: Uint8Array) => decompress(b) } })) as Record<string, unknown>[]
+    const site = 'P10001-S-5-phospho'
+    const all: Record<string, unknown>[] = rows.flatMap((r) => r.entity_id !== site ? [r] : r.replicate !== 'r1' ? [] :
+      conditions.flatMap((condition, c) => Array.from({ length: replicates }, (_, k) => ({ ...r, condition, replicate: `r${k + 1}`, value: (r.value as number) + 0.01 * (replicates * c + k) }))))
+    const col = (name: string, type: 'STRING' | 'INT64' | 'DOUBLE') => ({ name, type, data: all.map((r) => (r[name] === null || r[name] === undefined ? null : type === 'INT64' ? BigInt(r[name] as number) : r[name])) })
+    const S = 'STRING' as const, D = 'DOUBLE' as const
+    const body = Buffer.from(parquetWriteBuffer({ columnData: [col('entity_id', S), col('entity_kind', S), col('study_key', S), col('condition', S), col('replicate', S), col('time', D), col('time_unit', S), col('value', D), col('value_type', S), col('baseline_time', D), col('baseline_method', S), col('sigma', D), col('sigma_reason', S), col('error', D), col('error_type', S), col('n', 'INT64'), col('uniprot_id', S), col('gene', S)] }))
+    await page.route('**/data/atlas.json', async (route) => {
+      const res = await route.fetch()
+      const a = await res.json()
+      Object.assign(a.files.find((f: { path: string }) => f.path === 'export/measurements.parquet'), { sha256: createHash('sha256').update(body).digest('hex'), bytes: body.byteLength })
+      await route.fulfill({ response: res, body: JSON.stringify(a) })
+    })
+    await page.route('**/data/export/measurements.parquet', (route) => route.fulfill({ status: 200, body }))
+    await page.addInitScript(() => localStorage.setItem('atlas.panels', JSON.stringify({ bandHeight: 160, knobsWidth: 330 })))
+  }
+  const hovered = async (page: Page, go: (path: string) => Promise<void>) => {
+    await go(`${MODEL}?net=open&t=30`)
+    await answered(page)
+    expect(Math.round((await box(page, 'net-band')).height)).toBe(160)
+    await page.locator('[data-testid=net-cascade] g.net-node[aria-label="P10001 S_5, site"]').hover()
+    return page.getByTestId('net-node-card')
+  }
+  /** nothing of the card is cut: its content within its box, every row, "N more" and the label line whole inside it,
+   *  and the card inside the window */
+  const whole = (card: Locator) => card.evaluate((el) => {
+    const r = el.getBoundingClientRect(), pad = parseFloat(getComputedStyle(el).paddingBottom)
+    const inside = [...el.querySelectorAll('tbody tr, [data-testid=net-card-more], [data-testid=net-card-measured]')].every((e) => e.getBoundingClientRect().bottom <= r.bottom - pad + 0.5)
+    return { fits: el.scrollHeight <= el.clientHeight + 0.5, inside, inWindow: r.top >= -0.5 && r.bottom <= innerHeight + 0.5 }
+  })
+  const LABEL_LINE = 'measured, as fold change from its log2 values (computed by the atlas)'
+
+  test('three replicates in two conditions, in a 160 px band: every row and the label line, nothing cut by the band', async ({ page, go }) => {
+    await withReplicates(page, ['A', 'B'], 3)
+    const card = await hovered(page, go)
+    // as fitted, then the six measured values at 30 min, each named
+    await expect(card.locator('tbody tr')).toHaveCount(7)
+    await expect(card.getByTestId('net-card-more')).toHaveCount(0)
+    await expect(card.locator('tbody tr').nth(1).locator('td').first()).toHaveText('measured, condition A, replicate r1, 30 min')
+    await expect(card.locator('tbody tr').nth(6).locator('td').first()).toHaveText('measured, condition B, replicate r3, 30 min')
+    await expect(card.getByTestId('net-card-measured')).toHaveText(LABEL_LINE)
+    expect(await whole(card)).toEqual({ fits: true, inside: true, inWindow: true })
+    // each number on one line, however long the label beside it
+    expect(await card.locator('td.num').evaluateAll((tds) => tds.map((td) => {
+      const range = document.createRange()
+      range.selectNodeContents(td)
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+    }))).toEqual(Array(7).fill(1))
+    // it reaches past the band's foot: the band's scrolling body does not cut it
+    const band = await box(page, 'net-scroll'), c = (await card.boundingBox())!
+    expect(c.y + c.height).toBeGreaterThan(band.y + band.height)
+    // and nothing covers its foot there (the card takes no pointer; it does for this probe only)
+    expect(await card.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      el.style.pointerEvents = 'auto'
+      const at = document.elementFromPoint(r.left + r.width / 2, r.bottom - 6)
+      el.style.pointerEvents = ''
+      return !!at && el.contains(at)
+    })).toBe(true)
+  })
+
+  test('more than the window has room for: the rows that fit, "N more", and the label line, nothing cut', async ({ page, go }) => {
+    await withReplicates(page, ['A', 'B', 'C'], 8)
+    const card = await hovered(page, go)
+    await expect(card.getByTestId('net-card-more')).toHaveText(/^\d+ more$/)
+    const shown = await card.locator('tbody tr').count()
+    expect(shown).toBeGreaterThan(1)
+    await expect(card.getByTestId('net-card-more')).toHaveText(`${25 - shown} more`)
+    await expect(card.getByTestId('net-card-measured')).toHaveText(LABEL_LINE)
+    expect(await whole(card)).toEqual({ fits: true, inside: true, inWindow: true })
+  })
+})
+
+// An edge with more evidence rows than the window has room for: the card shows those that fit, whole, and says how many
+// more. The snapshot's network gets 40 invented rows for K10001 → P10001 S_5 (knobs.json then gives the kinase its
 // network id), sealed into atlas.json as a snapshot holding them would be.
 test.describe('an edge card with more evidence than fits', () => {
   test.use({ serviceWorkers: 'block' })
@@ -1105,7 +1191,7 @@ test.describe('an edge card with more evidence than fits', () => {
     const { decompress } = await import('fzstd')
     const raw = readFileSync('dist/data/network/edges.parquet')
     const rows = (await parquetReadObjects({ file: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, compressors: { ZSTD: (b: Uint8Array) => decompress(b) } })) as Record<string, unknown>[]
-    const more = Array.from({ length: 12 }, (_, i) => ({ ...rows[0], source_id: 'K10001', target_id: 'P10001-S-5-phospho', edge_type: 'kinase->site', reference: `PMID:00000${40 + i} (invented)` }))
+    const more = Array.from({ length: 40 }, (_, i) => ({ ...rows[0], source_id: 'K10001', target_id: 'P10001-S-5-phospho', edge_type: 'kinase->site', reference: `PMID:0000${100 + i} (invented)` }))
     const all: Record<string, unknown>[] = [...rows, ...more]
     const col = (name: string, type: 'STRING' | 'INT64' | 'DOUBLE') => ({ name, type, data: all.map((r) => (r[name] === null || r[name] === undefined ? null : type === 'INT64' ? BigInt(r[name] as number) : r[name])) })
     const edges = Buffer.from(parquetWriteBuffer({ columnData: [col('network_key', 'STRING'), col('source_id', 'STRING'), col('target_id', 'STRING'), col('edge_type', 'STRING'), col('sign', 'INT64'), col('score', 'DOUBLE'), col('evidence_class', 'STRING'), col('source_db', 'STRING'), col('db_version', 'STRING'), col('reference', 'STRING'), col('licence', 'STRING')] }))
@@ -1137,17 +1223,17 @@ test.describe('an edge card with more evidence than fits', () => {
     const shown = card.getByTestId('edge-evidence')
     await expect(card.getByTestId('edge-more')).toHaveText(/^\d+ more$/)
     const n = await shown.count()
-    await expect(card.getByTestId('edge-more')).toHaveText(`${12 - n} more`)
-    expect(n).toBeLessThan(12)
+    await expect(card.getByTestId('edge-more')).toHaveText(`${40 - n} more`)
+    expect(n).toBeLessThan(40)
     // every row shown is whole, and so is "N more": nothing is cut at the card's edge
     const c = (await card.boundingBox())!
     for (let i = 0; i < n; i++) expect((await shown.nth(i).boundingBox())!.y + (await shown.nth(i).boundingBox())!.height).toBeLessThanOrEqual(c.y + c.height)
     const m = (await card.getByTestId('edge-more').boundingBox())!
     expect(m.y + m.height).toBeLessThanOrEqual(c.y + c.height - 1)
     expect(await card.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true)
-    // the card stays inside the open band
-    const b = await box(page, 'net-scroll')
-    expect(c.y + c.height).toBeLessThanOrEqual(b.y + b.height + 1)
+    // the card is placed in the window, never out of it (the band's scrolling body does not cut it)
+    expect(c.y).toBeGreaterThanOrEqual(-1)
+    expect(c.y + c.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight) + 1)
   })
 })
 

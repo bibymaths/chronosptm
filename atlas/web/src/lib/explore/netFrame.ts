@@ -295,9 +295,11 @@ export function tickY(a: Area, curve: 'fitted' | 'changed'): [number, number] {
   return curve === 'fitted' ? [a.y + a.h - 5, a.y + a.h] : [a.y, a.y + 5]
 }
 
-/** Where a card goes in the drawing: right of its anchor and level with its top where it fits, else left; above it
- *  in the lower half. It is never taller than the drawing has room for on that side, so it stays inside the band: an
- *  edge card shows the evidence rows that fit and ends with how many more there are (rowsThatFit). */
+/** Where a card goes in a box `width` × `height` (the window: the card is position: fixed, netView.svelte.ts): right of
+ *  its anchor and level with its top where it fits, else left; above it in the lower half. It is never taller than the
+ *  box has room for on that side, so nothing of it is out of sight: an edge card shows the evidence rows that fit and
+ *  ends with how many more there are (rowsThatFit), a node card the rows that fit, with the line naming its measured
+ *  values' scale (nodeRowsThatFit). */
 export function cardStyle(a: Area, width: number, height: number, cardWidth = 280): string {
   const x = a.x + a.w + 8 + cardWidth <= width ? `left: ${a.x + a.w + 8}px` : `right: ${width - a.x + 8}px`
   const upper = a.y < height / 2
@@ -312,6 +314,20 @@ export function rowsThatFit(bottoms: readonly number[], limit: number, more: num
   if (!bottoms.length || bottoms[bottoms.length - 1] <= limit) return bottoms.length
   let n = 0
   while (n < bottoms.length && bottoms[n] + more <= limit) n++
+  return n
+}
+
+/** How many of a node card's rows it shows: all where they end within `limit` with the measured values' label line
+ *  (`tail` px, where the card has one) under them; else as many whole rows as leave room for the "N more" line (`more`
+ *  px) and, where a measured row is among them, the label line under it. A measured row is never shown without that
+ *  line, and the line never without a measured row: the line is never the part cut. `first`: the first measured row's
+ *  index (-1: none); `bottoms`: each row's bottom from the card's top, in order (px). */
+export function nodeRowsThatFit(bottoms: readonly number[], limit: number, more: number, tail: number, first: number): number {
+  const all = bottoms.length
+  const withTail = first >= 0 && first < all ? tail : 0
+  if (!all || bottoms[all - 1] + withTail <= limit) return all
+  let n = 0
+  while (n < all && bottoms[n] + more + (first >= 0 && n >= first ? withTail : 0) <= limit) n++
   return n
 }
 
@@ -333,6 +349,9 @@ export interface NodeCard {
   /** the measured values' label where it is not plain "measured" (the atlas put them on the page's scale) */
   measured?: string
 }
+
+/** A row of a node's hover card that is about its measured values (a value, why none is drawn, or that it has none). */
+export const isMeasuredRow = (r: CardRow): boolean => r.label === 'measured' || r.label.startsWith('measured,')
 
 /** The hover card of a node at t: as fitted, your change (when there is one), "constant" when both curves hold one
  *  value throughout, and the measured values nearest in time (when the page gives them: each a row naming its kind,
